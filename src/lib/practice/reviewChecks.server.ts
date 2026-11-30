@@ -22,7 +22,7 @@ export interface ReviewChecks {
   notes: string[];
 }
 
-export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string): Promise<{ vouchers: Voucher[]; files: number }> {
+export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string): Promise<{ vouchers: Voucher[]; files: number; names: string[] }> {
   const { data } = await db
     .from("ca_document_extractions")
     .select("id, original_filename, storage_path, side")
@@ -33,6 +33,7 @@ export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string)
   const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /\.(xlsx|xls)$/i.test(d.original_filename ?? ""));
   const byId = new Map<string, Voucher>();
   let files = 0;
+  const names: string[] = [];
   for (const d of docs) {
     const dl = await db.storage.from(BUCKET).download(d.storage_path!);
     if (dl.error || !dl.data) continue;
@@ -49,6 +50,7 @@ export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string)
     // A bank or party ledger extract is not a Day Book: its entries are already in the Day Book, so reading it would count them twice.
     if (booksExportKind(rows, got) === "ledger") continue;
     files++;
+    names.push(d.original_filename ?? "Day Book");
     for (const v of got) {
       const k = voucherIdentity(v);
       const have = byId.get(k);
@@ -56,7 +58,7 @@ export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string)
     }
   }
   const vouchers = [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row);
-  return { vouchers, files };
+  return { vouchers, files, names };
 }
 
 export async function runReviewChecks(db: Db, ctx: FirmContext, businessId: string, opts: { openingCash?: number | null } = {}): Promise<ReviewChecks> {

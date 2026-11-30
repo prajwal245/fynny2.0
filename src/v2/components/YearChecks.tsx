@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -7,11 +7,11 @@ import { workbookBytes, type SheetSpec } from "@/lib/practice/review/workpaper";
 import type { YearCheck } from "@/lib/practice/review/yearChecks";
 
 const TONE = { findings: "warn", clear: "good", blocked: "neutral" } as const;
-const WORD = { findings: "To look at", clear: "Nothing found", blocked: "Blocked" } as const;
+const WORD = { findings: "To look at", clear: "Nothing found", blocked: "Not checked" } as const;
 
 const sheetOf = (c: YearCheck, header: [string, string | number][]): SheetSpec => ({
-  name: c.label.slice(0, 31).replace(/[\\/?*[\]:]/g, " "), header, columns: ["Reference", "Date", "Amount", "What we found", "CA decision"],
-  rows: c.rows.map((r) => [r.ref, r.date ?? "", r.amount ?? null, r.detail, ""]),
+  name: c.label.slice(0, 31).replace(/[\\/?*[\]:]/g, " "), header: [...header, ["Source of the figures", (c.sources ?? []).join("; ")]], columns: ["Reference", "Date", "Books", "Other record", "Difference", "Running difference", "What we found", "CA decision"],
+  rows: c.rows.map((r) => [r.ref, r.date ?? "", r.books ?? null, r.other ?? null, r.amount ?? null, r.cumulative ?? null, r.detail, ""]),
   notes: [c.summary, "A finding is a reason to look, not a conclusion. The CA decides."],
 });
 
@@ -42,6 +42,9 @@ export default function YearChecks({ clientId, clientName }: { clientId: string;
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
 
+  // Accounts closed by journal: no default cut-off. The CA may set one for this client; nothing is hidden until they do.
+  const [floor, setFloor] = useState("");
+  const shown = useMemo(() => (res?.checks ?? []).map((c) => (c.id === "closed_by_journal" && Number(floor) > 0 ? { ...c, rows: c.rows.filter((r) => Math.abs(r.amount ?? 0) >= Number(floor)) } : c)), [res, floor]);
   const withFindings = res?.checks.filter((c) => c.status === "findings").length ?? 0;
   return (
     <Card data-testid="year-checks" style={{ marginBottom: 16 }}>
@@ -54,13 +57,20 @@ export default function YearChecks({ clientId, clientName }: { clientId: string;
       {busy && !res && <p style={{ fontSize: 13, color: V.muted }}>Reading the client's files…</p>}
       {res && (
         <div style={{ display: "grid", gap: 8 }}>
-          {res.checks.map((c) => (
+          {shown.map((c) => (
             <details key={c.id} data-testid={`year-check-${c.id}`} style={{ border: `1px solid ${V.line}`, borderRadius: 10, padding: "10px 12px" }} open={c.status === "findings" && c.rows.length <= 8}>
               <summary style={{ cursor: c.rows.length ? "pointer" : "default", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <b style={{ fontSize: 13.5 }}>{c.label}</b>
                 <Badge tone={TONE[c.status]}>{WORD[c.status]}{c.status === "findings" ? `: ${c.rows.length}` : ""}</Badge>
                 <span style={{ fontSize: 12.5, color: V.body, flexBasis: "100%" }}>{c.summary}</span>
+                {c.sources && c.sources.length > 0 && c.status !== "blocked" && <span style={{ fontSize: 11.5, color: V.muted, flexBasis: "100%" }}>From: {c.sources.join(" · ")}</span>}
               </summary>
+              {c.id === "closed_by_journal" && c.status !== "blocked" && (
+                <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, margin: "8px 0 0" }}>Show only amounts from ₹
+                  <input className="v2-input" style={{ maxWidth: 140 }} inputMode="numeric" placeholder="no cut-off" value={floor} onChange={(e) => setFloor(e.target.value.replace(/[^0-9]/g, ""))} data-testid="journal-floor" />
+                  <span style={{ color: V.muted }}>This client only. Blank shows every case, largest first.</span>
+                </label>
+              )}
               {c.rows.length > 0 && (
                 <ul style={{ margin: "8px 0 0 18px", fontSize: 12.5, color: V.body, display: "grid", gap: 4 }}>
                   {c.rows.slice(0, 150).map((r, i) => <li key={i}><b>{r.ref}</b>{r.date ? ` · ${r.date}` : ""}: {r.detail}</li>)}

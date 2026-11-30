@@ -8,7 +8,7 @@ import { suggestLedgerMap, type Family } from "./ledgerMap";
 import type { TrialBalance } from "./trialBalance";
 
 export type YearCheckStatus = "findings" | "clear" | "blocked";
-export interface YearRow { ref: string; detail: string; amount?: number; date?: string }
+export interface YearRow { ref: string; detail: string; amount?: number; date?: string; /** Running total of the difference, for month-by-month checks. */ cumulative?: number; /** The books figure and the return figure behind a difference. */ books?: number; other?: number }
 export interface YearCheck {
   id: "sales_vs_gstr1" | "rcm" | "ais_vs_books" | "chart_of_accounts" | "opened_closed" | "unchanged_balances" | "closed_by_journal";
   label: string;
@@ -17,6 +17,8 @@ export interface YearCheck {
   needs: string[];
   summary: string;
   rows: YearRow[];
+  /** The files the figures came from, so every number can be traced. */
+  sources?: string[];
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -24,7 +26,7 @@ const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { maximumFr
 const ym = (d: string) => d.slice(0, 7);
 const TOL = 1;
 
-const blocked = (id: YearCheck["id"], label: string, needs: string[]): YearCheck => ({ id, label, status: "blocked", needs, summary: `Not checked. Needs ${needs.join(" and ")}.`, rows: [] });
+const blocked = (id: YearCheck["id"], label: string, needs: string[]): YearCheck => ({ id, label, status: "blocked", needs, summary: `Not checked – waiting for ${needs.join(" and ")}.`, rows: [] });
 const done = (id: YearCheck["id"], label: string, rows: YearRow[], clear: string, found: string): YearCheck => ({ id, label, status: rows.length ? "findings" : "clear", needs: [], summary: rows.length ? found : clear, rows });
 
 function familyOf(vouchers: Voucher[], extra: { name: string; group?: string | null }[] = []): Map<string, Family> {
@@ -39,11 +41,11 @@ function familyOf(vouchers: Voucher[], extra: { name: string; group?: string | n
 export interface Gstr1Month { month: string; taxable: number; tax: number }
 
 /** Sales in the books (credit less debit on sales ledgers) and output tax, month by month, against what GSTR-1 reported. */
-export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null): YearCheck {
+export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, ledgers: { name: string; group?: string | null }[] = []): YearCheck {
   const label = "Sales books against GSTR-1";
   if (!vouchers.length) return blocked("sales_vs_gstr1", label, ["the Day Book"]);
   if (!gstr1?.length) return blocked("sales_vs_gstr1", label, ["the GSTR-1 report (Excel from the GST portal)"]);
-  const fam = familyOf(vouchers);
+  const fam = familyOf(vouchers, ledgers);
   const books = new Map<string, { taxable: number; tax: number }>();
   for (const v of vouchers) {
     for (const l of v.legs) {
@@ -54,27 +56,35 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null): Y
       books.set(ym(v.date), m);
     }
   }
+  // Some clients keep all GST in one combined ledger (input and output together). Output tax cannot be isolated there, so tax is not compared.
+  const booksTax = [...books.values()].reduce((n, m) => n + m.tax, 0);
+  const returnTax = gstr1.reduce((n, g) => n + g.tax, 0);
+  const compareTax = returnTax > 0 && booksTax > returnTax * 0.05;
   const months = [...new Set([...books.keys(), ...gstr1.map((g) => g.month)])].sort();
   const rows: YearRow[] = [];
+  let cum = 0, anyDiff = false, yb = 0, yg = 0;
   for (const m of months) {
     const b = books.get(m) ?? { taxable: 0, tax: 0 };
-    const g = gstr1.find((x) => x.month === m);
-    if (!g) { if (b.taxable > TOL) rows.push({ ref: m, detail: `Books show sales of ${inr(b.taxable)} but this month is not in the GSTR-1 report.`, amount: r2(b.taxable) }); continue; }
-    const dT = r2(b.taxable - g.taxable), dX = r2(b.tax - g.tax);
-    if (Math.abs(dT) > TOL || Math.abs(dX) > TOL) {
-      rows.push({ ref: m, detail: `Books: sales ${inr(b.taxable)}, output tax ${inr(b.tax)}. GSTR-1: ${inr(g.taxable)}, ${inr(g.tax)}. Difference: sales ${dT >= 0 ? "+" : "−"}${inr(dT)}, tax ${dX >= 0 ? "+" : "−"}${inr(dX)}.`, amount: dT });
-    }
+    const g = gstr1.find((x) => x.month === m) ?? { month: m, taxable: 0, tax: 0 };
+    const dT = r2(b.taxable - g.taxable), dX = compareTax ? r2(b.tax - g.tax) : 0;
+    cum = r2(cum + dT); yb += b.taxable; yg += g.taxable;
+    if (Math.abs(dT) > TOL || Math.abs(dX) > TOL) anyDiff = true;
+    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(dT)}`}. Running difference ${cum < 0 ? "−" : ""}${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
   }
-  return done("sales_vs_gstr1", label, rows, `Sales and output tax agree with GSTR-1 for ${months.length} months.`, `${rows.length} of ${months.length} months differ. Timing (an invoice dated in one month, filed in the next) is the usual reason; the CA confirms.`);
+  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the year: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
+  const note = compareTax ? "" : " Output tax is not compared: the books keep GST in a combined ledger, so output cannot be separated from input.";
+  if (!anyDiff) return { id: "sales_vs_gstr1", label, status: "clear", needs: [], summary: `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: [] };
+  const off = rows.slice(0, -1).filter((r) => Math.abs(r.amount ?? 0) > TOL).length;
+  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${months.length} months differ; the year nets to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${note}`, rows };
 }
 
 /* ── 2. Reverse charge ─────────────────────────────────── */
 
 /** Every voucher on the reverse-charge ledgers, whether the liability was paid, and whether credit was taken before payment. */
-export function rcmReview(vouchers: Voucher[]): YearCheck {
+export function rcmReview(vouchers: Voucher[], ledgers: { name: string; group?: string | null }[] = []): YearCheck {
   const label = "Reverse charge entries";
   if (!vouchers.length) return blocked("rcm", label, ["the Day Book"]);
-  const fam = familyOf(vouchers);
+  const fam = familyOf(vouchers, ledgers);
   const rows: YearRow[] = [];
   let liability = 0, paid = 0, input = 0, entries = 0;
   const liabByMonth = new Map<string, { liab: number; paid: number }>();
@@ -92,7 +102,7 @@ export function rcmReview(vouchers: Voucher[]): YearCheck {
     else if (cr > TOL && taken > TOL && Math.abs(cr - taken) > TOL) rows.push({ ref, date: v.date, amount: r2(cr - taken), detail: `Liability ${inr(cr)} and credit ${inr(taken)} differ by ${inr(cr - taken)}.` });
     else if (cr > TOL && taken < TOL) rows.push({ ref, date: v.date, amount: cr, detail: `Reverse-charge liability of ${inr(cr)} booked with no matching credit entry. Right if the supply is not eligible for credit; otherwise the credit is unclaimed.` });
   }
-  if (!entries) return { id: "rcm", label, status: "clear", needs: [], summary: "No entry on a reverse-charge ledger in the Day Book. If the client buys from unregistered suppliers or pays for legal, transport or security services, the CA should ask why.", rows: [] };
+  if (!entries) return { id: "rcm", label, status: "clear", needs: [], summary: "No entry on a reverse-charge ledger in the Day Book. Which supplies are on reverse charge is for the client to confirm; nothing is assumed.", rows: [] };
   for (const [m, t] of [...liabByMonth].sort()) if (t.liab - t.paid > TOL && m !== [...liabByMonth.keys()].sort().at(-1)) rows.push({ ref: m, date: `${m}-01`, amount: r2(t.liab - t.paid), detail: `Reverse-charge liability of ${inr(t.liab)} in ${m} with ${inr(t.paid)} paid in the month: ${inr(t.liab - t.paid)} still to be paid or carried to the next month.` });
   const d = done("rcm", label, rows, `${entries} reverse-charge vouchers: liability ${inr(liability)}, paid ${inr(paid)}, credit taken ${inr(input)}. Nothing out of line.`, `${entries} reverse-charge vouchers (liability ${inr(liability)}, paid ${inr(paid)}, credit taken ${inr(input)}). ${rows.length} to look at.`);
   return d;
@@ -121,12 +131,12 @@ export function readAis(text: string): Ais {
 }
 
 /** AIS turnover and TDS against the books, and every SFT or other item the books should explain. */
-export function aisVsBooks(vouchers: Voucher[], ais: Ais | null, tdsInBooks: number | null): YearCheck {
+export function aisVsBooks(vouchers: Voucher[], ais: Ais | null, tdsInBooks: number | null, ledgers: { name: string; group?: string | null }[] = []): YearCheck {
   const label = "AIS against books";
   if (!ais) return blocked("ais_vs_books", label, ["the AIS (JSON, CSV or text PDF from the income-tax portal)"]);
   if (!ais.lines.length) return { id: "ais_vs_books", label, status: "blocked", needs: ["a readable AIS"], summary: ais.notes[0] ?? "The AIS could not be read.", rows: [] };
   if (!vouchers.length) return blocked("ais_vs_books", label, ["the Day Book"]);
-  const fam = familyOf(vouchers);
+  const fam = familyOf(vouchers, ledgers);
   const sales = r2(vouchers.reduce((n, v) => n + v.legs.reduce((s, l) => s + (fam.get(l.ledger) === "sales" ? l.credit - l.debit : 0), 0), 0));
   const rows: YearRow[] = [];
   const aisTurnover = r2(ais.lines.filter((x) => x.category === "GST turnover").reduce((n, x) => n + x.amount, 0));
@@ -252,9 +262,9 @@ export interface YearInputs {
 
 export function runYearChecks(i: YearInputs): YearCheck[] {
   return [
-    salesVsGstr1(i.vouchers, i.gstr1),
-    rcmReview(i.vouchers),
-    aisVsBooks(i.vouchers, i.ais, i.tdsInBooks),
+    salesVsGstr1(i.vouchers, i.gstr1, i.ledgers),
+    rcmReview(i.vouchers, i.ledgers),
+    aisVsBooks(i.vouchers, i.ais, i.tdsInBooks, i.ledgers),
     chartReview(i.ledgers, i.entity, i.tb != null),
     openedClosed(i.tb, i.vouchers),
     unchangedBalances(i.tb, i.vouchers),

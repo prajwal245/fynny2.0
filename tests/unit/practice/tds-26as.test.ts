@@ -56,7 +56,7 @@ describe("books against 26AS", () => {
   });
   it("shows books above 26AS as the direction that matters", () => {
     const c = compareTds(read26as(text), books);
-    expect(c.rows).toEqual([{ section: "194C", as26: 30000, books: 22300, diff: -7700, status: "books_lower" }]);
+    expect(c.rows).toEqual([{ section: "194C", as26: 30000, books: 22300, diff: -7700, status: "books_lower", priorYear: 0, booksWithout: 22300, diffWithout: -7700 }]);
     expect(c.notes.join(" ")).toMatch(/cannot be claimed/);
   });
   it("matches books parties to deductors by their significant words, one letter off allowed, and lists the rest", () => {
@@ -65,5 +65,21 @@ describe("books against 26AS", () => {
     expect(m.matches[0]).toMatchObject({ books: 13000, diff: -7000 });
     expect(m.matches[1]).toMatchObject({ parties: ["Virajith Pvt Ltd"], books: 9000, diff: -1000 });
     expect(m.unassigned).toEqual([{ party: "Unknown Buyer", amount: 300 }]);
+  });
+});
+
+describe("a possible prior-year item", () => {
+  it("shows the difference with and without an entry dated on the first day of the year, and never removes it", () => {
+    const as26 = { pan: null, name: null, fy: "2025-26", tcsPresent: false, notes: [], deductors: [{ name: "X", tan: "T", amount: 0, tax: 0, deposited: 0, rows: [{ section: "194C", date: "2025-06-01", status: "F", booked: "2025-06-02", amount: 0, tax: 10000, deposited: 10000 }] }] };
+    const vouchers = [
+      { date: "2025-04-01", type: "Journal", no: "1", legs: [{ ledger: "TDS RECEIVABLE 94-C", debit: 2828, credit: 0 }, { ledger: "Sri Gopal", debit: 0, credit: 2828 }] },
+      { date: "2025-06-10", type: "Journal", no: "2", legs: [{ ledger: "TDS RECEIVABLE 94-C", debit: 10000, credit: 0 }, { ledger: "Party", debit: 0, credit: 10000 }] },
+    ];
+    const books = booksTds(vouchers, ["TDS RECEIVABLE 94-C"], { start: "2025-04-01", end: "2026-03-31" });
+    const row = compareTds(as26, books).rows[0]!;
+    expect(row.diff).toBe(2828);
+    expect(row.priorYear).toBe(2828);
+    expect(row.diffWithout).toBe(0);
+    expect(books.total).toBe(12828);
   });
 });

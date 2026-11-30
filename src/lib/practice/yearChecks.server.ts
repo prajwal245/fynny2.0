@@ -42,7 +42,7 @@ async function aisOf(db: Db, ctx: FirmContext, businessId: string): Promise<{ ai
 }
 
 export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: string): Promise<YearChecksResult> {
-  const [{ vouchers }, gst, g1, ais, client] = await Promise.all([
+  const [{ vouchers, names: bookNames }, gst, g1, ais, client] = await Promise.all([
     loadVouchers(db, ctx, businessId),
     clientGstFiles(db, ctx, businessId),
     gstr1Months(db, ctx, businessId),
@@ -60,6 +60,19 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
     vouchers, tb: tb?.ledgers.length ? tb : null, ledgers, gstr1: g1?.months ?? null, ais: ais?.ais ?? null, tdsInBooks,
     entity: entityFromName(c?.client_name, c?.entity_type),
   });
+  const dayBook = bookNames.length ? `Day Book: ${bookNames.join("; ")}` : null;
+  const src = (...x: (string | null | undefined)[]) => x.filter((v): v is string => !!v);
+  const tbName = gst.from.trial_balance ? `Trial Balance: ${gst.from.trial_balance.name}` : null;
+  const sources: Record<string, string[]> = {
+    sales_vs_gstr1: src(dayBook, g1 && `GSTR-1: ${g1.name}`, tbName && "Sales ledgers taken from the Trial Balance groups"),
+    rcm: src(dayBook),
+    ais_vs_books: src(dayBook, ais && `AIS: ${ais.name}`),
+    chart_of_accounts: src(tbName ?? dayBook),
+    opened_closed: src(tbName, dayBook),
+    unchanged_balances: src(tbName, dayBook),
+    closed_by_journal: src(tbName, dayBook),
+  };
+  for (const c of checks) c.sources = sources[c.id] ?? [];
   const from: Record<string, string> = {};
   if (gst.from.trial_balance) from["Trial Balance"] = gst.from.trial_balance.name;
   if (g1) from["GSTR-1"] = g1.name;

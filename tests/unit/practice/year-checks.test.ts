@@ -23,8 +23,10 @@ describe("sales against GSTR-1", () => {
     expect(ok.status).toBe("clear");
     const bad = salesVsGstr1(books, [{ month: "2025-04", taxable: 1000, tax: 180 }, { month: "2025-05", taxable: 400, tax: 72 }]);
     expect(bad.status).toBe("findings");
-    expect(bad.rows).toHaveLength(1);
-    expect(bad.rows[0]!.ref).toBe("2025-05");
+    // Every month is listed with a running difference, then the net position for the year.
+    expect(bad.rows.map((r) => r.ref)).toEqual(["2025-04", "2025-05", "Year"]);
+    expect(bad.rows.find((r) => r.ref === "2025-05")!.cumulative).toBe(100);
+    expect(bad.rows.at(-1)!.amount).toBe(100);
   });
 });
 

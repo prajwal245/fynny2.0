@@ -58,7 +58,7 @@ it("the year-end checks run from stored files and find what was planted", async 
   for (const c of r.checks) console.log("YC", c.id, c.status, c.rows.length, "|", c.summary.slice(0, 110));
 
   expect(r.checks.some((c) => c.status === "blocked")).toBe(false); // every file was on the client
-  expect(by["sales_vs_gstr1"]!.rows.map((x) => x.ref)).toEqual(["2025-05"]);
+  expect(by["sales_vs_gstr1"]!.rows.filter((x) => x.ref !== "Year" && Math.abs(x.amount ?? 0) > 1).map((x) => x.ref)).toEqual(["2025-05"]);
   expect(by["rcm"]!.rows.length).toBeGreaterThan(0);
   expect(by["opened_closed"]!.rows.map((x) => x.ref).sort()).toEqual(["Cleared by JV", "Debtor A", "New Debtor", "Old Debtor"]);
   expect(by["unchanged_balances"]!.rows.map((x) => x.ref)).toEqual(expect.arrayContaining(["Dormant Advance", "Share Capital"]));

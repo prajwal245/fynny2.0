@@ -28,7 +28,7 @@ export default function TdsTable({ as26, checks, cmp, matches, unassigned, books
       ]} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {checks.map((c) => <StatusPill key={c.id} tone={c.ok ? "good" : "bad"}>{c.label}</StatusPill>)}
-        {cmp.rows.map((r) => <StatusPill key={r.section} tone={r.status === "agree" ? "good" : r.status === "books_higher" ? "bad" : "warn"}>{r.section}: {r.status === "agree" ? "agrees" : r.status === "books_higher" ? `books higher ${inr(r.diff)}` : `books lower ${inr(-r.diff)}`}</StatusPill>)}
+        {cmp.rows.map((r) => <StatusPill key={r.section} tone={r.status === "agree" ? "good" : r.status === "books_higher" ? "bad" : "warn"}>{r.section}: {r.status === "agree" ? "agrees" : r.status === "books_higher" ? `books higher ${inr(r.diff)}` : `books lower ${inr(-r.diff)}`}{r.priorYear > 0 ? ` · without possible prior-year ${inr(r.priorYear)}: ${Math.abs(r.diffWithout) <= 1 ? "agrees" : r.diffWithout > 0 ? `higher ${inr(r.diffWithout)}` : `lower ${inr(-r.diffWithout)}`}` : ""}</StatusPill>)}
       </div>
       <div className="kt-card">
         <TableToolbar search={q} onSearch={(v) => { setQ(v); setPage(1); }} placeholder="Search deductor or TAN…">

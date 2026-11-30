@@ -212,6 +212,7 @@ export async function workbench(db: Db, ctx: FirmContext, businessId: string, do
           },
           names,
           bankNames[0],
+          co.company_name,
         ),
         rules.get(ledgerPattern({ direction: t.direction as "in" | "out", counterparty: t.counterparty as string | null, description: t.description as string | null })),
         names,

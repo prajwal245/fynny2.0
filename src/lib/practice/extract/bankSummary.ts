@@ -247,10 +247,16 @@ export function tieOut(s: BankSummary | null, read: ReadFigures): TieOut {
   if (s.debits !== undefined || s.credits !== undefined) {
     const sumOut = sum(outs);
     const sumIn = sum(ins);
-    const okDebits = s.debits === undefined || near(s.debits, sumOut);
-    const creditOk = s.credits === undefined || near(s.credits, sumIn) || (s.creditsMayIncludeOpening === true && s.opening !== undefined && near(s.credits, sumIn + s.opening));
+    // Some banks (Union Bank cash credit, Indian Bank overdraft) print a total that includes the brought-forward balance: on an account that
+    // starts in debit the debit total is the lines plus that balance. A total that is out by exactly the opening balance is that, not a missing line.
+    const opening = s.opening ?? read.opening;
+    const bf = opening !== null && opening !== undefined ? Math.abs(opening) : null;
+    const debitsIncludeBf = s.debits !== undefined && bf !== null && bf > 0 && !near(s.debits, sumOut) && near(s.debits, sumOut + bf);
+    const okDebits = s.debits === undefined || near(s.debits, sumOut) || debitsIncludeBf;
+    const creditsIncludeBf = s.credits !== undefined && bf !== null && bf > 0 && !near(s.credits, sumIn) && near(s.credits, sumIn + bf);
+    const creditOk = s.credits === undefined || near(s.credits, sumIn) || creditsIncludeBf || (s.creditsMayIncludeOpening === true && s.opening !== undefined && near(s.credits, sumIn + s.opening));
     const bits: string[] = [];
-    if (s.debits !== undefined) bits.push(okDebits ? `debits ${inr(s.debits)} tie` : `debits: the bank says ${inr(s.debits)}, we read ${inr(sumOut)} (${inr(Math.abs(s.debits - sumOut))} ${s.debits > sumOut ? "short" : "over"})`);
+    if (s.debits !== undefined) bits.push(okDebits ? `debits ${inr(s.debits)} tie${debitsIncludeBf ? ` (the bank\u2019s total includes the brought-forward balance of ${inr(bf!)})` : ""}` : `debits: the bank says ${inr(s.debits)}, we read ${inr(sumOut)} (${inr(Math.abs(s.debits - sumOut))} ${s.debits > sumOut ? "short" : "over"})`);
     if (s.credits !== undefined) bits.push(creditOk ? `credits ${inr(s.credits)} tie` : `credits: the bank says ${inr(s.credits)}, we read ${inr(sumIn)} (${inr(Math.abs(s.credits - sumIn))} ${s.credits > sumIn ? "short" : "over"})`);
     checks.push({ ok: okDebits && creditOk, label: "The bank's own totals", detail: `${bits.join("; ")}.${s.creditsMayIncludeOpening && creditOk && s.credits !== undefined && !near(s.credits, sumIn) ? " (This bank counts the opening balance in its credit total.)" : ""}` });
   }

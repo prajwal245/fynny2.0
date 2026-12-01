@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileSpreadsheet, ShieldCheck, Upload, Copy, Download, MessageCircle, X, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, ShieldCheck, Upload, Copy, Download, MessageCircle, X, CheckCircle2 } from "lucide-react";
 import { Badge, Card, EmptyState, PageHeader, Stat, Tabs, V } from "../ui";
 import { useV2 } from "../store";
 import { AgentTrace } from "../components/AgentTrace";
@@ -11,7 +11,7 @@ import { reconcileGstr2b, vendorMessage, type Gstr2bRecon } from "@/lib/practice
 import { runValidations, type ValidationRun } from "@/lib/practice/gst/validations";
 import GstReturnsCheck from "../components/GstReturnsCheck";
 import GstLedgerLoops from "../components/GstLedgerLoops";
-import { getPracticeGstFiles } from "@/lib/practice/practice.functions";
+import { getPracticeDayBookPurchases, getPracticeGstFiles } from "@/lib/practice/practice.functions";
 import { getPracticeDocumentUrl, saveGstResult } from "@/lib/practice/practice.functions";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -92,7 +92,7 @@ export default function GstPage() {
   const saved = useMemo(() => {
     const mine = docs.filter((d) => d.clientId === clientId && d.register);
     const pick = (kinds: string[]) => mine.find((d) => kinds.includes(d.register!.kind));
-    return { books: pick(["gst_purchase_register", "invoice_register"]), portal: pick(["gstr2b"]) };
+    return { books: pick(["gst_purchase_register"]), portal: pick(["gstr2b"]) };
   }, [docs, clientId]);
   // Opening a client with saved GST files loads them, unless files were just added by hand.
   useEffect(() => {
@@ -118,6 +118,23 @@ export default function GstPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, saved.books?.id, saved.portal?.id]);
 
+  // No purchase register on file: the books side is the Day Book's own purchase vouchers, never another invoice file such as a GSTR-1.
+  const [fromDayBook, setFromDayBook] = useState<string | null>(null);
+  useEffect(() => {
+    if (!clientId || books || saved.books || !portal) return;
+    let live = true;
+    getPracticeDayBookPurchases({ data: { business_id: clientId } })
+      .then((r) => {
+        if (!live) return;
+        if (r.problem) { toast.error(r.problem); return; }
+        if (!r.read.invoices.length) return;
+        setBooks({ name: `Day Book purchase vouchers (${r.from.join("; ")})`, read: r.read });
+        setFromDayBook(r.read.notes[0] ?? null);
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [clientId, books, saved.books, portal]);
+
   const load = async (which: "books" | "portal", file: File) => {
     setBusy(which);
     const read = await readGstFile(file);
@@ -132,6 +149,8 @@ export default function GstPage() {
     () => (books?.read.invoices.length && portal?.read.invoices.length ? reconcileGstr2b(books.read.invoices, portal.read.invoices, { period: portal.read.period ?? books.read.period }) : null),
     [books, portal],
   );
+  // A books file with a handful of invoices against a portal file with many is the wrong file, not a clean result.
+  const booksSuspect = !!books && !!portal && portal.read.invoices.length >= 20 && books.read.invoices.length * 5 < portal.read.invoices.length;
   const checks: ValidationRun | null = useMemo(
     () => (books?.read.invoices.length ? runValidations(books.read.invoices, { side: "purchase", period: books.read.period, ownGstin: portal?.read.ownGstin ?? null }) : null),
     [books, portal],
@@ -248,7 +267,11 @@ export default function GstPage() {
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
           {recon && tab === "vendors" && (
             recon.vendors.length === 0 ? (
+              booksSuspect ? (
+                <EmptyState icon={<AlertTriangle size={28} />} title="Check the books file before trusting this" description={`The books file has ${books?.read.invoices.length ?? 0} invoice${books?.read.invoices.length === 1 ? "" : "s"} against ${portal?.read.invoices.length ?? 0} on GSTR-2B, so it is probably not the purchase register. Nothing is concluded from it.`} />
+              ) : (
               <EmptyState icon={<ShieldCheck size={28} />} title="Every book invoice is on GSTR-2B" description="Nothing to chase. Check the Differences tab for amounts that do not agree." />
+              )
             ) : (
               <div style={{ display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>

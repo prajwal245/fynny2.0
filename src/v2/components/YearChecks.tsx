@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Download } from "lucide-react";
 import { Badge, Card, V } from "../ui";
 import { getPracticeYearChecks } from "@/lib/practice/practice.functions";
+import { useV2 } from "../store";
 import { workbookBytes, type SheetSpec } from "@/lib/practice/review/workpaper";
 import type { YearCheck } from "@/lib/practice/review/yearChecks";
 
@@ -22,15 +23,20 @@ const sheetOf = (c: YearCheck, header: [string, string | number][]): SheetSpec =
 export default function YearChecks({ clientId, clientName }: { clientId: string; clientName: string }) {
   const [res, setRes] = useState<Awaited<ReturnType<typeof getPracticeYearChecks>> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  // The checks run again when a document is added from any screen (the Year-end drop zone, the Documents tab, the GST page).
+  const { docs } = useV2();
   useEffect(() => {
     let live = true;
     setBusy(true);
+    setError(null);
     getPracticeYearChecks({ data: { business_id: clientId } })
       .then((r) => { if (live) setRes(r); })
-      .catch((e) => { if (live) toast.error(e instanceof Error ? e.message : "Could not run the year-end checks."); })
+      .catch((e) => { if (live) setError(e instanceof Error && e.message ? e.message : "The checks did not finish. The files may be large; try again."); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [clientId]);
+  }, [clientId, docs.length, again]);
 
   const download = () => {
     if (!res) return;
@@ -54,6 +60,17 @@ export default function YearChecks({ clientId, clientName }: { clientId: string;
         {withFindings > 0 && <button className="v2-btn" style={{ marginLeft: "auto" }} onClick={download}><Download size={14} /> Download the findings (Excel)</button>}
       </div>
       <p style={{ margin: "6px 0 10px", fontSize: 13, color: V.body }}>Run from the files already on this client. A check that is missing a file says so and is never shown as passed.</p>
+      {res && (res.notes ?? []).length > 0 && (
+        <div data-testid="year-notes" style={{ margin: "0 0 10px", fontSize: 12.5, color: V.body, display: "grid", gap: 4 }}>
+          {(res.notes ?? []).map((n, i) => <p key={i} style={{ margin: 0 }}>{n}</p>)}
+        </div>
+      )}
+      {error && (
+        <div data-testid="year-error" style={{ margin: "0 0 10px", fontSize: 13, color: V.maroon, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <span>The year-end checks could not run: {error}</span>
+          <button className="v2-btn" onClick={() => setAgain((n) => n + 1)}>Try again</button>
+        </div>
+      )}
       {busy && !res && <p style={{ fontSize: 13, color: V.muted }}>Reading the client's files…</p>}
       {res && (
         <div style={{ display: "grid", gap: 8 }}>

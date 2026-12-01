@@ -44,6 +44,17 @@ describe("reverse charge", () => {
   });
 });
 
+describe("reverse charge reported in the return", () => {
+  it("starts from GSTR-3B 3.1(d) when the books have no reverse-charge ledger", () => {
+    const vs = [v("2025-12-05", "Sales", "1", [["A", 1, 0], ["Sales", 0, 1]])];
+    const c = rcmReview(vs, [], [{ month: "2025-12", tax: 8786 }, { month: "2026-01", tax: 0 }]);
+    expect(c.status).toBe("findings");
+    expect(c.rows).toHaveLength(1);
+    expect(c.rows[0]!.detail).toMatch(/GSTR-3B 3\.1\(d\) reports reverse-charge tax of ₹8,786/);
+    expect(c.summary).toMatch(/books have no reverse-charge entry/);
+  });
+});
+
 describe("AIS", () => {
   const text = "Financial Year 2025-26\nGST turnover\nSale of goods   1,000.00\nTDS/TCS Information\nXYZ Ltd   50.00\nSFT Information\nCash deposit Indian Bank   200,000.00\n";
   it("reads categories and amounts", () => {

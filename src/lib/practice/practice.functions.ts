@@ -283,6 +283,18 @@ export const getPracticeYearChecks = createServerFn({ method: "POST" })
     }),
   );
 
+/** The client's purchase register built from the Day Book purchase vouchers, for the GSTR-2B check when no register was uploaded. Read-only. */
+export const getPracticeDayBookPurchases = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./gstFiles.server")).clientDayBookPurchases(db, ctx, data.business_id);
+    }),
+  );
+
 /** The vouchers that touch the GST ledgers, for checking the set-off entry and reverse charge against the returns. Read-only. */
 export const getGstLedgerVouchers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

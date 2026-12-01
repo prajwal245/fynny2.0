@@ -29,8 +29,10 @@ const RULES: [Family, RegExp, string | null][] = [
   ["rcm_liability", /\brcm\b.*\bpayable\b|\bpayable\b.*\brcm\b/i, "Paid in cash only: never set off against credit."],
   ["rcm_input", /\brcm\b.*\binput\b|\binput\b.*\brcm\b/i, "Credit on reverse charge: claimed in 3B 4A(3) only after the tax is paid."],
   ["input_tax_carry_forward", /\binput\b.*\b(cf|c\s*f|carry\s*forward)\b|\b(cf|carry\s*forward)\b.*\binput\b/i, "Credit booked now and claimed in a later return: a timing item, not an error."],
-  ["input_tax", /^\s*input\s*(c|s|i|u)gst|\binput\s*(c|s|i|u)gst\b|^\d+%\s*(c|s|i)gst\s*input/i, null],
-  ["output_tax", /^\s*output\s*(c|s|i|u)gst|\boutput\s*(c|s|i|u)gst\b|^\d+%\s*(c|s|i)gst\s*output/i, null],
+  // A tax ledger is named by its head (CGST, SGST, IGST) and its direction, in any order and with any rate in front: "9% Cgst Input",
+  // "1.5% Cgst Output", "3% Igst Purchases", "IGST Output", "Cgst Payable 2.5%". The head and the direction together decide it.
+  ["input_tax", /(?=.*\b(?:c|s|i|u)gst\b)(?=.*\b(?:input|purchases?|inward|receivable|itc)\b)/i, null],
+  ["output_tax", /(?=.*\b(?:c|s|i|u)gst\b)(?=.*\b(?:output|sales?|outward|payable)\b)/i, null],
   ["gst_payment", /^\s*gst\s*\(\s*cgst\s*\+\s*sgst\s*\+\s*igst\s*\)|gst\s*payable|gst\s*payment/i, "The set-off and payment ledger: its entries are tested against GSTR-3B table 6.1 and the cash ledger."],
   ["gst_late_fee_interest", /gst.*(late\s*fee|interest|intrest)|(late\s*fee|interest|intrest).*gst/i, "Paid in cash; not allowed as a deduction. Kept out of the tax ledgers."],
   ["cess", /\bcess\b/i, "Not GST: kept out of the GST totals."],

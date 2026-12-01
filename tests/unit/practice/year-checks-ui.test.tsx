@@ -4,7 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/practice/practice.functions", () => ({
   getPracticeYearChecks: async () => ({
-    vouchers: 10, from: {},
+    vouchers: 10, from: {}, notes: [],
     checks: [
       { id: "sales_vs_gstr1", label: "Sales books against GSTR-1", status: "blocked", needs: ["the GSTR-1 report"], summary: "Not checked – waiting for the GSTR-1 report.", rows: [] },
       { id: "rcm", label: "Reverse charge entries", status: "findings", needs: [], summary: "1 to look at.", rows: [{ ref: "Journal 3", detail: "Liability with no credit." }] },
@@ -13,6 +13,7 @@ vi.mock("@/lib/practice/practice.functions", () => ({
   }),
 }));
 
+vi.mock("@/v2/store", () => ({ useV2: () => ({ docs: [] }) }));
 import YearChecks from "@/v2/components/YearChecks";
 
 describe("year-end checks card", () => {

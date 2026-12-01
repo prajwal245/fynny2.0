@@ -22,6 +22,8 @@ const cell = (v: unknown) => String(v ?? "").trim();
 const norm = (v: unknown) => cell(v).toLowerCase().replace(/\s+/g, " ");
 const num = (v: unknown) => money(cell(v).replace(/^-\s*$/, "")) ?? 0;
 
+import { looksLikeTallyTrialBalance } from "../review/tallyTrialBalance";
+
 export interface Heads { igst: number; cgst: number; sgst: number; cess: number }
 const heads = (a = 0, b = 0, c = 0, d = 0): Heads => ({ igst: a, cgst: b, sgst: c, cess: d });
 const addH = (a: Heads, b: Heads): Heads => ({ igst: r2(a.igst + b.igst), cgst: r2(a.cgst + b.cgst), sgst: r2(a.sgst + b.sgst), cess: r2(a.cess + b.cess) });
@@ -346,6 +348,7 @@ export function detectLedgerFile(sheets: { name: string; rows: string[][] }[]): 
     else if (has(/^ledger$/) && has(/^bill-?wise$/)) kind = "ledger_masters";
     else if (has(/^ledger$/) && sh.rows.slice(0, 12).some((r) => r.some((c) => /^opening .*dr$/.test(norm(c))))) kind = "trial_balance";
     else if (has(/^particulars$/) && has(/vch\s*type/)) kind = "day_book";
+    else if (looksLikeTallyTrialBalance(sh.rows)) kind = "trial_balance";
     if (kind) out.push({ kind, sheet: sh.name });
   }
   return out;

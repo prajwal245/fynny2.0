@@ -225,6 +225,8 @@ export function isAccrualVoucher(description: string | null | undefined, rawText
 
 import { TAX_REFERENCE_FILE, looksLikeBankStatement } from "./extract/taxReference";
 import { referenceInputKey } from "./readiness/documents";
+import { detectLedgerFile } from "./gst/ledgers";
+import { readLedgerMasters, readTrialBalance } from "./review/trialBalance";
 import { statedPeriod } from "./extract/statementPeriod";
 import { booksExportKind } from "./review/dayBook";
 import { withUnsiloedFallback, type StoredResult } from "./extract/fallback/orchestrate";
@@ -417,12 +419,42 @@ async function processExtractionCore(
   }
   // An Excel file with several sheets: remember their names so a person can pick another one, and honour an earlier pick.
   let sheetNames: string[] | undefined;
+  let allSheets: { name: string; rows: string[][] }[] | null = null;
   if (kind === "xlsx") {
     try {
       const all = (await loadSheetsReader())(readBytes);
+      allSheets = all;
       if (all.length > 1) sheetNames = all.map((x) => x.name);
     } catch {
       /* the read below reports an unreadable file */
+    }
+  }
+  // A Trial Balance or ledger masters workbook is not a bank statement or a Day Book. It is read as one (in whatever layout Tally exported it),
+  // kept with its ledger count, and every screen that needs the Trial Balance finds it here.
+  if (allSheets) {
+    const found = detectLedgerFile(allSheets);
+    const tbSheet = found.find((f) => f.kind === "trial_balance");
+    const mastersSheet = found.find((f) => f.kind === "ledger_masters");
+    if ((tbSheet || mastersSheet) && !found.some((f) => f.kind === "day_book")) {
+      const rowsOf = (n: string) => allSheets!.find((x) => x.name === n)!.rows;
+      const tb = tbSheet ? readTrialBalance(rowsOf(tbSheet.sheet)) : null;
+      const masters = mastersSheet ? readLedgerMasters(rowsOf(mastersSheet.sheet)) : [];
+      const ledgers = tb?.ledgers.length ?? 0;
+      const rowCount = ledgers + masters.length;
+      if (rowCount > 0) {
+        const note = [tb && ledgers ? `${ledgers} ledgers in the Trial Balance` : null, masters.length ? `${masters.length} ledger masters` : null].filter(Boolean).join(", ");
+        await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
+        await db.from("ca_review_items").delete().eq("extraction_id", doc.id).eq("status", "open");
+        await db.from("ca_document_extractions").update({
+          extract_status: "parsed", review_state: "auto_accepted", classification: "reference", file_kind: "xlsx", confidence: 1,
+          row_count: rowCount, txn_count: 0, review_count: 0, duplicate_count: 0, error_message: null,
+          extracted: { ...(doc.extracted ?? {}), kind: "xlsx", reference: true, reference_kind: "tb_opening", trial_balance: { ledgers, masters: masters.length, notes: tb?.notes ?? [] }, text_preview: note, ...(sheetNames ? { sheet_names: sheetNames } : {}) },
+          extract_finished_at: new Date().toISOString(),
+        }).eq("id", doc.id);
+        await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} read as a Tally Trial Balance: ${note}. It is kept for the opening-balance and year-end checks, not reconciled.`);
+        await finishRun(db, runId, runStarted, { summary: `${filename}: ${note}`, detail: { trial_balance: ledgers, masters: masters.length } });
+        return { status: "parsed", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
+      }
     }
   }
   const sheetInfo = sheetNames ? { sheet_names: sheetNames } : {};
@@ -469,20 +501,23 @@ async function processExtractionCore(
     // its columns read as some (a day of the month as an amount). It is kept as a reference, whatever rows were read from it.
     await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
     await db.from("ca_review_items").delete().eq("extraction_id", doc.id).eq("status", "open");
+    // Every file is either read with a row count or says plainly that nothing was read. "Parsed" with 0 rows is neither.
+    const linesRead = Math.max(outcome.rows.length, (firstSheetRows ?? []).filter((r) => r.some((c) => String(c ?? "").trim())).length, (outcome.sourceText ?? "").split(/\r?\n/).filter((l) => l.trim()).length);
+    const nothingRead = linesRead === 0;
     await db
       .from("ca_document_extractions")
       .update({
-        extract_status: "parsed",
+        extract_status: nothingRead ? "needs_review" : "parsed",
         review_state: "auto_accepted",
         classification: "reference",
         file_kind: outcome.kind,
         confidence: 1,
-        row_count: 0,
+        row_count: linesRead,
         txn_count: 0,
         review_count: 0,
         duplicate_count: 0,
-        error_message: null,
-        extracted: { ...(doc.extracted ?? {}), kind: outcome.kind, reference: true, reference_kind: referenceInputKey(filename), text_preview: (outcome.sourceText ?? "").slice(0, 20_000) },
+        error_message: nothingRead ? "Kept as a reference, but nothing could be read from it: it looks like a scanned image or an empty sheet. Upload the Excel, CSV or JSON version, or a PDF with selectable text." : null,
+        extracted: { ...(doc.extracted ?? {}), kind: outcome.kind, reference: true, reference_kind: referenceInputKey(filename), lines_read: linesRead, text_preview: (outcome.sourceText ?? "").slice(0, 20_000) },
         extract_finished_at: new Date().toISOString(),
       })
       .eq("id", doc.id);

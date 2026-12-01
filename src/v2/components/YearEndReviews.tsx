@@ -5,7 +5,8 @@ import { Badge, Card, V } from "../ui";
 import { read26asPdf, savePracticePartyMaster } from "@/lib/practice/practice.functions";
 import { detectLedgerFile } from "@/lib/practice/gst/ledgers";
 import { readTrialBalance, readLedgerMasters, type MasterRow, type TrialBalance } from "@/lib/practice/review/trialBalance";
-import { readDayBookVouchers, type Voucher } from "@/lib/practice/review/dayBook";
+import { dayBookProblem, readDayBook, type Voucher } from "@/lib/practice/review/dayBook";
+import { useV2 } from "../store";
 import AgeingTable from "./AgeingTable";
 import TdsTable from "./TdsTable";
 import { ageingReport } from "@/lib/practice/review/ageingReport";
@@ -36,6 +37,7 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const { addDoc } = useV2();
 
   const take = async (files: FileList | File[]) => {
     setBusy(true);
@@ -54,9 +56,16 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
         const rowsOf = (kind: string) => sheets.find((s) => s.name === found.find((d) => d.kind === kind)?.sheet)?.rows;
         const t = rowsOf("trial_balance"), m = rowsOf("ledger_masters"), d = rowsOf("day_book");
         if (!t && !d) { toast.error(`${f.name}: use the Tally Trial Balance Excel, the Day Book Excel, or the 26AS PDF.`); continue; }
-        if (t) { const read = readTrialBalance(t); if (read.ledgers.length) setTb(read); }
-        if (m) setMasters(readLedgerMasters(m));
-        if (d) setVouchers(readDayBookVouchers(d));
+        let recognised = false;
+        if (t) {
+          const read = readTrialBalance(t);
+          if (read.ledgers.length) { setTb(read); recognised = true; toast.success(`${f.name}: ${read.ledgers.length} ledgers read.`); }
+          else toast.error(`${f.name}: ${read.notes[0] ?? "no ledgers could be read from this Trial Balance."}`);
+        }
+        if (m) { const mr = readLedgerMasters(m); setMasters(mr); if (mr.length) recognised = true; }
+        if (d) { const dr = readDayBook(d); setVouchers(dr.vouchers); recognised = recognised || dr.read > 0; const problem = dayBookProblem(dr, f.name); if (problem) toast.error(problem, { duration: 12000 }); }
+        // A file that was read is kept on the client, so the Year-end checks, the GST page and the Close tab all see the same file.
+        if (recognised) addDoc(f.name, clientId, "Manual", f);
       } catch (e) {
         toast.error(`${f.name}: ${e instanceof Error ? e.message : "could not be read"}`);
       }

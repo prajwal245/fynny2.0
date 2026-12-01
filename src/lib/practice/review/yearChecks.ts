@@ -5,7 +5,7 @@
  */
 import type { Voucher } from "./dayBook";
 import { suggestLedgerMap, type Family } from "./ledgerMap";
-import type { TrialBalance } from "./trialBalance";
+import type { TbLedger, TrialBalance } from "./trialBalance";
 
 export type YearCheckStatus = "findings" | "clear" | "blocked";
 export interface YearRow { ref: string; detail: string; amount?: number; date?: string; /** Running total of the difference, for month-by-month checks. */ cumulative?: number; /** The books figure and the return figure behind a difference. */ books?: number; other?: number }
@@ -81,7 +81,10 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
 /* ── 2. Reverse charge ─────────────────────────────────── */
 
 /** Every voucher on the reverse-charge ledgers, whether the liability was paid, and whether credit was taken before payment. */
-export function rcmReview(vouchers: Voucher[], ledgers: { name: string; group?: string | null }[] = []): YearCheck {
+/** Reverse-charge tax the client itself reported, month by month (GSTR-3B table 3.1(d)). It does not depend on how the books name their ledgers. */
+export interface RcmReturn { month: string; tax: number }
+
+export function rcmReview(vouchers: Voucher[], ledgers: { name: string; group?: string | null }[] = [], returns: RcmReturn[] | null = null): YearCheck {
   const label = "Reverse charge entries";
   if (!vouchers.length) return blocked("rcm", label, ["the Day Book"]);
   const fam = familyOf(vouchers, ledgers);
@@ -102,7 +105,15 @@ export function rcmReview(vouchers: Voucher[], ledgers: { name: string; group?: 
     else if (cr > TOL && taken > TOL && Math.abs(cr - taken) > TOL) rows.push({ ref, date: v.date, amount: r2(cr - taken), detail: `Liability ${inr(cr)} and credit ${inr(taken)} differ by ${inr(cr - taken)}.` });
     else if (cr > TOL && taken < TOL) rows.push({ ref, date: v.date, amount: cr, detail: `Reverse-charge liability of ${inr(cr)} booked with no matching credit entry. Right if the supply is not eligible for credit; otherwise the credit is unclaimed.` });
   }
-  if (!entries) return { id: "rcm", label, status: "clear", needs: [], summary: "No entry on a reverse-charge ledger in the Day Book. Which supplies are on reverse charge is for the client to confirm; nothing is assumed.", rows: [] };
+  // The return is the second witness: what the client reported as reverse charge, whatever the books call their ledgers.
+  const reported = (returns ?? []).filter((r) => r.tax > TOL);
+  if (!entries && !reported.length) return { id: "rcm", label, status: "clear", needs: [], summary: `No entry on a reverse-charge ledger in the Day Book${returns ? " and none reported in GSTR-3B 3.1(d)" : ""}. Which supplies are on reverse charge is for the client to confirm; nothing is assumed.`, rows: [] };
+  for (const r of reported) {
+    const b = liabByMonth.get(r.month);
+    const booked = b ? b.liab : 0;
+    if (Math.abs(booked - r.tax) > TOL) rows.push({ ref: r.month, date: `${r.month}-01`, books: r2(booked), other: r2(r.tax), amount: r2(booked - r.tax), detail: `GSTR-3B 3.1(d) reports reverse-charge tax of ${inr(r.tax)}; the books show ${inr(booked)} on reverse-charge ledgers. ${booked === 0 ? "No entry is booked for it: check how the supplier was booked and whether the tax was paid." : "The difference is for the CA to explain."}` });
+  }
+  if (!entries) return done("rcm", label, rows, "", `The books have no reverse-charge entry, but GSTR-3B reports reverse-charge tax in ${reported.length} month${reported.length === 1 ? "" : "s"} (${inr(reported.reduce((n, r) => n + r.tax, 0))}). Which supplies these are is for the client to confirm; nothing is assumed.`);
   for (const [m, t] of [...liabByMonth].sort()) if (t.liab - t.paid > TOL && m !== [...liabByMonth.keys()].sort().at(-1)) rows.push({ ref: m, date: `${m}-01`, amount: r2(t.liab - t.paid), detail: `Reverse-charge liability of ${inr(t.liab)} in ${m} with ${inr(t.paid)} paid in the month: ${inr(t.liab - t.paid)} still to be paid or carried to the next month.` });
   const d = done("rcm", label, rows, `${entries} reverse-charge vouchers: liability ${inr(liability)}, paid ${inr(paid)}, credit taken ${inr(input)}. Nothing out of line.`, `${entries} reverse-charge vouchers (liability ${inr(liability)}, paid ${inr(paid)}, credit taken ${inr(input)}). ${rows.length} to look at.`);
   return d;
@@ -258,16 +269,52 @@ export interface YearInputs {
   ais: Ais | null;
   tdsInBooks: number | null;
   entity: Entity;
+  /** GSTR-3B 3.1(d) by month, when the 3B annual report is on file. */
+  rcmReturns?: RcmReturn[] | null;
 }
 
 export function runYearChecks(i: YearInputs): YearCheck[] {
   return [
     salesVsGstr1(i.vouchers, i.gstr1, i.ledgers),
-    rcmReview(i.vouchers, i.ledgers),
+    rcmReview(i.vouchers, i.ledgers, i.rcmReturns ?? null),
     aisVsBooks(i.vouchers, i.ais, i.tdsInBooks, i.ledgers),
     chartReview(i.ledgers, i.entity, i.tb != null),
     openedClosed(i.tb, i.vouchers),
     unchangedBalances(i.tb, i.vouchers),
     closedByJournal(i.tb, i.vouchers),
   ];
+}
+
+/* ── The Day Book against the Trial Balance ────────────── */
+
+export interface TieRow { ledger: string; books: number; tb: number; diff: number }
+export interface DayBookTie { compared: number; agree: number; differ: TieRow[]; cash: { books: number; tb: number } | null; sales: { books: number; tb: number } | null }
+
+/**
+ * Does the Day Book hold what the Trial Balance says? Per ledger, the year's net movement in the vouchers against the Trial Balance's.
+ * This is the proof that every voucher was read and counted once: an Optional voucher counted, a voucher dropped or a file read twice all
+ * show up as ledgers that differ, with cash and sales broken out because those are the figures a reviewer checks first.
+ */
+export function dayBookAgainstTrialBalance(vouchers: Voucher[], tb: TrialBalance): DayBookTie {
+  const net = new Map<string, number>();
+  for (const v of vouchers) for (const l of v.legs) net.set(l.ledger, (net.get(l.ledger) ?? 0) + l.debit - l.credit);
+  const differ: TieRow[] = [];
+  let agree = 0;
+  const key = (n: string) => n.trim().toLowerCase();
+  const byName = new Map([...net].map(([k, v]) => [key(k), v]));
+  for (const l of tb.ledgers) {
+    const books = r2(byName.get(key(l.name)) ?? 0);
+    const t = r2(l.movementDr - l.movementCr);
+    if (Math.abs(books - t) <= TOL) agree++; else differ.push({ ledger: l.name, books, tb: t, diff: r2(books - t) });
+  }
+  const sumFor = (re: RegExp, pick: (l: TbLedger) => number, mine: (n: string) => number) => {
+    const ls = tb.ledgers.filter((l) => re.test(l.primary) || re.test(l.group));
+    return ls.length ? { books: r2(ls.reduce((n, l) => n + mine(l.name), 0)), tb: r2(ls.reduce((n, l) => n + pick(l), 0)) } : null;
+  };
+  const mine = (n: string) => r2(byName.get(key(n)) ?? 0);
+  return {
+    compared: tb.ledgers.length, agree, differ: differ.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)),
+    cash: sumFor(/^cash-in-hand$/i, (l) => l.movementDr - l.movementCr, mine),
+    sales: sumFor(/^sales accounts$/i, (l) => l.movementDr - l.movementCr, mine),
+  };
 }

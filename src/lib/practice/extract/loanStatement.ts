@@ -42,6 +42,10 @@ export function looksLikeLoanStatement(text: string): boolean {
   const product = PRODUCT_LINE.exec(head)?.[1] ?? "";
   if (product && LOAN_TOKEN.test(product) && (LOAN_BODY.test(text) || /int(erest)?\s*rate\s*:/i.test(head))) return true;
   const hits = MARKERS.filter(([, re]) => re.test(head)).map(([k]) => k);
+  // An NBFC loan statement is a table of dues: due date, EMI, principal, interest, outstanding. Four of those five column words in the
+  // header block is a repayment schedule, which a bank statement (a running balance of debits and credits) does not have.
+  const cols = [/\bdue\s*date\b/i, /\b(emi|instal+ment)\b/i, /\bprincipal\b/i, /\binterest\b/i, /\b(outstanding|o\/s|pos)\b/i].filter((re) => re.test(head)).length;
+  if (cols >= 4 && !/\b(withdrawal|deposit)s?\b/i.test(head)) return true;
   // The statement must call itself a loan account AND carry instalment or principal wording. A bank statement that merely shows loan
   // EMIs in its narrations never describes itself that way.
   return SELF.test(head) && (hits.includes("emi") || hits.includes("principal")) && hits.length >= 3;

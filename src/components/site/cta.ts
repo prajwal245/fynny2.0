@@ -8,7 +8,7 @@
 import { track } from "@/lib/analytics";
 
 export const SIGNUP_URL = "/app/onboarding?mode=signup";
-export const CALENDLY_URL = "https://calendly.com/nidhi-fynhelp/nidhi-meetings";
+export const CALENDLY_URL = "https://calendly.com/nidhi-fynhelp/fynhelp";
 
 export const CTA_START = "Start free trial";
 export const CTA_DEMO = "Book a demo";

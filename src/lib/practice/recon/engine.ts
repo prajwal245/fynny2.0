@@ -936,6 +936,36 @@ export function reconcile(
     });
   }
 
+  // Stage 4b — several deposits that together are one book entry. Cash and cardless deposits carry no payee, so Stage 4 (same party) cannot
+  // join them; they are joined on the same day, same direction and an exact total, and only when exactly one such set exists.
+  const CASH_LINE = /\b(cash|cdm|cardless|deposit|dep|self|chq|cheque)\b/i;
+  for (const b of books) {
+    if (usedBook.has(b.id)) continue;
+    const goal = toPaise(b.amount);
+    const pool = bank
+      .filter((t) => !usedBank.has(t.id) && t.direction === b.direction && t.txn_date === b.txn_date && toPaise(t.amount) < goal && (!t.counterparty || CASH_LINE.test(`${t.counterparty ?? ""} ${t.description ?? ""}`)))
+      .slice(0, 14);
+    if (pool.length < 2) continue;
+    const found: ReconTxn[][] = [];
+    const walk = (i: number, left: number, picked: ReconTxn[]) => {
+      if (found.length > 1) return;
+      if (left === 0 && picked.length >= 2) { found.push([...picked]); return; }
+      if (left <= 0 || i >= pool.length || picked.length >= 8) return;
+      walk(i + 1, left - toPaise(pool[i]!.amount), [...picked, pool[i]!]);
+      walk(i + 1, left, picked);
+    };
+    walk(0, goal, []);
+    if (found.length !== 1) continue;
+    const parts = found[0]!;
+    const group = `deposits:${b.id}`;
+    parts.forEach((t, i) => {
+      usedBank.add(t.id);
+      const sc = fuzzyScore(t, b, cfg, aliases);
+      matches.push({ bank_txn_id: t.id, book_txn_ids: [b.id], stage: "rules", score: 0.85, explanation: { ...sc.explanation, amount_diff: 0, group, note: `Deposit ${i + 1} of ${parts.length} on ${b.txn_date} that together make one book entry` } });
+    });
+    usedBook.add(b.id);
+  }
+
   const bankById0 = new Map(bank.map((t) => [t.id, t]));
   // Everything left becomes an exception with a specific reason.
   const exceptions: ExceptionDecision[] = [];

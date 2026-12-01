@@ -35,20 +35,35 @@ describe.skipIf(!clients.length)("real clients: the Day Book is read in full and
       // Every voucher row is accounted for: read, set aside, or the file is refused with a reason.
       expect(read.read + aside + read.unreadableDate).toBe(read.inFile);
       if (read.unreadableDate) expect(problem).not.toBeNull();
+      let tbClosing: { cash: number; sales: number; byName: Record<string, number> } | null = null;
       const tbFile = files.find((f) => /trial\s?balance/i.test(f) && /\.xlsx?$/i.test(f));
       if (tbFile && !problem) {
         const tbSheets = rowsOf(`${ROOT}/${c}/${tbFile}`);
         const tbSheet = tbSheets.find((sh) => detectLedgerFile([sh]).some((d) => d.kind === "trial_balance"));
         expect(tbSheet, `${tbFile} has no Trial Balance sheet that could be recognised`).toBeTruthy();
         const tb = readTrialBalance(tbSheet!.rows);
+        tbClosing = {
+          cash: tb.ledgers.filter((l) => /^cash-in-hand$/i.test(l.primary) || /^cash-in-hand$/i.test(l.group)).reduce((n, l) => n + l.closing, 0),
+          sales: tb.ledgers.filter((l) => /^sales accounts$/i.test(l.primary) || /^sales accounts$/i.test(l.group)).reduce((n, l) => n + l.closing, 0),
+          byName: Object.fromEntries(tb.ledgers.map((l) => [l.name.toLowerCase(), l.closing])),
+        };
         const tie = dayBookAgainstTrialBalance(read.vouchers, tb);
         console.log(`REALCLIENT ${c}: TB ${tie.compared} ledgers, ${tie.agree} agree, ${tie.differ.length} differ; cash ${JSON.stringify(tie.cash)}; sales ${JSON.stringify(tie.sales)}`);
         if (tie.cash) expect(Math.abs(tie.cash.books - tie.cash.tb)).toBeLessThan(1);
         if (tie.sales) expect(Math.abs(tie.sales.books - tie.sales.tb)).toBeLessThan(1);
       }
-      const exp = files.includes("expected.json") ? JSON.parse(readFileSync(`${ROOT}/${c}/expected.json`, "utf8")) as { vouchersInFile?: number; vouchersRead?: number } : null;
-      if (exp?.vouchersInFile) expect(read.inFile).toBe(exp.vouchersInFile);
-      if (exp?.vouchersRead) expect(read.read).toBe(exp.vouchersRead);
+      const pinned = JSON.parse(readFileSync(new URL("../../real-clients-expected.json", import.meta.url), "utf8")) as Record<string, { vouchersInFile?: number; vouchersRead?: number; optional?: number; cancelled?: number; closingCash?: number; salesTotal?: number; salesLedger?: string; salesLedgerTotal?: number; unreadable?: number; refused?: boolean }>;
+      const local = files.includes("expected.json") ? JSON.parse(readFileSync(`${ROOT}/${c}/expected.json`, "utf8")) : {};
+      const exp = { ...(pinned[c] ?? {}), ...local };
+      if (exp.vouchersInFile) expect(read.inFile).toBe(exp.vouchersInFile);
+      if (exp.vouchersRead) expect(read.read).toBe(exp.vouchersRead);
+      if (exp.optional !== undefined) expect(read.setAside.optional.count).toBe(exp.optional);
+      if (exp.cancelled !== undefined) expect(read.setAside.cancelled.count).toBe(exp.cancelled);
+      if (exp.unreadable !== undefined) expect(read.unreadableDate).toBe(exp.unreadable);
+      if (exp.refused) expect(problem).not.toBeNull();
+      if (exp.closingCash !== undefined && tbClosing) expect(Math.abs(tbClosing.cash - exp.closingCash)).toBeLessThan(1);
+      if (exp.salesTotal !== undefined && tbClosing) expect(Math.abs(Math.abs(tbClosing.sales) - exp.salesTotal)).toBeLessThan(1);
+      if (exp.salesLedger && exp.salesLedgerTotal !== undefined && tbClosing) expect(Math.abs(Math.abs(tbClosing.byName[exp.salesLedger.toLowerCase()] ?? 0) - exp.salesLedgerTotal)).toBeLessThan(1);
     });
   }
 });

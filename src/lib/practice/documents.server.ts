@@ -433,6 +433,11 @@ async function processExtractionCore(
   // kept with its ledger count, and every screen that needs the Trial Balance finds it here.
   if (allSheets) {
     const found = detectLedgerFile(allSheets);
+    // A file named as a Trial Balance is tried sheet by sheet even when its heading rows look unusual.
+    if (!found.some((f) => f.kind === "trial_balance") && /trial[\s_-]*balance/i.test(filename)) {
+      const hit = allSheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0);
+      if (hit) found.push({ kind: "trial_balance", sheet: hit.name });
+    }
     const tbSheet = found.find((f) => f.kind === "trial_balance");
     const mastersSheet = found.find((f) => f.kind === "ledger_masters");
     if ((tbSheet || mastersSheet) && !found.some((f) => f.kind === "day_book")) {
@@ -472,7 +477,8 @@ async function processExtractionCore(
       clientGstin: (clientRow as { gstin?: string | null } | null)?.gstin ?? null,
     },
     {
-      llm: (await withinAiCap(db, doc.ca_firm_id)) ? practiceLlm({ timeoutMs: 50_000, budgetMs: 52_000 }) : null,
+      // Returns, challans, registers and tax records hold no bank lines: they are never worth a 50-second AI read that can run into the server limit.
+      llm: (await withinAiCap(db, doc.ca_firm_id)) && !TAX_REFERENCE_FILE.test(filename) ? practiceLlm({ timeoutMs: 50_000, budgetMs: 52_000 }) : null,
       ocr: practiceOcr(),
       pdfText: (b) => pdfText(b, password),
       pdfItems: (b) => pdfItems(b, password),

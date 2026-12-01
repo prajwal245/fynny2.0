@@ -48,7 +48,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
     clientGstFiles(db, ctx, businessId, ["trial_balance", "ledger_masters", "gstr3b_annual"]),
     gstr1Months(db, ctx, businessId),
     aisOf(db, ctx, businessId),
-    db.from("ca_clients").select("client_name, entity_type").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).maybeSingle(),
+    db.from("ca_clients").select("client_name, entity_type, entity_subtype").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).maybeSingle(),
   ]);
   const tb = gst.rows.trial_balance ? readTrialBalance(gst.rows.trial_balance) : null;
   const masters = gst.rows.ledger_masters ? readLedgerMasters(gst.rows.ledger_masters) : [];
@@ -56,7 +56,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
   const ledgers: { name: string; group?: string | null }[] = tb?.ledgers.length ? tb.ledgers.map((l) => ({ name: l.name, group: l.group })) : masters.length ? masters.map((m) => ({ name: m.name, group: m.group })) : dayNames.map((name) => ({ name }));
   const tdsLedgers = ledgers.filter((l) => /tds.*receivable|receivable.*tds|tcs.*receivable/i.test(l.name) || /tds receivable/i.test(l.group ?? "")).map((l) => l.name);
   const tdsInBooks = vouchers.length && tdsLedgers.length ? booksTds(vouchers, tdsLedgers).total : null;
-  const c = client.data as { client_name?: string; entity_type?: string } | null;
+  const c = client.data as { client_name?: string; entity_type?: string; entity_subtype?: string | null } | null;
   // GSTR-3B 3.1(d) for each month of the year the Day Book covers, from the annual 3B report when it is on file.
   const dayDates = vouchers.map((v) => v.date).sort();
   const fyYear = dayDates.length ? (Number(dayDates[0]!.slice(5, 7)) >= 4 ? Number(dayDates[0]!.slice(0, 4)) : Number(dayDates[0]!.slice(0, 4)) - 1) : null;
@@ -67,7 +67,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
   const checks = runYearChecks({
     rcmReturns,
     vouchers, tb: tb?.ledgers.length ? tb : null, ledgers, gstr1: g1?.months ?? null, ais: ais?.ais ?? null, tdsInBooks,
-    entity: entityFromName(c?.client_name, c?.entity_type),
+    entity: entityFromName(c?.client_name, c?.entity_type, c?.entity_subtype),
   });
   const dayBook = bookNames.length ? `Day Book: ${bookNames.join("; ")}` : null;
   const src = (...x: (string | null | undefined)[]) => x.filter((v): v is string => !!v);

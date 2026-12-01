@@ -85,6 +85,10 @@ describe("chart of accounts and entity type", () => {
   it("infers entity from the name", () => {
     expect(entityFromName("Satkaarika Enterprises Pvt Ltd")).toBe("company");
     expect(entityFromName("Rao & Co LLP")).toBe("llp");
+    // The practice's own record wins over the name, and the sub-type over the broad type.
+    expect(entityFromName("Sri Manikanta Sai Steel Tubes", "company", "Proprietorship")).toBe("proprietorship");
+    expect(entityFromName("Raghavendra Refrigerations", "Proprietorship")).toBe("proprietorship");
+    expect(entityFromName("Shira Diamonds Pvt Ltd", null, null)).toBe("company");
   });
 });
 

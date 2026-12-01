@@ -267,7 +267,9 @@ export default function GstPage() {
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
           {recon && tab === "vendors" && (
             recon.vendors.length === 0 ? (
-              booksSuspect ? (
+              recon.missingInPortal.length > 0 ? (
+                <EmptyState icon={<AlertTriangle size={28} />} title={`${recon.missingInPortal.length} book invoice${recon.missingInPortal.length === 1 ? "" : "s"} could not be matched to GSTR-2B`} description="They have no supplier GSTIN to follow up on, so there is no supplier list to send. Check the Not on GSTR-2B tab, and add the supplier's GSTIN to the ledger in Tally." />
+              ) : booksSuspect ? (
                 <EmptyState icon={<AlertTriangle size={28} />} title="Check the books file before trusting this" description={`The books file has ${books?.read.invoices.length ?? 0} invoice${books?.read.invoices.length === 1 ? "" : "s"} against ${portal?.read.invoices.length ?? 0} on GSTR-2B, so it is probably not the purchase register. Nothing is concluded from it.`} />
               ) : (
               <EmptyState icon={<ShieldCheck size={28} />} title="Every book invoice is on GSTR-2B" description="Nothing to chase. Check the Differences tab for amounts that do not agree." />
@@ -306,7 +308,7 @@ export default function GstPage() {
           {recon && tab === "diff" && <PairTable rows={recon.mismatched.map((p) => [p.portal.party || p.books.party, p.books.no, p.diffs.map((d) => `${d.field}: books ${inr(d.books)} vs GSTR-2B ${inr(d.portal)}`).join("; ")])} head={["Supplier", "Invoice", "What differs"]} empty="No amount differences." />}
           {recon && tab === "unbooked" && <PairTable rows={recon.missingInBooks.map((i) => [i.party, i.no, `${i.date ?? ""} · tax ${inr(i.igst + i.cgst + i.sgst + i.cess)}${i.itc === "N" ? " · ITC not available" : ""}`])} head={["Supplier", "Invoice", "Detail"]} empty="Everything on GSTR-2B is in your books." note="Check whether the purchase was missed in the books, or belongs to another month or another GSTIN." />}
           {recon && tab === "blocked" && <PairTable rows={recon.itcBlocked.map((i) => [i.party, i.no, `tax ${inr(i.igst + i.cgst + i.sgst + i.cess)}`])} head={["Supplier", "Invoice", "Tax"]} empty="The portal marks no invoice as ITC not available." note="The portal marks these as not eligible (for example, a blocked credit or a late-filing supplier). Do not claim them without checking." />}
-          {recon && tab === "matched" && <PairTable rows={recon.matched.map((p) => [p.portal.party || p.books.party, p.books.no, `${inr(p.portal.igst + p.portal.cgst + p.portal.sgst)}${p.how === "exact" ? "" : p.how === "loose" ? " · number written differently" : ` · matched by amount (GSTR-2B shows ${p.portal.no})`}`])} head={["Supplier", "Invoice", "Tax"]} empty="Nothing matched." />}
+          {recon && tab === "matched" && <PairTable rows={recon.matched.map((p) => [p.portal.party || p.books.party, p.books.no, `${inr(p.portal.igst + p.portal.cgst + p.portal.sgst)}${p.how === "exact" ? "" : p.how === "loose" ? " · number written differently" : p.how === "number" ? " · matched by invoice number (the books have no supplier GSTIN)" : ` · matched by amount (GSTR-2B shows ${p.portal.no})`}`])} head={["Supplier", "Invoice", "Tax"]} empty="Nothing matched." />}
 
           {checks && tab === "checks" && (
             <div style={{ display: "grid", gap: 10 }}>

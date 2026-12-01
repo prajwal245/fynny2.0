@@ -38,35 +38,52 @@ const KNOWN_GROUPS = new Set([
 
 interface Col { kind: "particulars" | "open" | "openDr" | "openCr" | "mDr" | "mCr" | "close" | "closeDr" | "closeCr"; index: number }
 
-/** Finds the header (one or two rows) and what each amount column is. Null when the sheet is not a Tally Trial Balance. */
+const isNumeric = (v: unknown) => signedDrCr(v) !== null && /\d/.test(cell(v));
+
+/**
+ * Finds the header (up to three rows: group titles such as "Opening Balance", "Transactions", "Closing Balance", then "Debit" and "Credit")
+ * and what each amount column is. When the headings say nothing usable, the amount columns are told from the numbers under them: one
+ * column is a signed closing balance, two are closing debit and credit, four are opening, debit, credit and closing.
+ * Null when the sheet is not a Tally Trial Balance.
+ */
 function readColumns(rows: string[][]): { head: number; first: number; cols: Col[] } | null {
-  for (let h = 0; h < Math.min(rows.length, 20); h++) {
+  for (let h = 0; h < Math.min(rows.length, 25); h++) {
     const r = rows[h]!;
-    const p = r.findIndex((c) => /^(particulars|ledger|ledger name|name of ledger)$/.test(lc(c)));
+    const p = r.findIndex((c) => /^(particulars|ledger|ledger name|name of ledger|account|account name|name)$/.test(lc(c)));
     if (p < 0) continue;
-    const next = rows[h + 1] ?? [];
-    // A second heading row ("Debit", "Credit") under merged group titles ("Opening Balance", "Transactions", "Closing Balance").
-    const twoRows = next.some((c) => /^(debit|credit|dr|cr)$/.test(lc(c))) && !r.some((c) => /^(debit|credit)$/.test(lc(c)));
-    let top = "";
+    // Header rows run until the first row that has an amount under a column other than the name column.
+    let last = h;
+    while (last + 1 < Math.min(rows.length, h + 4) && !rows[last + 1]!.some((c, i) => i !== p && isNumeric(c) && !/^(debit|credit|dr|cr)$/i.test(cell(c)))) last++;
+    const width = Math.max(...rows.slice(h, last + 1).map((x) => x.length));
     const cols: Col[] = [{ kind: "particulars", index: p }];
-    const width = Math.max(r.length, next.length);
+    const tops: string[] = [];
     for (let c = 0; c < width; c++) {
       if (c === p) continue;
-      const t = lc(r[c]);
-      if (t) top = t;
-      else if (!twoRows) top = "";
-      const sub = twoRows ? lc(next[c]) : "";
-      const label = `${twoRows ? top : t} ${sub}`.trim();
+      // Titles over merged cells appear once; carry them across the empty cells to the right until another title.
+      const here = rows.slice(h, last + 1).map((x) => lc(x[c])).filter(Boolean);
+      const group = here.find((t) => /opening|closing|transaction|movement|period|during/.test(t)) ?? "";
+      if (group) tops[c] = group; else tops[c] = tops[c - 1] && !here.length ? tops[c - 1]! : tops[c - 1] && here.every((t) => /^(debit|credit|dr|cr)$/.test(t)) ? tops[c - 1]! : "";
+      const label = `${tops[c] ?? ""} ${here.filter((t) => !/opening|closing|transaction|movement|period|during/.test(t)).join(" ")}`.trim();
       if (!label) continue;
       const dr = /\b(debit|dr)\b/.test(label), cr = /\b(credit|cr)\b/.test(label);
       const open = /opening/.test(label), close = /closing/.test(label), mov = /transaction|movement|period|during/.test(label);
-      if (open) cols.push({ kind: dr ? "openDr" : cr ? "openCr" : "open", index: c });
-      else if (mov) { if (dr) cols.push({ kind: "mDr", index: c }); else if (cr) cols.push({ kind: "mCr", index: c }); }
-      else if (close) cols.push({ kind: dr ? "closeDr" : cr ? "closeCr" : "close", index: c });
+      if (open) cols.push({ kind: dr && !cr ? "openDr" : cr && !dr ? "openCr" : "open", index: c });
+      else if (mov) { if (dr && !cr) cols.push({ kind: "mDr", index: c }); else if (cr && !dr) cols.push({ kind: "mCr", index: c }); }
+      else if (close) cols.push({ kind: dr && !cr ? "closeDr" : cr && !dr ? "closeCr" : "close", index: c });
       else if (dr && !cr) cols.push({ kind: "closeDr", index: c });
       else if (cr && !dr) cols.push({ kind: "closeCr", index: c });
     }
-    if (cols.length >= 2) return { head: h, first: h + (twoRows ? 2 : 1), cols };
+    if (cols.length >= 2) return { head: h, first: last + 1, cols };
+    // Nothing usable in the headings: tell the amount columns from the numbers.
+    const data = rows.slice(last + 1, last + 60);
+    const numeric: number[] = [];
+    for (let c = 0; c < Math.max(...data.map((x) => x.length), 0); c++) {
+      if (c === p) continue;
+      const cells = data.filter((x) => cell(x[c]));
+      if (cells.length >= 2 && cells.filter((x) => isNumeric(x[c])).length >= cells.length * 0.8) numeric.push(c);
+    }
+    const kinds: Col["kind"][] | null = numeric.length === 1 ? ["close"] : numeric.length === 2 ? ["closeDr", "closeCr"] : numeric.length === 4 ? ["open", "mDr", "mCr", "close"] : null;
+    if (kinds) return { head: h, first: last + 1, cols: [cols[0]!, ...kinds.map((kind, k) => ({ kind, index: numeric[k]! }))] };
   }
   return null;
 }

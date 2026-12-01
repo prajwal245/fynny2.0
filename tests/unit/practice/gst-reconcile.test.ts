@@ -32,7 +32,7 @@ describe("GSTR-2B reconciliation", () => {
 
   it("finds invoices on only one side and builds the vendor follow-up with ITC at risk", () => {
     const r = reconcileGstr2b(
-      [inv({ no: "B-1" }), inv({ no: "B-2", taxable: 500, igst: 90 }), inv({ gstin: "", no: "C-1" })],
+      [inv({ no: "B-1" }), inv({ no: "B-2", taxable: 500, igst: 90 }), inv({ gstin: "", party: "Local Vendor", no: "C-1" })],
       [inv({ no: "B-1" }), inv({ gstin: "27PQRST5678K1Z6", party: "Beta", no: "P-9", taxable: 200, igst: 36 })],
     );
     expect(r.missingInPortal.map((i) => i.no)).toEqual(["B-2", "C-1"]);
@@ -63,5 +63,24 @@ describe("GSTR-2B reconciliation", () => {
     expect(m).toContain("B-2");
     expect(m).toContain("₹90");
     expect(m).toContain("Sharma & Co");
+  });
+});
+
+import { reconcileGstr2b } from "@/lib/practice/gst/reconcile";
+describe("books built from a Day Book (supplier name, no GSTIN)", () => {
+  const inv = (o: Partial<import("@/lib/practice/gst/invoices").GstInvoice>) => ({ gstin: "", party: "", no: "", date: "2025-12-05", pos: "", taxable: 1000, igst: 30, cgst: 0, sgst: 0, cess: 0, total: null, rate: null, hsn: "", irn: "", reverseCharge: false, itc: null, docType: "invoice" as const, filedIn: null, row: 1, lines: 1, repeats: 0, ...o });
+  it("takes the GSTIN from the portal supplier of the same name, then matches on the invoice number", () => {
+    const books = [inv({ party: "Sharda Gold Pvt Ltd", no: "SG-8" }), inv({ party: "Unknown Traders", no: "CSL270", taxable: 500, igst: 15 })];
+    const portal = [inv({ gstin: "27AAAAA0000A1Z5", party: "SHARDA GOLD PRIVATE LIMITED", no: "SG-8" }), inv({ gstin: "24BBBBB1111B1Z6", party: "CSL Exports", no: "CSL270", taxable: 500, igst: 15 })];
+    const r = reconcileGstr2b(books, portal);
+    expect(r.matched).toHaveLength(2);
+    expect(r.missingInPortal).toHaveLength(0);
+    expect(r.notes.join(" ")).toMatch(/taken from the supplier of the same name/);
+  });
+  it("does not claim a clean result when a books invoice has no GSTIN and no match", () => {
+    const r = reconcileGstr2b([inv({ party: "Nobody", no: "X1" })], [inv({ gstin: "27AAAAA0000A1Z5", party: "Other", no: "Y9", taxable: 99 })]);
+    expect(r.missingInPortal).toHaveLength(1);
+    expect(r.vendors).toHaveLength(0);
+    expect(r.notes.join(" ")).toMatch(/no supplier GSTIN and no match by number/);
   });
 });

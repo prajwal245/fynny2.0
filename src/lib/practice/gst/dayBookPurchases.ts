@@ -16,11 +16,11 @@ const RCM = /\brcm\b|reverse\s*charge/i;
 
 export function purchaseInvoicesFromVouchers(vouchers: Voucher[], gstinOf: (party: string) => string = () => ""): ReadInvoices {
   const invoices: GstInvoice[] = [];
-  let skipped = 0;
+  const skippedWhy: string[] = [];
   for (const v of vouchers) {
     const t = v.type.toLowerCase();
-    const purchase = /^purchase/.test(t);
     const debitNote = /^debit note/.test(t);
+    const purchase = /purchase|inward|import/.test(t) && !/order|return|debit note|credit note/.test(t);
     if (!purchase && !debitNote) continue;
     const tax = { igst: 0, cgst: 0, sgst: 0, cess: 0 };
     let rcm = false, round = 0;
@@ -35,10 +35,10 @@ export function purchaseInvoicesFromVouchers(vouchers: Voucher[], gstinOf: (part
     // The party is the leg on the other side from the purchase: a credit on a purchase, a debit on a debit note.
     const partyLegs = others.filter((l) => (purchase ? l.credit > l.debit : l.debit > l.credit));
     const party = [...partyLegs].sort((a, b) => Math.abs(b.credit - b.debit) - Math.abs(a.credit - a.debit))[0];
-    if (!party) { skipped++; continue; }
+    if (!party) { skippedWhy.push(`${v.no} (no supplier leg)`); continue; }
     const goods = others.filter((l) => l !== party && (purchase ? l.debit > l.credit : l.credit > l.debit));
     const taxable = r2(goods.reduce((n, l) => n + Math.abs(l.debit - l.credit), 0));
-    if (!taxable) { skipped++; continue; }
+    if (!taxable) { skippedWhy.push(`${v.no} (no taxable amount)`); continue; }
     const sign = debitNote ? -1 : 1;
     invoices.push({
       gstin: gstinOf(party.ledger), party: party.ledger, no: v.no, date: v.date, pos: "",
@@ -48,6 +48,6 @@ export function purchaseInvoicesFromVouchers(vouchers: Voucher[], gstinOf: (part
     });
   }
   const notes = [`${invoices.length} purchase vouchers read from the Day Book. The numbers are Tally voucher numbers, so invoices are matched on the supplier, the date and the amounts.`];
-  if (skipped) notes.push(`${skipped} purchase vouchers could not be read as an invoice (no supplier leg or no taxable amount).`);
+  if (skippedWhy.length) notes.push(`${skippedWhy.length} purchase vouchers could not be read as an invoice: ${skippedWhy.slice(0, 8).join(", ")}${skippedWhy.length > 8 ? ", …" : ""}.`);
   return { invoices, period: null, ownGstin: null, notes };
 }

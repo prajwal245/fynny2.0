@@ -167,14 +167,25 @@ const ENTITY_WORDS: [Entity, RegExp][] = [
   ["proprietorship", /proprietor|owner'?s? capital|drawings?\b/i],
 ];
 
-export function entityFromName(clientName: string | null | undefined, declared?: string | null): Entity {
-  const t = `${declared ?? ""} ${clientName ?? ""}`.toLowerCase();
-  if (/\bllp\b/.test(t)) return "llp";
-  if (/pvt|private limited|\blimited\b|\bltd\b|company/.test(t)) return "company";
-  if (/partnership|\bfirm\b|& co|and co\b/.test(t)) return "partnership";
-  if (/propriet/.test(t)) return "proprietorship";
-  if (/trust|society/.test(t)) return "trust";
+function classifyEntity(t: string): Entity {
+  const x = t.toLowerCase();
+  if (/\bllp\b|limited liability partnership/.test(x)) return "llp";
+  if (/propriet|sole\s*prop|individual/.test(x)) return "proprietorship";
+  if (/partnership|\bfirm\b/.test(x)) return "partnership";
+  if (/pvt|private limited|\blimited\b|\bltd\b|company|\bopc\b/.test(x)) return "company";
+  if (/trust|society|association/.test(x)) return "trust";
   return "unknown";
+}
+
+/** The entity type as the practice recorded it (sub-type first, then type); the client's name only when the record says nothing usable. */
+export function entityFromName(clientName: string | null | undefined, declared?: string | null, subtype?: string | null): Entity {
+  for (const t of [subtype, declared]) {
+    const e = classifyEntity(String(t ?? ""));
+    if (e !== "unknown") return e;
+  }
+  const n = String(clientName ?? "");
+  if (/& co\b|and co\b/i.test(n) && classifyEntity(n) === "unknown") return "partnership";
+  return classifyEntity(n);
 }
 
 /** Ledger names against the entity type: capital ledgers that do not belong to it, ones that should exist and do not, duplicates and unmapped ledgers. */

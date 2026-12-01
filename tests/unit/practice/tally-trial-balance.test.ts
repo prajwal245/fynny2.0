@@ -48,3 +48,24 @@ describe("the Trial Balance as Tally exports it", () => {
     expect(signedDrCr("-")).toBeNull();
   });
 });
+
+describe("other layouts the Tally export comes in", () => {
+  const ledgerNames = (rows: string[][]) => readTrialBalance(rows).ledgers.map((l) => [l.name, l.closing]);
+  it("numeric cells with the sign in the value (credit negative), headings over three rows", () => {
+    const rows = [["Co"], ["Trial Balance"], ["Particulars", "Closing Balance"], ["", "Debit", "Credit"], ["Current Assets", "500", ""], ["Cash", "500", ""], ["Capital Account", "", "500"], ["Owner", "", "500"]];
+    expect(ledgerNames(rows)).toEqual([["Cash", 500], ["Owner", -500]]);
+  });
+  it("Dr and Cr as column headings, amounts unsigned", () => {
+    const rows = [["Trial Balance"], ["Particulars", "Dr", "Cr"], ["Sundry Debtors", "900.00", ""], ["Mehta", "900.00", ""], ["Sundry Creditors", "", "900.00"], ["Gems Ltd", "", "900.00"]];
+    expect(ledgerNames(rows)).toEqual([["Mehta", 900], ["Gems Ltd", -900]]);
+  });
+  it("no usable headings: two amount columns are closing debit and credit", () => {
+    const rows = [["Trial Balance"], ["Particulars", "", ""], ["Cash-in-Hand", "300", ""], ["Cash", "300", ""], ["Capital Account", "", "300"], ["Owner", "", "300"]];
+    expect(ledgerNames(rows)).toEqual([["Cash", 300], ["Owner", -300]]);
+  });
+  it("four headingless amount columns are opening, debit, credit and closing", () => {
+    const rows = [["Trial Balance"], ["Particulars", "", "", "", ""], ["Bank Accounts", "100 Dr", "50", "30", "120 Dr"], ["HDFC", "100 Dr", "50", "30", "120 Dr"], ["Bank OD A/c", "40 Cr", "0", "10", "50 Cr"], ["SBI OD", "40 Cr", "0", "10", "50 Cr"]];
+    const tb = readTrialBalance(rows);
+    expect(tb.ledgers.map((l) => [l.name, l.opening, l.closing])).toEqual([["HDFC", 100, 120], ["SBI OD", -40, -50]]);
+  });
+});

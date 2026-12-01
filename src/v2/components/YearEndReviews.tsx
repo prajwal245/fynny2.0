@@ -54,8 +54,15 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
         const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
         const found = detectLedgerFile(sheets);
         const rowsOf = (kind: string) => sheets.find((s) => s.name === found.find((d) => d.kind === kind)?.sheet)?.rows;
-        const t = rowsOf("trial_balance"), m = rowsOf("ledger_masters"), d = rowsOf("day_book");
-        if (!t && !d) { toast.error(`${f.name}: use the Tally Trial Balance Excel, the Day Book Excel, or the 26AS PDF.`); continue; }
+        let t = rowsOf("trial_balance");
+        const m = rowsOf("ledger_masters"), d = rowsOf("day_book");
+        // A sheet that reads as a Trial Balance counts even when its headings are unusual.
+        if (!t && !d) t = sheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0)?.rows;
+        if (!t && !d && !m) {
+          const head = sheets.flatMap((sh) => sh.rows.slice(0, 15)).map((r) => r.map((c) => String(c ?? "").trim()).filter(Boolean)).find((r) => r.length >= 2);
+          toast.error(`${f.name}: not recognised as a Trial Balance, Day Book or ledger masters. Sheets: ${sheets.map((sh) => sh.name).join(", ")}. First heading row: ${head ? head.slice(0, 6).join(" | ") : "none found"}. Please send this file to FynHelp support so its layout can be added.`, { duration: 14000 });
+          continue;
+        }
         let recognised = false;
         if (t) {
           const read = readTrialBalance(t);

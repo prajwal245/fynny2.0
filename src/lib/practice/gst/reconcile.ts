@@ -10,8 +10,9 @@
  * ITC at risk is the tax on books invoices the portal does not show (the supplier has not filed, or filed under another GSTIN).
  */
 import { gstinKey, looseInvoiceNo, normInvoiceNo, type GstInvoice } from "./invoices";
+import { nameScore } from "../recon/engine";
 
-export type MatchHow = "exact" | "loose" | "amount";
+export type MatchHow = "exact" | "loose" | "amount" | "number";
 
 export interface Pair {
   books: GstInvoice;
@@ -79,7 +80,19 @@ const gap = (a: string | null, b: string | null) => (a && b ? Math.abs(Date.pars
 
 export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], opts: { period?: string | null } = {}): Gstr2bRecon {
   const notes: string[] = [];
-  const books = booksIn;
+  // A Day Book names the supplier but not its GSTIN. Where the books have none, the portal's own supplier list supplies it: the one portal
+  // supplier whose name is the same (a strong, unique match). The count is reported, so nothing is assigned silently.
+  const portalParty = new Map<string, { gstin: string; name: string }>();
+  for (const p of portalIn) if (p.gstin && p.party) portalParty.set(gstinKey(p.gstin), { gstin: p.gstin, name: p.party });
+  let named = 0;
+  const books = booksIn.map((b) => {
+    if (b.gstin || !b.party) return b;
+    const scored = [...portalParty.values()].map((p) => ({ p, s: nameScore(b.party, p.name) })).filter((x) => x.s >= 0.85).sort((a, c) => c.s - a.s);
+    if (!scored.length || (scored[1] && scored[0]!.s - scored[1]!.s < 0.05 && scored[1]!.p.gstin !== scored[0]!.p.gstin)) return b;
+    named++;
+    return { ...b, gstin: scored[0]!.p.gstin };
+  });
+  if (named) notes.push(`${named} books invoices had no supplier GSTIN; it was taken from the supplier of the same name on GSTR-2B.`);
   const portalLeft = new Set(portalIn.map((_, i) => i));
   const booksLeft = new Set(books.map((_, i) => i));
   const pairs: Pair[] = [];
@@ -108,6 +121,15 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
       const best = hits.find((pi) => diffsOf(b, portalIn[pi]!).length === 0) ?? hits[0]!;
       take(bi, best, stage);
     }
+  }
+  // Stage 2b: no GSTIN to go by on the books side. A number that is on the portal once, with the same amounts, is the same invoice.
+  for (const bi of [...booksLeft]) {
+    const b = books[bi]!;
+    if (b.gstin || normInvoiceNo(b.no) === "") continue;
+    const hits = [...portalLeft].filter((pi) => portalIn[pi]!.docType === b.docType && looseInvoiceNo(portalIn[pi]!.no) === looseInvoiceNo(b.no));
+    const agree = hits.filter((pi) => diffsOf(b, portalIn[pi]!).length === 0);
+    const pick = agree.length === 1 ? agree[0]! : hits.length === 1 ? hits[0]! : undefined;
+    if (pick !== undefined) take(bi, pick, "number");
   }
   // Stage 3: same supplier, same amounts, near date, different number.
   for (const bi of [...booksLeft]) {
@@ -139,7 +161,8 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   }
   const vendors = [...byVendor.values()].sort((a, b) => b.itcAtRisk - a.itcAtRisk);
 
-  if (booksIn.some((i) => !i.gstin)) notes.push("Books invoices with no supplier GSTIN cannot appear on GSTR-2B and are left out of the follow-up list.");
+  const noGstin = missingInPortal.filter((i) => !i.gstin).length;
+  if (noGstin) notes.push(`${noGstin} books invoice${noGstin === 1 ? " has" : "s have"} no supplier GSTIN and no match by number, so ${noGstin === 1 ? "it is" : "they are"} not in the follow-up list: add the supplier's GSTIN to the ledger or check the invoice.`);
   if (opts.period) notes.push(`Compared for ${opts.period}. A supplier who files late appears on a later month's GSTR-2B, so follow up before treating an invoice as lost.`);
 
   return {

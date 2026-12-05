@@ -59,7 +59,7 @@ import {
   summariseRegister,
   type RegisterSummary,
 } from "./registers";
-import { rowsFromStatementText } from "./textStatement";
+import { rowsFromSplitCellText, rowsFromStatementText } from "./textStatement";
 
 export type FileKind =
   "csv" | "xlsx" | "tally_xml" | "pdf" | "image" | "json" | "unsupported";
@@ -119,7 +119,7 @@ export interface ExtractDeps {
   /** Every text piece of a PDF with its position on the page (for reading a statement table by its columns). */
   pdfItems?: (bytes: Uint8Array) => Promise<PosItem[][]>;
   /** Text of a scanned PDF or photo (OCR.space). Null when OCR is not configured. */
-  ocr?: ((bytes: Uint8Array, mime: string) => Promise<string>) | null;
+  ocr?: ((bytes: Uint8Array, mime: string) => Promise<string | { text: string; provider: string; model: string | null; cost_usd: number | null; note?: string }>) | null;
   threshold?: number;
   /** Rows sent to the AI classifier per document; the rest use rules only. */
   maxAiRows?: number;
@@ -157,6 +157,8 @@ export interface ExtractOutcome {
   note?: string;
   /** The control figures the bank printed on the statement (counts, totals, line numbers, page count), when it printed any. */
   bankSummary?: BankSummary | null;
+  /** Set only when the optional fallback reader changed this result or left a job running. See extract/fallback. */
+  fallback?: import("./fallback/orchestrate").FallbackOutcome;
   error: { code: string; message: string; /** For admins only: the technical reason (never shown to a firm's users). */ adminNote?: string } | null;
 }
 
@@ -572,18 +574,21 @@ async function readViaOcr(
   let text = "";
   const started = Date.now();
   try {
-    text = (await deps.ocr(bytes, mime)).slice(0, MAX_TEXT_CHARS);
+    const read = await deps.ocr(bytes, mime);
+    // A plain string is the original OCR.space reader; an object says which reader answered (the fallback names itself).
+    const who = typeof read === "string" ? { provider: "ocr.space", model: null as string | null, cost_usd: ocrCostUsd(), note: undefined as string | undefined } : { provider: read.provider, model: read.model, cost_usd: read.cost_usd ?? 0, note: read.note };
+    text = (typeof read === "string" ? read : read.text).slice(0, MAX_TEXT_CHARS);
     calls.push({
       purpose: "extract_ocr",
-      provider: "ocr.space",
-      model: null,
-      input: mime,
+      provider: who.provider,
+      model: who.model,
+      input: who.note ? `${mime} (${who.note})` : mime,
       output: text.slice(0, 2000),
       latency_ms: Date.now() - started,
       status: "success",
       error: null,
       units: 1,
-      cost_usd: ocrCostUsd(),
+      cost_usd: who.cost_usd,
     });
   } catch (e) {
     calls.push({
@@ -930,7 +935,17 @@ export async function runExtract(
       const positionedOk = Boolean(positioned && positioned.rows.length >= 3 && positioned.verifiedShare >= 0.7);
       const textOk = byText.rows.length >= 3 && byText.verifiedShare >= 0.7;
       const preferText = positionedOk && positioned ? textOk && byText.rows.length > positioned.rows.length * 1.3 : true;
-      const statement = positionedOk && positioned && !preferText ? positioned : byText;
+      // A third reader, tried only when both found nothing: the split-cell layout of an overdraft or cash-credit statement.
+      const bySplit = !positionedOk && !textOk ? rowsFromSplitCellText(sourceText) : null;
+      const splitOk = Boolean(
+        bySplit && bySplit.rows.length >= 3 && bySplit.verifiedShare >= 0.7,
+      );
+      const statement =
+        splitOk && bySplit
+          ? bySplit
+          : positionedOk && positioned && !preferText
+            ? positioned
+            : byText;
       if (statement === positioned && positioned) {
         parsed = positioned.rows;
         documentKind = "bank_statement";

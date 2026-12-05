@@ -1,0 +1,7 @@
+{
+  "_note": "Figures the CA confirmed from the completed audit workings, per client folder name. Used by tests/unit/practice/real-clients.test.ts when REAL_CLIENTS_DIR is set.",
+  "Satkaarika": { "vouchersInFile": 4362, "vouchersRead": 4362 },
+  "SriManikantaSaiSteelTubes": { "vouchersInFile": 9819, "optional": 150, "cancelled": 1, "vouchersRead": 9668, "closingCash": 1625388.19, "salesTotal": 148989642 },
+  "ShiraDiamonds": { "vouchersInFile": 518, "vouchersRead": 518, "closingCash": 11324629.99, "salesLedger": "3% Sales", "salesLedgerTotal": 44866767.97 },
+  "Raghavendra": { "_pending": "Figures follow once the Day Book is re-exported from a licensed Tally. Until then the file must be refused with the Educational-mode message.", "vouchersInFile": 5705, "unreadable": 5241, "refused": true }
+}

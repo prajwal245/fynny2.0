@@ -24,6 +24,7 @@ import YearEndReviews from "../components/YearEndReviews";
 import DataNeeded from "../components/readiness/DataNeeded";
 import ReadinessBanner from "../components/readiness/ReadinessBanner";
 import ReviewChecks from "../components/ReviewChecks";
+import YearChecks from "../components/YearChecks";
 import PeriodLock from "../components/PeriodLock";
 import { MatchDrawer } from "../components/MatchDrawer";
 import { closeStage } from "../lib/closeStage";
@@ -308,7 +309,7 @@ export default function ClientWorkspacePage() {
                           <td className="num">{formatDate(r.date)}</td>
                           <td>{r.particulars}</td>
                           <td className="num" style={{ color: r.amount < 0 ? V.maroon : V.green }}>{formatINR(r.amount)}</td>
-                          <td><Badge tone={r.matchStatus === "matched" ? "good" : r.matchStatus === "exception" ? "bad" : r.matchStatus === "ignored" ? "neutral" : "warn"}>{STATUS_LABEL[r.matchStatus ?? "unmatched"] ?? r.matchStatus}</Badge></td>
+                          <td><Badge tone={r.matchStatus === "matched" ? "good" : r.matchStatus === "exception" ? "bad" : r.matchStatus === "ignored" ? "neutral" : "warn"}>{r.reconTag === "awaiting_statement" ? "No statement for this account" : (STATUS_LABEL[r.matchStatus ?? "unmatched"] ?? r.matchStatus)}</Badge></td>
                           <td className="v2-sticky-end" style={{ textAlign: "right" }}>
                             {r.id && r.matchStatus === "matched" && (
                               <button className="v2-btn v2-btn-quiet" onClick={() => setViewMatch(r.id!)} aria-label={`View match for ${r.particulars}`}>View</button>
@@ -335,7 +336,7 @@ export default function ClientWorkspacePage() {
 
       <MatchDrawer txnId={viewMatch} onClose={() => setViewMatch(null)} />
 
-      {tab === "close" && <><ReadinessBanner clientId={client.id} month={range ? range.start.slice(0, 7) : new Date().toISOString().slice(0, 7)} onOpen={() => setTab("data")} /><PeriodLock clientId={client.id} period={range ? range.start.slice(0, 7) : ""} /><OpeningBalanceCheck /><YearEndReviews clientId={client.id} /><ReviewChecks clientId={client.id} clientName={client.name} /><CloseChecklist clientId={client.id} onTab={setTab} /></>}
+      {tab === "close" && <><ReadinessBanner clientId={client.id} month={range ? range.start.slice(0, 7) : new Date().toISOString().slice(0, 7)} onOpen={() => setTab("data")} /><PeriodLock clientId={client.id} period={range ? range.start.slice(0, 7) : ""} /><OpeningBalanceCheck /><YearEndReviews clientId={client.id} /><YearChecks clientId={client.id} clientName={client.name} /><ReviewChecks clientId={client.id} clientName={client.name} /><CloseChecklist clientId={client.id} onTab={setTab} /></>}
 
       {tab === "mis" && <ReportsPage clientId={client.id} />}
 

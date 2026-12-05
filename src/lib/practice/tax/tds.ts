@@ -64,13 +64,16 @@ export function sectionOf(name: string): string | null {
 }
 
 export interface BooksTdsVoucher { date: string; type: string; no: string; legs: { ledger: string; debit: number; credit: number }[] }
-export interface BooksTds { total: number; bySection: Record<string, number>; unsectioned: number; byParty: { party: string; section: string | null; amount: number; vouchers: number }[]; ledgers: string[]; clearedInYear: { ledger: string; credit: number }[] }
+export interface BooksTds { total: number; bySection: Record<string, number>; unsectioned: number; byParty: { party: string; section: string | null; amount: number; vouchers: number }[]; ledgers: string[]; clearedInYear: { ledger: string; credit: number }[];
+  /** Entries dated on the first day of the year: often a deduction of the year before, booked late. Shown, never taken out. The CA decides. */
+  possiblePriorYear: { party: string; section: string | null; amount: number; date: string; voucher: string }[] }
 
 export function booksTds(vouchers: BooksTdsVoucher[], ledgers: string[], range?: { start: string; end: string }): BooksTds {
   const set = new Set(ledgers);
   const bySection: Record<string, number> = {};
   const party = new Map<string, { party: string; section: string | null; amount: number; vouchers: number }>();
   const cleared = new Map<string, number>();
+  const prior: BooksTds["possiblePriorYear"] = [];
   let total = 0, unsectioned = 0;
   for (const v of vouchers) {
     if (range && (v.date < range.start || v.date > range.end)) continue;
@@ -83,15 +86,18 @@ export function booksTds(vouchers: BooksTdsVoucher[], ledgers: string[], range?:
       const sec = sectionOf(l.ledger);
       total = r2(total + l.debit);
       if (sec) bySection[sec] = r2((bySection[sec] ?? 0) + l.debit); else unsectioned = r2(unsectioned + l.debit);
+      if (range && v.date === range.start) prior.push({ party: counter, section: sec, amount: l.debit, date: v.date, voucher: `${v.type} ${v.no}` });
       const k = `${counter}|${sec}`;
       const p = party.get(k) ?? { party: counter, section: sec, amount: 0, vouchers: 0 };
       p.amount = r2(p.amount + l.debit); p.vouchers++; party.set(k, p);
     }
   }
-  return { total, bySection, unsectioned, byParty: [...party.values()].sort((a, b) => b.amount - a.amount), ledgers, clearedInYear: [...cleared].map(([ledger, credit]) => ({ ledger, credit })) };
+  return { total, bySection, unsectioned, byParty: [...party.values()].sort((a, b) => b.amount - a.amount), ledgers, clearedInYear: [...cleared].map(([ledger, credit]) => ({ ledger, credit })), possiblePriorYear: prior };
 }
 
-export interface TdsSectionRow { section: string; as26: number; books: number; diff: number; status: "agree" | "books_higher" | "books_lower" }
+export interface TdsSectionRow { section: string; as26: number; books: number; diff: number; status: "agree" | "books_higher" | "books_lower";
+  /** The same difference with the possible prior-year entries set aside, so the CA sees both. */
+  priorYear: number; booksWithout: number; diffWithout: number }
 export interface TdsCompare { rows: TdsSectionRow[]; as26Total: number; booksTotal: number; unsectioned: number; notes: string[] }
 
 /** By section: 26AS tax against the books' debit to the TDS-receivable ledgers. Books above 26AS is the one that matters (credit not yet in the deductor's statement). */
@@ -101,10 +107,12 @@ export function compareTds(a: As26, b: BooksTds, tol = 1): TdsCompare {
   const secs = [...new Set([...Object.keys(as26), ...Object.keys(b.bySection)])].sort();
   const rows = secs.map((section) => {
     const x = as26[section] ?? 0, y = b.bySection[section] ?? 0, diff = r2(y - x);
-    return { section, as26: x, books: y, diff, status: Math.abs(diff) <= tol ? "agree" as const : diff > 0 ? "books_higher" as const : "books_lower" as const };
+    const py = r2(b.possiblePriorYear.filter((p) => p.section === section).reduce((n, p) => n + p.amount, 0));
+    return { section, as26: x, books: y, diff, priorYear: py, booksWithout: r2(y - py), diffWithout: r2(y - py - x), status: Math.abs(diff) <= tol ? "agree" as const : diff > 0 ? "books_higher" as const : "books_lower" as const };
   });
   const notes: string[] = [];
   if (b.unsectioned) notes.push(`₹${b.unsectioned.toLocaleString("en-IN")} was debited to TDS ledgers whose name carries no section, so it is not in any row above.`);
+  if (b.possiblePriorYear.length) notes.push(`${b.possiblePriorYear.length} entr${b.possiblePriorYear.length === 1 ? "y is" : "ies are"} dated on the first day of the year (${b.possiblePriorYear.slice(0, 3).map((p) => `${p.party} ₹${p.amount.toLocaleString("en-IN")}`).join(", ")}): possible prior-year item${b.possiblePriorYear.length === 1 ? "" : "s"}. Each section shows the difference with and without ${b.possiblePriorYear.length === 1 ? "it" : "them"}. Nothing is taken out; the CA decides.`);
   notes.push("Books above 26AS means credit taken that the deductor's statement does not show yet: it cannot be claimed until it does. Books below 26AS means TDS deducted from the client that the books have not recognised.");
   return { rows, as26Total: r2(Object.values(as26).reduce((s, n) => s + n, 0)), booksTotal: b.total, unsectioned: b.unsectioned, notes };
 }

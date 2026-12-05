@@ -9,7 +9,7 @@ import { useCrispLive } from "./CrispChat";
 const SUPPORT_PHONE = "";
 const WHATSAPP = SUPPORT_PHONE ? `https://wa.me/${SUPPORT_PHONE}` : "";
 const EMAIL = "mailto:support@fynhelp.com";
-const CALL = "https://calendly.com/nidhi-fynhelp/nidhi-meetings";
+const CALL = "https://calendly.com/nidhi-fynhelp/fynhelp";
 
 /** Persistent contact launcher for public marketing pages. */
 export default function FloatingContact() {

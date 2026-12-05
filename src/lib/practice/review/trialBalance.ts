@@ -12,6 +12,7 @@
  */
 import { money } from "../gst/invoices";
 import type { MasterLedger } from "../extract/tallyMasters";
+import { readTallyTrialBalance } from "./tallyTrialBalance";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const cell = (v: unknown) => String(v ?? "").trim();
@@ -29,7 +30,11 @@ export interface TrialBalance { ledgers: TbLedger[]; statedOpeningDiff: number |
 
 export function readTrialBalance(rows: string[][]): TrialBalance {
   const hi = rows.findIndex((r) => norm(r[0]) === "ledger" && /opening/.test(norm(r[3])) && /closing/.test(norm(r[7])));
-  if (hi < 0) return { ledgers: [], statedOpeningDiff: null, closingStated: false, notes: ["This is not a ledger-wise Trial Balance (no Ledger / Opening / Movement / Closing columns)."] };
+  if (hi < 0) {
+    // Not the prepared layout: read it as Tally exports it.
+    const tally = readTallyTrialBalance(rows);
+    return tally.ledgers.length ? tally : { ...tally, notes: ["This is not a ledger-wise Trial Balance (no Ledger / Opening / Movement / Closing columns, and not a Tally Trial Balance export)."] };
+  }
   const ledgers: TbLedger[] = [];
   let closingStated = false;
   for (let i = hi + 1; i < rows.length; i++) {

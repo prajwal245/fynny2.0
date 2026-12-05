@@ -100,16 +100,61 @@ function bankItem(
   return null;
 }
 
+
+/**
+ * What a bank wrote about WHO was paid, with the bank's own plumbing removed: the branch and city, the routing words (NEFT, TRF,
+ * ONLINE B ULULK), the IFSC prefix (SBIN, UTIB, IDIBN520260317342), the "Txn Amt" and "Charges" figures and every long number.
+ * What is left is the payee's name as the bank printed it, often cut short ("THUMMALA" for "THUMMALAPUDI SRINIVAS").
+ */
+export function payeeWords(text: string): string[] {
+  let t = ` ${text} `;
+  t = t.replace(/branch\s*:[^/]*/gi, " ").replace(/txn\s*amt\.?[\s\S]*?(?=\/|$)/gi, " ").replace(/charges?\.?\s*[\d,]+(\.\d+)?/gi, " ");
+  t = t.replace(/\b(transfer\s+to|trsf|transfer|withdrawal|deposit|online\s*b\s*ululk|ulk|bulk|neft|rtgs|imps|upi|trf|ref|chq|cheque|dd|by|to|from|a\/c|ac|no)\b/gi, " ");
+  t = t.replace(/\b[A-Z]{4}0[A-Z0-9]{6}\b|\b[A-Z]{4}\d{6,}\b|\b[A-Z]{4}[A-Z]?\d{8,}\w*\b/g, " ").replace(/\b\d[\d,./-]*\b/g, " ");
+  const raw = t.toLowerCase().replace(/[^a-z ]+/g, " ").split(/\s+/).filter(Boolean);
+  // The bank breaks a name where its field ends ("K ALAGANT"): a lone initial is joined to the word after it.
+  const words: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i]!.length === 1 && raw[i + 1] && raw[i + 1]!.length > 1) { words.push(raw[i]! + raw[i + 1]!); i++; } else if (raw[i]!.length > 1) words.push(raw[i]!);
+  }
+  // A bank code left over (four capital letters, e.g. SBIN, UTIB, IDIB) and the branch name are not payees.
+  return words.filter((w) => !BANK_CODES.has(w) && !BRANCH_NOISE.test(w));
+}
+const BANK_CODES = new Set(["sbin", "utib", "idib", "idibn", "hdfc", "icic", "barb", "yesb", "kkbk", "ubin", "ucba", "pun", "punb", "cnrb", "ibkl", "mahb", "ioba", "citi", "scbl", "sbi", "core", "banking", "data", "centre", "online", "txn", "amt", "charges", "uncoll", "chrg", "jrnl", "dt"]);
+const BRANCH_NOISE = /^(visakhapatn|visakhapatnam|am|branch|bank)$/i;
+
+/** A bank word matches a ledger word when equal, or when it is the front of the ledger word (the bank cut it short). */
+const wordHit = (bank: string, ledger: string) => bank === ledger || (bank.length >= 4 && ledger.startsWith(bank));
+
+/** How well a ledger's name explains the payee words: the share of payee words found in it, with cut-short words counted. */
+function payeeScore(words: string[], ledger: string): number {
+  if (!words.length) return 0;
+  const lw = ledger.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/[^a-z ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w));
+  if (!lw.length) return 0;
+  const hit = words.filter((w) => lw.some((l) => wordHit(w, l))).length;
+  if (!hit) return 0;
+  // Both sides must be explained: a one-word bank text inside a long ledger name is weak; a ledger whose every word appears is strong.
+  const recall = hit / words.length;
+  const precision = lw.filter((l) => words.some((w) => wordHit(w, l))).length / lw.length;
+  return Math.min(0.97, 0.55 * recall + 0.45 * precision + (hit >= 2 ? 0.08 : 0));
+}
+const STOP = new Set(["private", "pvt", "ltd", "limited", "llp", "and", "the", "of", "co", "company", "a", "c", "ac"]);
+
 export function suggestLedger(
   line: LineForSuggest,
   ledgers: string[],
   bankLedger?: string,
+  /** The company's own name: a transfer to the client itself is never a payee, so a ledger carrying its name is not suggested. */
+  own?: string,
 ): Suggestion {
+  const ownWords = own ? payeeWords(own).filter((w) => !STOP.has(w)) : [];
+  const isOwn = (l: string) => ownWords.length >= 2 && payeeScore(ownWords, l) >= 0.9;
   const names = [
     ...new Set(ledgers.map((l) => l.trim()).filter(Boolean)),
   ].filter(
     (l) =>
       !NEVER.test(l) &&
+      !isOwn(l) &&
       l.toLowerCase() !== (bankLedger ?? "").trim().toLowerCase(),
   );
   if (!names.length)
@@ -126,21 +171,27 @@ export function suggestLedger(
       kind: "none",
       reason: "The line has no payee or narration to match.",
     };
+  // The bank's own "Charges. 2.66" on a transfer is the fee for the transfer, not a payee called "charges".
+  const cleanForItem = text.replace(/txn\s*amt\.?[\s\S]*?charges?\.?\s*[\d,]+(\.\d+)?/gi, " ");
   const standard = bankItem(
-    text,
+    cleanForItem,
     line.direction,
     names,
     ledgers.map((l) => l.trim()),
   );
   if (standard) return standard;
 
+  const words = payeeWords(text);
   const scored = names
     .map((ledger) => ({
       ledger,
-      // The payee is the strongest signal; fall back to the narration.
+      // The payee is the strongest signal; fall back to the narration. The payee words, with the bank's plumbing removed and cut-short
+      // words allowed, catch what a whole-text comparison misses.
       confidence: Math.max(
-        line.counterparty ? nameScore(line.counterparty, ledger) : 0,
-        nameScore(text, ledger) * 0.92,
+        line.counterparty && !BRANCH_NOISE.test(line.counterparty.trim()) ? nameScore(payeeWords(line.counterparty).join(" ") || line.counterparty, ledger) : 0,
+        // Compared without the bank's routing words and branch, which otherwise match a ledger such as "Visakha Polymers".
+        words.length ? nameScore(words.join(" "), ledger) * 0.92 : 0,
+        payeeScore(words, ledger),
       ),
     }))
     .filter((s) => s.confidence > 0)

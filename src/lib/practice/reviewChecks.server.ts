@@ -4,7 +4,7 @@
  */
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
-import { readDayBookVouchers, type Voucher } from "./review/dayBook";
+import { booksExportKind, dayBookProblem, readDayBook, voucherIdentity, type DayBookRead, type SetAside, type Voucher } from "./review/dayBook";
 import { reviewCash, type CashReview } from "./review/cash";
 import { adjustmentRegister, type AdjustmentRow } from "./review/adjustments";
 import { nearDuplicates, suggestLedgerMap, type MapSuggestion } from "./review/ledgerMap";
@@ -20,9 +20,21 @@ export interface ReviewChecks {
   ledgerMap: MapSuggestion[];
   duplicates: [string, string][];
   notes: string[];
+  /** Vouchers in the file against vouchers read, and what was set aside (Optional, Memorandum, Cancelled). */
+  integrity: DayBookIntegrity;
 }
 
-export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string): Promise<{ vouchers: Voucher[]; files: number }> {
+/** What the Day Books on file held, across every file: vouchers in the file against vouchers read, and what was set aside. */
+export interface DayBookIntegrity {
+  inFile: number;
+  read: number;
+  unreadableDate: number;
+  setAside: Record<SetAside, { count: number; amount: number }>;
+  /** Set when the file cannot be trusted; nothing is calculated from it. */
+  problem: string | null;
+}
+
+export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string): Promise<{ vouchers: Voucher[]; files: number; names: string[]; integrity: DayBookIntegrity }> {
   const { data } = await db
     .from("ca_document_extractions")
     .select("id, original_filename, storage_path, side")
@@ -31,31 +43,44 @@ export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string)
     .eq("side", "books")
     .limit(100);
   const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /\.(xlsx|xls)$/i.test(d.original_filename ?? ""));
-  const seen = new Set<string>();
-  const vouchers: Voucher[] = [];
+  const byId = new Map<string, Voucher>();
   let files = 0;
+  const names: string[] = [];
+  const integrity: DayBookIntegrity = { inFile: 0, read: 0, unreadableDate: 0, setAside: { optional: { count: 0, amount: 0 }, memorandum: { count: 0, amount: 0 }, cancelled: { count: 0, amount: 0 } }, problem: null };
   for (const d of docs) {
     const dl = await db.storage.from(BUCKET).download(d.storage_path!);
     if (dl.error || !dl.data) continue;
     const XLSX = await import("xlsx");
     const wb = XLSX.read(new Uint8Array(await dl.data.arrayBuffer()), { type: "array", raw: false });
-    let got: Voucher[] = [];
+    let read: DayBookRead | null = null;
+    let rows: string[][] = [];
     for (const name of wb.SheetNames) {
-      got = readDayBookVouchers(XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }));
-      if (got.length) break;
+      rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" });
+      read = readDayBook(rows);
+      if (read.inFile) break;
     }
-    if (!got.length) continue;
+    if (!read || !read.inFile) continue;
+    const got = read.vouchers;
+    // A bank or party ledger extract is not a Day Book: its entries are already in the Day Book, so reading it would count them twice.
+    if (got.length && booksExportKind(rows, got) === "ledger") continue;
     files++;
+    names.push(d.original_filename ?? "Day Book");
+    integrity.inFile += read.inFile; integrity.read += read.read; integrity.unreadableDate += read.unreadableDate;
+    for (const k of Object.keys(integrity.setAside) as SetAside[]) { integrity.setAside[k].count += read.setAside[k].count; integrity.setAside[k].amount += read.setAside[k].amount; }
+    const problem = dayBookProblem(read, `The Day Book "${d.original_filename ?? "file"}"`);
+    if (problem) { integrity.problem = integrity.problem ?? problem; continue; }
     for (const v of got) {
-      const k = `${v.date}|${v.type}|${v.no}|${v.legs.map((l) => `${l.ledger}:${l.debit}:${l.credit}`).join(",")}`;
-      if (!seen.has(k)) { seen.add(k); vouchers.push(v); }
+      const k = voucherIdentity(v);
+      const have = byId.get(k);
+      if (!have || v.legs.length > have.legs.length) byId.set(k, v);
     }
   }
-  return { vouchers, files };
+  const vouchers = [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row);
+  return { vouchers, files, names, integrity };
 }
 
 export async function runReviewChecks(db: Db, ctx: FirmContext, businessId: string, opts: { openingCash?: number | null } = {}): Promise<ReviewChecks> {
-  const { vouchers, files } = await loadVouchers(db, ctx, businessId);
+  const { vouchers, files, integrity } = await loadVouchers(db, ctx, businessId);
   const dates = vouchers.map((v) => v.date).sort();
   const adj = adjustmentRegister(vouchers);
   const names = [...new Set(vouchers.flatMap((v) => v.legs.map((l) => l.ledger)))].sort();
@@ -69,7 +94,8 @@ export async function runReviewChecks(db: Db, ctx: FirmContext, businessId: stri
     adjustmentsTotal: adj.length,
     ledgerMap: suggestLedgerMap(names.map((name) => ({ name }))),
     duplicates: nearDuplicates(names),
-    notes: files ? [] : ["No Tally Day Book (Excel) is on file for this client. Upload the Day Book to run these checks."],
+    notes: [...(files ? [] : ["No Tally Day Book (Excel) is on file for this client. Upload the Day Book to run these checks."]), ...integrityNotes(integrity)],
+    integrity,
   };
 }
 
@@ -79,4 +105,16 @@ export async function gstLedgerVouchers(db: Db, ctx: FirmContext, businessId: st
   const names = [...new Set(vouchers.flatMap((v) => v.legs.map((l) => l.ledger)))];
   const gst = new Set(suggestLedgerMap(names.map((name) => ({ name }))).filter((m) => ["input_tax", "input_tax_carry_forward", "output_tax", "rcm_liability", "rcm_input", "gst_payment"].includes(m.family)).map((m) => m.ledger));
   return { vouchers: vouchers.filter((v) => v.legs.some((l) => gst.has(l.ledger))).slice(0, 6000), files };
+}
+
+const inrN = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const ASIDE_WORD = { optional: "Optional", memorandum: "Memorandum", cancelled: "Cancelled" } as const;
+
+/** What to tell the user about the Day Book itself: why nothing was calculated, and what was set aside and not counted. */
+export function integrityNotes(i: DayBookIntegrity): string[] {
+  const out: string[] = [];
+  if (i.problem) out.push(i.problem);
+  else if (i.inFile) out.push(`${i.read.toLocaleString("en-IN")} of ${i.inFile.toLocaleString("en-IN")} vouchers in the file were read.`);
+  for (const k of Object.keys(ASIDE_WORD) as SetAside[]) if (i.setAside[k].count) out.push(`${i.setAside[k].count.toLocaleString("en-IN")} ${ASIDE_WORD[k]} vouchers (${inrN(i.setAside[k].amount)}) were set aside: they do not post to the books, so cash, sales and tax do not include them.`);
+  return out;
 }

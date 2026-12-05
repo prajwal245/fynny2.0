@@ -212,6 +212,42 @@ async function logAiCalls(
  * transactions and open review items from the previous run are replaced,
  * matched transactions are kept, and dedupe keys stop double entries.
  */
+/**
+ * A Day Book line that names no bank ledger and whose voucher type is not Receipt, Payment or Contra is an accrual entry (a bill, a
+ * sales invoice, a journal): no money moved through a bank, so it can never match a bank line. It is kept out of reconciliation like an invoice.
+ */
+export function isAccrualVoucher(description: string | null | undefined, rawText: string | null | undefined): boolean {
+  const type = /Vch Type:\s*([^|]+)/i.exec(rawText ?? "")?.[1]?.trim();
+  if (!type) return false;
+  if (/\([^()]*\d{4}[^()]*\)/.test(description ?? "")) return false;
+  return !/\b(receipts?|payments?|contra)\b|\bbank\b/i.test(type);
+}
+
+import { TAX_REFERENCE_FILE, looksLikeBankStatement } from "./extract/taxReference";
+import { referenceInputKey } from "./readiness/documents";
+import { detectLedgerFile } from "./gst/ledgers";
+import { readLedgerMasters, readTrialBalance } from "./review/trialBalance";
+import { statedPeriod } from "./extract/statementPeriod";
+import { booksExportKind } from "./review/dayBook";
+import { withUnsiloedFallback, type StoredResult } from "./extract/fallback/orchestrate";
+import { dbLedger } from "./extract/fallback/ledger";
+export { TAX_REFERENCE_FILE };
+
+/** The first and last date among the lines read, or nulls when none has one. */
+function dateRangeOf(rows: { date: string | null }[]): { first: string | null; last: string | null } {
+  const d = rows.map((r) => r.date).filter((x): x is string => Boolean(x)).sort();
+  return { first: d[0] ?? null, last: d.at(-1) ?? null };
+}
+
+/** Wraps the sheet reader so the rows it returns can be looked at again, without reading the file twice. */
+function capturingSheetReader(read: (b: Uint8Array) => string[][], keep: (rows: string[][]) => void) {
+  return (b: Uint8Array) => {
+    const rows = read(b);
+    keep(rows);
+    return rows;
+  };
+}
+
 export async function processExtraction(
   db: Db,
   extractionId: string,
@@ -383,16 +419,53 @@ async function processExtractionCore(
   }
   // An Excel file with several sheets: remember their names so a person can pick another one, and honour an earlier pick.
   let sheetNames: string[] | undefined;
+  let allSheets: { name: string; rows: string[][] }[] | null = null;
   if (kind === "xlsx") {
     try {
       const all = (await loadSheetsReader())(readBytes);
+      allSheets = all;
       if (all.length > 1) sheetNames = all.map((x) => x.name);
     } catch {
       /* the read below reports an unreadable file */
     }
   }
+  // A Trial Balance or ledger masters workbook is not a bank statement or a Day Book. It is read as one (in whatever layout Tally exported it),
+  // kept with its ledger count, and every screen that needs the Trial Balance finds it here.
+  if (allSheets) {
+    const found = detectLedgerFile(allSheets);
+    // A file named as a Trial Balance is tried sheet by sheet even when its heading rows look unusual.
+    if (!found.some((f) => f.kind === "trial_balance") && /trial[\s_-]*balance/i.test(filename)) {
+      const hit = allSheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0);
+      if (hit) found.push({ kind: "trial_balance", sheet: hit.name });
+    }
+    const tbSheet = found.find((f) => f.kind === "trial_balance");
+    const mastersSheet = found.find((f) => f.kind === "ledger_masters");
+    if ((tbSheet || mastersSheet) && !found.some((f) => f.kind === "day_book")) {
+      const rowsOf = (n: string) => allSheets!.find((x) => x.name === n)!.rows;
+      const tb = tbSheet ? readTrialBalance(rowsOf(tbSheet.sheet)) : null;
+      const masters = mastersSheet ? readLedgerMasters(rowsOf(mastersSheet.sheet)) : [];
+      const ledgers = tb?.ledgers.length ?? 0;
+      const rowCount = ledgers + masters.length;
+      if (rowCount > 0) {
+        const note = [tb && ledgers ? `${ledgers} ledgers in the Trial Balance` : null, masters.length ? `${masters.length} ledger masters` : null].filter(Boolean).join(", ");
+        await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
+        await db.from("ca_review_items").delete().eq("extraction_id", doc.id).eq("status", "open");
+        await db.from("ca_document_extractions").update({
+          extract_status: "parsed", review_state: "auto_accepted", classification: "reference", file_kind: "xlsx", confidence: 1,
+          row_count: rowCount, txn_count: 0, review_count: 0, duplicate_count: 0, error_message: null,
+          extracted: { ...(doc.extracted ?? {}), kind: "xlsx", reference: true, reference_kind: "tb_opening", trial_balance: { ledgers, masters: masters.length, notes: tb?.notes ?? [] }, text_preview: note, ...(sheetNames ? { sheet_names: sheetNames } : {}) },
+          extract_finished_at: new Date().toISOString(),
+        }).eq("id", doc.id);
+        await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} read as a Tally Trial Balance: ${note}. It is kept for the opening-balance and year-end checks, not reconciled.`);
+        await finishRun(db, runId, runStarted, { summary: `${filename}: ${note}`, detail: { trial_balance: ledgers, masters: masters.length } });
+        return { status: "parsed", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
+      }
+    }
+  }
   const sheetInfo = sheetNames ? { sheet_names: sheetNames } : {};
-  const outcome = await runExtract(
+  // The rows of the sheet that was read, kept to say what kind of books export this is (a Day Book, or one ledger's extract).
+  let firstSheetRows: string[][] | null = null;
+  const primaryOutcome = await runExtract(
     {
       bytes: readBytes,
       filename,
@@ -404,15 +477,62 @@ async function processExtractionCore(
       clientGstin: (clientRow as { gstin?: string | null } | null)?.gstin ?? null,
     },
     {
-      llm: (await withinAiCap(db, doc.ca_firm_id)) ? practiceLlm({ timeoutMs: 50_000, budgetMs: 52_000 }) : null,
+      // Returns, challans, registers and tax records hold no bank lines: they are never worth a 50-second AI read that can run into the server limit.
+      llm: (await withinAiCap(db, doc.ca_firm_id)) && !TAX_REFERENCE_FILE.test(filename) ? practiceLlm({ timeoutMs: 50_000, budgetMs: 52_000 }) : null,
       ocr: practiceOcr(),
       pdfText: (b) => pdfText(b, password),
       pdfItems: (b) => pdfItems(b, password),
-      sheetRows: kind === "xlsx" ? await loadSheetReader() : undefined,
+      sheetRows: kind === "xlsx" ? await capturingSheetReader(await loadSheetReader(), (r) => (firstSheetRows = r)) : undefined,
       sheetsAll: kind === "xlsx" ? await loadSheetsReader() : undefined,
     },
   );
+  // Optional fallback reader: a no-op unless UNSILOED_FALLBACK_ENABLED=true and a key is set. It never replaces a result that already ties.
+  const outcome = await withUnsiloedFallback(primaryOutcome, {
+    bytes: readBytes,
+    filename,
+    side,
+    stored: (doc.extracted as { parser_fallback_result?: StoredResult | null } | null)?.parser_fallback_result ?? null,
+    pendingJob: (doc.extracted as { parser_fallback_pending?: { job_id: string; tier: "fast" | "lite" } | null } | null)?.parser_fallback_pending ?? null,
+    ledger: () => dbLedger(db, doc.ca_firm_id),
+  });
+  if (outcome.fallback?.pending) {
+    // Remember the running job so its webhook can find this document, and keep it on the in-memory copy so later saves do not drop it.
+    const extra = { ...(doc.extracted ?? {}), parser_fallback_pending: outcome.fallback.pending };
+    (doc as { extracted: unknown }).extracted = extra;
+    await db.from("ca_document_extractions").update({ extracted: extra }).eq("id", doc.id);
+  }
   await logAiCalls(db, doc.ca_firm_id, doc.id, outcome.aiCalls);
+  const keepAsReference = async () => {
+    // A GST return or challan, ITC statement, 26AS, AIS, ITR, Form 3CD or a sales/purchase register has no bank lines by nature, even when
+    // its columns read as some (a day of the month as an amount). It is kept as a reference, whatever rows were read from it.
+    await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
+    await db.from("ca_review_items").delete().eq("extraction_id", doc.id).eq("status", "open");
+    // Every file is either read with a row count or says plainly that nothing was read. "Parsed" with 0 rows is neither.
+    const linesRead = Math.max(outcome.rows.length, (firstSheetRows ?? []).filter((r) => r.some((c) => String(c ?? "").trim())).length, (outcome.sourceText ?? "").split(/\r?\n/).filter((l) => l.trim()).length);
+    const nothingRead = linesRead === 0;
+    await db
+      .from("ca_document_extractions")
+      .update({
+        extract_status: nothingRead ? "needs_review" : "parsed",
+        review_state: "auto_accepted",
+        classification: "reference",
+        file_kind: outcome.kind,
+        confidence: 1,
+        row_count: linesRead,
+        txn_count: 0,
+        review_count: 0,
+        duplicate_count: 0,
+        error_message: nothingRead ? "Kept as a reference, but nothing could be read from it: it looks like a scanned image or an empty sheet. Upload the Excel, CSV or JSON version, or a PDF with selectable text." : null,
+        extracted: { ...(doc.extracted ?? {}), kind: outcome.kind, reference: true, reference_kind: referenceInputKey(filename), lines_read: linesRead, text_preview: (outcome.sourceText ?? "").slice(0, 20_000) },
+        extract_finished_at: new Date().toISOString(),
+      })
+      .eq("id", doc.id);
+    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} is a tax or return document. It has no bank transactions, so it is kept as a reference and not reconciled.`);
+    await finishRun(db, runId, runStarted, { summary: `${filename}: kept as a reference document`, detail: { reference: true } });
+    return { status: "parsed", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
+    };
+  // Tax and return files that cannot be read (a scan, an odd layout) are references too, not failures. Passwords still ask for the password.
+  if (outcome.error && TAX_REFERENCE_FILE.test(filename) && !/^password/.test(outcome.error.code) && outcome.error.code !== "unsupported_type") return keepAsReference();
   if (outcome.error) return failWith(outcome.error.message, outcome.error.code, outcome.error.adminNote);
   if (outcome.side && outcome.side !== side) {
     // The content decides: a Tally ledger is the books even when its name says "bank".
@@ -461,6 +581,7 @@ async function processExtractionCore(
     await finishRun(db, runId, runStarted, { summary: `${filename}: ${headline}`, detail: { register: reg.kind, entries: reg.entries } });
     return { status: "parsed", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
   }
+  if (TAX_REFERENCE_FILE.test(filename) && !looksLikeBankStatement(outcome.rows)) return keepAsReference();
   if (outcome.rows.length === 0)
     return failWith(
       "No transactions were found in this file. Check that it is the statement or ledger export itself, not a summary or cover page.",
@@ -479,7 +600,7 @@ async function processExtractionCore(
 
   // Is the statement correct and complete? Checked from its own running balance, and against earlier statements of the account.
   let statementReport: (StatementCheck & { overlap: Overlap | null; bankTie?: { tied: boolean | null; source: string }; hold?: { reason: string; suggested: { id: string; name: string } | null } }) | null = null;
-  if (side === "bank" && outcome.documentKind !== "invoice" && rows.length) {
+  if (side === "bank" && outcome.documentKind !== "invoice" && outcome.documentKind !== "loan_statement" && rows.length) {
     const usable = rows.filter((r) => r.date && r.amount && r.direction);
     const check = checkStatement(
       usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
@@ -532,8 +653,9 @@ async function processExtractionCore(
     try {
       const text = outcome.sourceText ?? "";
       // A document carries the client's business id, which is not the id of the ca_clients row: compare on the same key.
-      const { data: cl } = await db.from("ca_clients").select("id, business_id, client_name").eq("ca_firm_id", doc.ca_firm_id).limit(2000);
-      const clients = ((cl ?? []) as { id: string; business_id: string | null; client_name: string }[]).map((c) => ({ id: c.business_id ?? c.id, name: c.client_name }));
+      const { data: cl } = await db.from("ca_clients").select("id, business_id, client_name, client_status").eq("ca_firm_id", doc.ca_firm_id).limit(2000);
+      // An archived client is never offered as the place a statement belongs.
+      const clients = ((cl ?? []) as { id: string; business_id: string | null; client_name: string; client_status?: string | null }[]).filter((c) => c.client_status !== "archived" || c.business_id === doc.business_id).map((c) => ({ id: c.business_id ?? c.id, name: c.client_name }));
       const mine = clients.find((c) => c.id === doc.business_id);
       const { data: co } = await db.from("ca_tally_companies").select("id").eq("ca_firm_id", doc.ca_firm_id).eq("business_id", doc.business_id).limit(1);
       let banks: string[] | null = null;
@@ -579,7 +701,7 @@ async function processExtractionCore(
         review_count: 0,
         duplicate_count: 0,
         error_message: "This statement looks like it belongs to another client. Its lines are held.",
-        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, text_preview: outcome.sourceText.slice(0, 20_000), statement_check: statementReport, ...sheetInfo },
+        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, text_preview: outcome.sourceText.slice(0, 20_000), statement_check: statementReport, ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
         extract_finished_at: new Date().toISOString(),
       })
       .eq("id", doc.id);
@@ -602,6 +724,21 @@ async function processExtractionCore(
     .eq("extraction_id", doc.id)
     .eq("status", "open");
 
+  // A re-read of the same file must not add a line the first read already stored. Matched lines are kept across a re-read, and
+  // the narration can come out a little differently (a different reader, a wrapped line), which changes the narration-based key.
+  // The running balance does not change, so a stored line with the same date, direction, amount and balance is the same line.
+  const sameLine = (r: { txn_date?: string | null; date?: string | null; direction: string | null; amount: number | null; balance: number | null }) =>
+    r.balance == null || r.amount == null ? null : `${String(r.txn_date ?? r.date ?? "").slice(0, 10)}|${r.direction}|${Math.round(Number(r.amount) * 100)}|${Math.round(Number(r.balance) * 100)}`;
+  const alreadyStored = new Set<string>();
+  let reReadSkipped = 0;
+  {
+    const { data: kept } = await db.from("ca_txns").select("txn_date, direction, amount, balance").eq("extraction_id", doc.id).limit(50_000);
+    for (const k of (kept ?? []) as { txn_date: string; direction: string; amount: number; balance: number | null }[]) {
+      const key = sameLine(k);
+      if (key) alreadyStored.add(key);
+    }
+  }
+
   let otherAccountKept = 0;
   // Two lines of one file with the same date, direction, amount and narration but different running balances are two real
   // transactions: the second gets a key of its own (the first keeps the plain key, so existing data is unaffected).
@@ -610,6 +747,14 @@ async function processExtractionCore(
     .filter(
       (r) => r.route === "transaction" && r.date && r.amount && r.direction,
     )
+    .filter((r) => {
+      const key = sameLine({ date: r.date, direction: r.direction, amount: r.amount, balance: r.balance });
+      if (key && alreadyStored.has(key)) {
+        reReadSkipped += 1;
+        return false;
+      }
+      return true;
+    })
     .map((r) => ({
       ca_firm_id: doc.ca_firm_id,
       business_id: doc.business_id,
@@ -646,7 +791,7 @@ async function processExtractionCore(
       ...reconStatusFor(outcome.documentKind),
       // A sales invoice or a purchase bill is not a bank movement: its receipt or payment is a separate voucher. Keeping the invoice
       // out of bank reconciliation stops a bank receipt being "matched" to the invoice it settles.
-      ...(side === "books" && (r.category === "sales_invoice" || r.category === "purchase_invoice") ? { match_status: "ignored" as const, recon_tag: "invoice" as const } : {}),
+      ...(side === "books" && (r.category === "sales_invoice" || r.category === "purchase_invoice" || isAccrualVoucher(r.description, r.raw_text)) ? { match_status: "ignored" as const, recon_tag: "invoice" as const } : {}),
     }));
 
   let inserted = 0;
@@ -765,7 +910,7 @@ async function processExtractionCore(
       row_count: rows.length,
       txn_count: inserted,
       review_count: openReview ?? 0,
-      duplicate_count: outcome.duplicateRows + crossDocDuplicates,
+      duplicate_count: outcome.duplicateRows + crossDocDuplicates + reReadSkipped,
       error_message:
         rows.length === 0
           ? "No transactions were found in this file."
@@ -781,6 +926,13 @@ async function processExtractionCore(
         // The account this statement is for, so a later statement of another account is never taken for a repeat of this one.
         ...(side === "bank" ? { account_no: statementAccount(outcome.sourceText ?? "", filename).accountNo } : {}),
         ...(statementReport ? { statement_check: statementReport } : {}),
+        // What the file covers (the dates of its own lines) and, for a Tally export, whether it is a Day Book or one ledger's extract.
+        // Every screen that asks "has the client sent it?" reads these, not the upload date.
+        date_range: dateRangeOf(rows),
+        ...(side === "bank" && outcome.documentKind !== "loan_statement" ? (() => { const sp = statedPeriod(outcome.sourceText ?? ""); return sp ? { statement_period: sp } : {}; })() : {}),
+        ...(side === "books" && firstSheetRows ? { books_kind: booksExportKind(firstSheetRows) } : {}),
+        // Which reader produced these lines, and the credits it used. Present only when the optional fallback was used.
+        ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}),
         ...sheetInfo,
       },
       extract_finished_at: new Date().toISOString(),

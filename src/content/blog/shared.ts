@@ -24,7 +24,7 @@ export interface StaticPost {
 
 /** The closing call to action every article ends with: the launch page, which also applies the 30-day offer. */
 export const cta = (line: string) =>
-  `<h2>Try it on your own client</h2><p>${line} FynHelp reconciles bank to Tally or Zoho, chases missing documents and drafts a source-traceable MIS that a partner signs off. <a href="/launch">Start free for 30 days</a> or <a href="https://calendly.com/nidhi-fynhelp/nidhi-meetings">book a 20-minute demo</a>.</p>`;
+  `<h2>Try it on your own client</h2><p>${line} FynHelp reconciles bank to Tally or Zoho, chases missing documents and drafts a source-traceable MIS that a partner signs off. <a href="/launch">Start free for 30 days</a> or <a href="https://calendly.com/nidhi-fynhelp/fynhelp">book a 20-minute demo</a>.</p>`;
 
 /** A question and its answer in the form the article page turns into FAQ markup for search engines. */
 export const faq = (items: [string, string][]) =>

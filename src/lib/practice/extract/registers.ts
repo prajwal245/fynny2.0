@@ -113,9 +113,12 @@ export function detectRegister(
       return "gateway_settlement";
   }
   if (looksLikeBank) return null;
+  // "GSTR-3B vs 2B ITC" compares two returns; it is not a GSTR-2B and must not be counted as one.
+  const threeBvs2B = /3b[\s_-]*(vs\.?|v\/s|and|&)?[\s_-]*2b/.test(name);
   if (
-    /gstr ?-?2b/.test(name) ||
-    has(c, "itc availability", "itc available", /^gstr/)
+    !threeBvs2B &&
+    (/gstr ?-?2b/.test(name) ||
+      has(c, "itc availability", "itc available", /^gstr/))
   )
     return "gstr2b";
   if (
@@ -139,9 +142,12 @@ export function detectRegister(
     "bill no",
     "invoice",
   );
+  // GSTR-1 table 7 (B2C small, "B2CS"): rate-wise totals by place of supply, no invoice numbers and no tax columns. Still a sales return.
+  if (!gst && !invoiceCols && has(c, "place of supply") && has(c, "taxable value", "taxable amount") && has(c, "rate", "applicable % of tax rate")) return "gst_sales_register";
   if (gst || (invoiceCols && has(c, "taxable", "cgst", "igst", "gstin"))) {
     if (
-      /sales|outward|gstr ?1\b|sale/.test(name) ||
+      /sales|outward|gstr[\s_-]?1\b|sale/.test(name) ||
+      has(c, "original period", "filed status") ||
       has(c, "customer", "buyer", "recipient")
     )
       return "gst_sales_register";

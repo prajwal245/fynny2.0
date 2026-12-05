@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileSpreadsheet, ShieldCheck, Upload, Copy, Download, MessageCircle, X, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, ShieldCheck, Upload, Copy, Download, MessageCircle, X, CheckCircle2 } from "lucide-react";
 import { Badge, Card, EmptyState, PageHeader, Stat, Tabs, V } from "../ui";
 import { useV2 } from "../store";
 import { AgentTrace } from "../components/AgentTrace";
@@ -11,6 +11,7 @@ import { reconcileGstr2b, vendorMessage, type Gstr2bRecon } from "@/lib/practice
 import { runValidations, type ValidationRun } from "@/lib/practice/gst/validations";
 import GstReturnsCheck from "../components/GstReturnsCheck";
 import GstLedgerLoops from "../components/GstLedgerLoops";
+import { getPracticeDayBookPurchases, getPracticeGstFiles } from "@/lib/practice/practice.functions";
 import { getPracticeDocumentUrl, saveGstResult } from "@/lib/practice/practice.functions";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -68,6 +69,8 @@ export default function GstPage() {
   const firmName = firm?.name ?? "our firm";
   const [books, setBooks] = useState<Loaded>(null);
   const [portal, setPortal] = useState<Loaded>(null);
+  // The GST reports the chosen client already has on file, read from the same stored documents as every other screen.
+  const [clientGst, setClientGst] = useState<Awaited<ReturnType<typeof getPracticeGstFiles>> | null>(null);
   const [busy, setBusy] = useState<"books" | "portal" | null>(null);
   const [tab, setTab] = useState("vendors");
   const [mode, setMode] = useState<"recon" | "returns" | "ledgers">("recon");
@@ -79,10 +82,17 @@ export default function GstPage() {
   useEffect(() => {
     if (!clientId && clients.length === 1) setClientId(clients[0]!.id);
   }, [clients, clientId]);
+  // Ledger reports already stored on the client (also refreshed when a document is added from any screen).
+  useEffect(() => {
+    if (mode !== "ledgers" || !clientId) { setClientGst(null); return; }
+    let live = true;
+    getPracticeGstFiles({ data: { business_id: clientId } }).then((r) => { if (live) setClientGst(r); }).catch(() => { if (live) setClientGst(null); });
+    return () => { live = false; };
+  }, [mode, clientId, docs.length]);
   const saved = useMemo(() => {
     const mine = docs.filter((d) => d.clientId === clientId && d.register);
     const pick = (kinds: string[]) => mine.find((d) => kinds.includes(d.register!.kind));
-    return { books: pick(["gst_purchase_register", "invoice_register"]), portal: pick(["gstr2b"]) };
+    return { books: pick(["gst_purchase_register"]), portal: pick(["gstr2b"]) };
   }, [docs, clientId]);
   // Opening a client with saved GST files loads them, unless files were just added by hand.
   useEffect(() => {
@@ -108,6 +118,23 @@ export default function GstPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, saved.books?.id, saved.portal?.id]);
 
+  // No purchase register on file: the books side is the Day Book's own purchase vouchers, never another invoice file such as a GSTR-1.
+  const [fromDayBook, setFromDayBook] = useState<string | null>(null);
+  useEffect(() => {
+    if (!clientId || books || saved.books || !portal) return;
+    let live = true;
+    getPracticeDayBookPurchases({ data: { business_id: clientId } })
+      .then((r) => {
+        if (!live) return;
+        if (r.problem) { toast.error(r.problem); return; }
+        if (!r.read.invoices.length) return;
+        setBooks({ name: `Day Book purchase vouchers (${r.from.join("; ")})`, read: r.read });
+        setFromDayBook(r.read.notes[0] ?? null);
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [clientId, books, saved.books, portal]);
+
   const load = async (which: "books" | "portal", file: File) => {
     setBusy(which);
     const read = await readGstFile(file);
@@ -122,6 +149,8 @@ export default function GstPage() {
     () => (books?.read.invoices.length && portal?.read.invoices.length ? reconcileGstr2b(books.read.invoices, portal.read.invoices, { period: portal.read.period ?? books.read.period }) : null),
     [books, portal],
   );
+  // A books file with a handful of invoices against a portal file with many is the wrong file, not a clean result.
+  const booksSuspect = !!books && !!portal && portal.read.invoices.length >= 20 && books.read.invoices.length * 5 < portal.read.invoices.length;
   const checks: ValidationRun | null = useMemo(
     () => (books?.read.invoices.length ? runValidations(books.read.invoices, { side: "purchase", period: books.read.period, ownGstin: portal?.read.ownGstin ?? null }) : null),
     [books, portal],
@@ -152,9 +181,22 @@ export default function GstPage() {
   if (mode === "ledgers")
     return (
       <div>
-        <PageHeader title="GST reconciliation" subtitle="Prove the credit ledger and the cash ledger from the portal reports, in the order a CA works: credit first, then cash. Nothing is filed or changed." />
+        <PageHeader title="GST reconciliation" subtitle="Prove the credit ledger and the cash ledger from the portal reports, in the order a CA works: credit first, then cash. Nothing is filed or changed. Choose a client to start from the files it already has." />
         {modeTabs}
-        <GstLedgerLoops />
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
+          <label className="v2-label" htmlFor="gst-ledger-client" style={{ margin: 0 }}>Client</label>
+          <select id="gst-ledger-client" className="v2-input" style={{ maxWidth: 320 }} value={clientId} onChange={(e) => { setClientId(e.target.value); setClientGst(null); }}>
+            <option value="">No client: drop files only</option>
+            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <GstLedgerLoops
+          key={clientId || "none"}
+          preload={clientGst?.rows}
+          sources={clientGst?.from}
+          clientName={clients.find((c) => c.id === clientId)?.name}
+          onSaveFiles={clientId ? (fs) => { fs.forEach((f) => addDoc(f.name, clientId, "Manual", f)); toast.success(`${fs.length === 1 ? fs[0]!.name : `${fs.length} files`} saved to ${clients.find((c) => c.id === clientId)?.name ?? "the client"}. Every screen sees them now.`); } : undefined}
+        />
       </div>
     );
   if (mode === "returns")
@@ -225,7 +267,13 @@ export default function GstPage() {
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
           {recon && tab === "vendors" && (
             recon.vendors.length === 0 ? (
+              recon.missingInPortal.length > 0 ? (
+                <EmptyState icon={<AlertTriangle size={28} />} title={`${recon.missingInPortal.length} book invoice${recon.missingInPortal.length === 1 ? "" : "s"} could not be matched to GSTR-2B`} description="They have no supplier GSTIN to follow up on, so there is no supplier list to send. Check the Not on GSTR-2B tab, and add the supplier's GSTIN to the ledger in Tally." />
+              ) : booksSuspect ? (
+                <EmptyState icon={<AlertTriangle size={28} />} title="Check the books file before trusting this" description={`The books file has ${books?.read.invoices.length ?? 0} invoice${books?.read.invoices.length === 1 ? "" : "s"} against ${portal?.read.invoices.length ?? 0} on GSTR-2B, so it is probably not the purchase register. Nothing is concluded from it.`} />
+              ) : (
               <EmptyState icon={<ShieldCheck size={28} />} title="Every book invoice is on GSTR-2B" description="Nothing to chase. Check the Differences tab for amounts that do not agree." />
+              )
             ) : (
               <div style={{ display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -260,7 +308,7 @@ export default function GstPage() {
           {recon && tab === "diff" && <PairTable rows={recon.mismatched.map((p) => [p.portal.party || p.books.party, p.books.no, p.diffs.map((d) => `${d.field}: books ${inr(d.books)} vs GSTR-2B ${inr(d.portal)}`).join("; ")])} head={["Supplier", "Invoice", "What differs"]} empty="No amount differences." />}
           {recon && tab === "unbooked" && <PairTable rows={recon.missingInBooks.map((i) => [i.party, i.no, `${i.date ?? ""} · tax ${inr(i.igst + i.cgst + i.sgst + i.cess)}${i.itc === "N" ? " · ITC not available" : ""}`])} head={["Supplier", "Invoice", "Detail"]} empty="Everything on GSTR-2B is in your books." note="Check whether the purchase was missed in the books, or belongs to another month or another GSTIN." />}
           {recon && tab === "blocked" && <PairTable rows={recon.itcBlocked.map((i) => [i.party, i.no, `tax ${inr(i.igst + i.cgst + i.sgst + i.cess)}`])} head={["Supplier", "Invoice", "Tax"]} empty="The portal marks no invoice as ITC not available." note="The portal marks these as not eligible (for example, a blocked credit or a late-filing supplier). Do not claim them without checking." />}
-          {recon && tab === "matched" && <PairTable rows={recon.matched.map((p) => [p.portal.party || p.books.party, p.books.no, `${inr(p.portal.igst + p.portal.cgst + p.portal.sgst)}${p.how === "exact" ? "" : p.how === "loose" ? " · number written differently" : ` · matched by amount (GSTR-2B shows ${p.portal.no})`}`])} head={["Supplier", "Invoice", "Tax"]} empty="Nothing matched." />}
+          {recon && tab === "matched" && <PairTable rows={recon.matched.map((p) => [p.portal.party || p.books.party, p.books.no, `${inr(p.portal.igst + p.portal.cgst + p.portal.sgst)}${p.how === "exact" ? "" : p.how === "loose" ? " · number written differently" : p.how === "number" ? " · matched by invoice number (the books have no supplier GSTIN)" : ` · matched by amount (GSTR-2B shows ${p.portal.no})`}`])} head={["Supplier", "Invoice", "Tax"]} empty="Nothing matched." />}
 
           {checks && tab === "checks" && (
             <div style={{ display: "grid", gap: 10 }}>

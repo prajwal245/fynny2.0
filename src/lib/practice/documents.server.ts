@@ -888,6 +888,10 @@ async function processExtractionCore(
     .eq("extraction_id", doc.id)
     .eq("status", "open");
 
+  // The lines this file holds NOW, not just the ones this read added: a re-read that finds everything already stored inserts nothing, and
+  // recording 0 would hide every stored line of the file from Recon and the MIS.
+  const { count: storedTxns } = await db.from("ca_txns").select("id", { count: "exact", head: true }).eq("extraction_id", doc.id);
+
   const confidences = rows.map((r) => r.confidence);
   const avg = confidences.length
     ? round2(confidences.reduce((s, c) => s + c, 0) / confidences.length)
@@ -908,7 +912,7 @@ async function processExtractionCore(
       side,
       confidence: avg,
       row_count: rows.length,
-      txn_count: inserted,
+      txn_count: Math.max(inserted, storedTxns ?? 0),
       review_count: openReview ?? 0,
       duplicate_count: outcome.duplicateRows + crossDocDuplicates + reReadSkipped,
       error_message:

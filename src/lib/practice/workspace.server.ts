@@ -75,7 +75,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
       db
         .from("ca_document_extractions")
         .select(
-          "id, business_id, original_filename, source_type, extracted, review_state, extract_status, extract_started_at, extract_next_attempt_at, extract_attempts, side, file_kind, error_message, txn_count, review_count, duplicate_count, row_count, created_at, gmail_sender_email, gmail_subject, source_metadata",
+          "id, business_id, original_filename, source_type, classification, extracted, review_state, extract_status, extract_started_at, extract_next_attempt_at, extract_attempts, side, file_kind, error_message, txn_count, review_count, duplicate_count, row_count, created_at, gmail_sender_email, gmail_subject, source_metadata",
         )
         .eq("ca_firm_id", f)
         .order("created_at", { ascending: false })
@@ -189,7 +189,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
   // Transactions for the listed documents (capped per document for the drawer).
   // Only documents that hold transactions need them read: a held, failed or still-queued file has none, and a large firm's
   // workspace should not wait on pages of rows for files that have nothing to show.
-  const docIds = (xRes.data ?? []).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && (d.txn_count ?? 1) > 0).map((d) => d.id);
+  const docIds = (xRes.data ?? []).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && ((d.txn_count ?? 1) > 0 || (d.row_count ?? 0) > 0 && !/^(reference|gst_|gstr|tds_|payroll|gateway|tally_masters|loan_statement|invoice_register)/.test(String((d as { classification?: string | null }).classification ?? "")))).map((d) => d.id);
   const txnsByDoc = new Map<
     string,
     {

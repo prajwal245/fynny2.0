@@ -60,7 +60,7 @@ export const READINESS_CSS = `
 @media (max-width: 1080px) { .rd-hero { grid-template-columns:1fr; } .rd-main { grid-template-columns:1fr; } }
 `;
 
-const STATUS_LABEL = { passed: "Passed", failed: "Failed", ready: "Ready to run", blocked: "Blocked", not_applicable: "Not applicable" } as const;
+const STATUS_LABEL = { passed: "Passed", failed: "Failed", ready: "Ready to run", blocked: "Not checked", not_applicable: "Not applicable" } as const;
 
 function Ring({ percent }: { percent: number }) {
   const r = 50, c = 2 * Math.PI * r;
@@ -124,7 +124,7 @@ export default function ReadinessView(p: ReadinessViewProps) {
         </div>
         <div className="rd-stats">
           <div className="rd-stat"><b style={{ color: V.green }}>{ready}</b><span>Can run</span></div>
-          <div className="rd-stat"><b style={{ color: V.warnFg }}>{blocked}</b><span>Blocked</span></div>
+          <div className="rd-stat"><b style={{ color: V.warnFg }}>{blocked}</b><span>Not checked</span></div>
           <div className="rd-stat"><b>{checks.filter((c) => c.status === "failed").length}</b><span>Need a look</span></div>
         </div>
       </section>

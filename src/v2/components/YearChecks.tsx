@@ -17,7 +17,7 @@ const sheetOf = (c: YearCheck, header: [string, string | number][]): SheetSpec =
 });
 
 /**
- * Seven year-end checks from the files already on the client. A check without its file says Blocked and names the file: never Passed.
+ * Seven year-end checks from the files already on the client. A check without its file says Not checked and names the file: never Passed.
  * Every count opens to the rows behind it.
  */
 export default function YearChecks({ clientId, clientName }: { clientId: string; clientName: string }) {

@@ -8,6 +8,7 @@ import { AgentGlyph, AgentStatusBadge, ShimmerText } from "../agents";
 import { parsePeriod } from "@/lib/practice/core";
 import { REPORT_TEMPLATES, ReportTemplate, useV2 } from "../store";
 import { latestIds, reportState } from "../lib/reportStatus";
+import { ValueCard } from "../components/ValueCard";
 
 const TEMPLATE_HINT: Record<ReportTemplate, string> = {
   "Monthly MIS": "Receipts, expenses, variances and the transactions behind them.",
@@ -67,6 +68,8 @@ export default function ReportsPage({ clientId: scopedClient }: { clientId?: str
         action={<button className="v2-btn v2-btn-primary" onClick={() => setOpen(true)}><Plus size={15} /> Generate MIS</button>}
       />
       )}
+
+      <ValueCard period={currentPeriod} businessId={scopedClient} />
 
       {reports.length === 0 && !runs.some((r) => r.agent === "narrate" && r.status === "running" && (!scopedClient || r.clientId === scopedClient)) ? (
         <EmptyState

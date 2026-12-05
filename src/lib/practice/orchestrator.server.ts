@@ -598,17 +598,19 @@ export async function listRuns(db: Db, ctx: FirmContext, businessId?: string | n
 export async function updatePipelineSettings(
   db: Db,
   ctx: FirmContext,
-  input: { auto_recon?: boolean; auto_chase_day?: number | null },
+  input: { auto_recon?: boolean; auto_chase_day?: number | null; hand_seconds_per_line?: number | null },
 ) {
   const patch: Record<string, unknown> = {};
   if (input.auto_recon !== undefined) patch.auto_recon = input.auto_recon;
   if (input.auto_chase_day !== undefined) patch.auto_chase_day = input.auto_chase_day;
+  if (input.hand_seconds_per_line !== undefined) patch.hand_seconds_per_line = input.hand_seconds_per_line;
   const { error } = await db.from("ca_firms").update(patch).eq("id", ctx.firmId);
-  if (error) throw new PracticeError("db_error", error.message);
+  if (error) throw new PracticeError("db_error", /hand_seconds_per_line/.test(error.message) ? "Run supabase/migrations/20261205100000_value_assumption.sql once to save this setting." : error.message);
   return getPipelineSettings(db, ctx);
 }
 
 export async function getPipelineSettings(db: Db, ctx: FirmContext) {
   const { data } = await db.from("ca_firms").select("auto_recon, auto_chase_day").eq("id", ctx.firmId).maybeSingle();
-  return { auto_recon: data?.auto_recon ?? true, auto_chase_day: data?.auto_chase_day ?? null };
+  const { handSecondsPerLine } = await import("./value.server");
+  return { auto_recon: data?.auto_recon ?? true, auto_chase_day: data?.auto_chase_day ?? null, hand_seconds_per_line: await handSecondsPerLine(db, ctx.firmId) };
 }

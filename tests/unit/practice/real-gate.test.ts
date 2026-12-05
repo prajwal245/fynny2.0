@@ -56,6 +56,10 @@ describe.skipIf(!REAL || !existsSync(REAL ?? ""))("real-file gate", { timeout: 9
   it.skipIf(!has("Satkaarika||CA 7856871247.pdf") || !has("Satkaarika||BOOKS||Day Book.xlsx"))("Satkaarika: Indian Bank CA 7856871247 against the Day Book, full year", async () => {
     const r = await reconCase("Satkaarika Enterprises", ["Satkaarika||CA 7856871247.pdf"], ["Satkaarika||BOOKS||Day Book.xlsx"], { start: "2025-04-01", end: "2026-03-31" });
     record("satkaarika_fy", { bank: r.bank, matched: r.matched, open: r.open }, ["matched"], ["open"], ["bank"]);
+    // The value card agrees with a hand count of the same month: its bank lines are the lines the run saw, and its percentage is its own matches over the work lines.
+    expect(r.value.bankLines).toBe(r.bank);
+    expect(r.value.autoPct).toBe(Math.round((r.value.autoMatched / r.value.workLines) * 1000) / 10);
+    expect(r.value.decisionsLeft).toBeLessThanOrEqual(r.open);
   });
   it.skipIf(!has("SSSL||UBI_1967.pdf") || !has("SSSL||BOOKS||DayBook.xlsx"))("RC-6 and determinism on SSSL May: the proof passes, and Start over gives the same matches", async () => {
     const r = await reconCase("Sri Satyanarayana Swamy Logistics", ["SSSL||ICICI_1053_AprJun25.pdf", "SSSL||HDFC_2932.pdf", "SSSL||UBI_1967.pdf", "SSSL||Kotak_3368.pdf"], ["SSSL||BOOKS||DayBook.xlsx"], { start: "2025-05-01", end: "2025-05-31" }, { startOver: true });

@@ -557,3 +557,9 @@ Run them in this order and as two separate queries: part 1 adds the Content Coll
 | `lead_attribution` | First click and last click campaign tags on each firm |
 
 Nothing here deletes data. The site keeps working without them; these only switch on the features above.
+
+## 5 Dec 2026: tracker work (run each once, in the SQL editor)
+
+| File | What it is for | If you skip it |
+|---|---|---|
+| `supabase/migrations/20261205100000_value_assumption.sql` | The firm's seconds-per-bank-line assumption for the hours-saved estimate (Settings, Automation) | The card uses 45 seconds and the setting says to run the file |

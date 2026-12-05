@@ -21,6 +21,7 @@ import { parsePeriod } from "@/lib/practice/core";
 import { openExceptionsIn } from "../lib/exceptions";
 import OpeningBalanceCheck from "../components/OpeningBalanceCheck";
 import YearEndReviews from "../components/YearEndReviews";
+import { ValueCard } from "../components/ValueCard";
 import DataNeeded from "../components/readiness/DataNeeded";
 import ReadinessBanner from "../components/readiness/ReadinessBanner";
 import ReviewChecks from "../components/ReviewChecks";
@@ -183,6 +184,7 @@ export default function ClientWorkspacePage() {
       {tab === "overview" && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
           <ReconGuide clientId={client.id} onUpload={() => setTab("documents")} onTab={setTab} />
+          <ValueCard period={period} businessId={client.id} />
           {isReadyForMis(client.id, period) && cEx.length === 0 && cReview.length === 0 && !cReports.some((r) => r.period === period) && (
             <Card style={{ marginBottom: 18, background: "rgba(31,90,70,0.07)", borderColor: "rgba(31,90,70,0.25)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

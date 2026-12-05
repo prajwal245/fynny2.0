@@ -1318,6 +1318,7 @@ export const updatePracticePipelineSettings = createServerFn({
       .object({
         auto_recon: z.boolean().optional(),
         auto_chase_day: z.number().int().min(1).max(28).nullable().optional(),
+        hand_seconds_per_line: z.number().int().min(5).max(600).optional(),
       })
       .parse(d),
   )

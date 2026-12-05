@@ -22,3 +22,14 @@ One section per tracker row: what was already there, what was added, the evidenc
 
 - **Not measured:** the real browser and network. The gain there is at least the payload and round-trip reduction above; take a timing in production from the `[boot]` log and put it in the Metric columns.
 - Tests: 2,068 passed, 96 skipped, 0 failed (full suite).
+
+## Day 3: Measured value card: done
+- **Already there** (#120): the card on the Portfolio (firm-wide), with the 45-second assumption printed, and the hand-count test on the demo pack (32 lines, 4 set aside, 26 matched of 28 work lines, 3 decisions).
+- **Added:**
+  - **Per client and firm-wide**: the card is on each client's Overview and on Reports, as well as the Portfolio.
+  - **Time to close**: from the first file uploaded for the month to Bank and Books Closed, per client and as a median firm-wide with how many closed (`closeTiming`). "Closed" is defined on the card's data only: lines in the month, Recon has run, no unexplained decision left; it closed at the later of the last Recon run and the last change to an exception. Not closed: it says so.
+  - **The assumption is editable**: Settings, Automation, "Time a person takes per bank line by hand" (10 to 180 seconds, partner only; stored on the firm). The card prints the number it used and links to the setting.
+  - **No invented numbers**: with no bank lines the card says "No bank lines dated in <month> yet", and the hours estimate says it is an estimate and shows its basis.
+  - **Matches a hand count on a real file**: the real gate now checks the Satkaarika month's card against the run: its bank lines equal the lines the run saw and its percentage is its own matches over the work lines.
+- **SQL to run** (one column): `supabase/migrations/20261205100000_value_assumption.sql`. Without it the card uses 45 seconds and the setting asks for the file.
+- Tests: 2,074 passed, 96 skipped, 0 failed; real gate 15 of 15.

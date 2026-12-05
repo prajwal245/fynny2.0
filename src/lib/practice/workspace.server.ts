@@ -59,7 +59,73 @@ function chaseStatus(r: {
   return (r.chaser_count ?? 0) > 0 ? "Following Up" : "Open";
 }
 
-export async function loadWorkspace(db: Db, ctx: FirmContext) {
+export interface RowFilter { start?: string; end?: string; before?: string; after?: string }
+export interface LoadedRow { id: string; date: string; particulars: string; amount: number; side: string; matchStatus: string; reconTag?: string | null; counterparty: string | null; reference: string | null }
+
+/**
+ * The lines of the given documents, in pages (a response is capped at 1,000 rows), optionally only those inside a date window
+ * (start..end) or outside it (before start, after end). The same mapping serves the first screen and the background read of the rest.
+ */
+export async function loadTxnRows(db: Db, docIds: string[], filter?: RowFilter): Promise<Map<string, LoadedRow[]>> {
+  const out = new Map<string, LoadedRow[]>();
+  if (!docIds.length) return out;
+  const batches = await Promise.all(
+    Array.from({ length: Math.ceil(docIds.length / DOCS_PER_BATCH) }, (_, k) => k * DOCS_PER_BATCH).map((i) =>
+      fetchAll<{
+        id: string; extraction_id: string; txn_date: string; description: string | null; counterparty: string | null; reference: string | null;
+        amount: number | string; direction: "in" | "out"; side: string; match_status: string; recon_tag?: string | null; row_index: number | null;
+      }>(
+        (from, to) => {
+          let q = db
+            .from("ca_txns")
+            .select("id, extraction_id, txn_date, description, counterparty, reference, amount, direction, side, match_status, recon_tag, row_index")
+            .in("extraction_id", docIds.slice(i, i + DOCS_PER_BATCH));
+          if (filter?.start) q = q.gte("txn_date", filter.start);
+          if (filter?.end) q = q.lte("txn_date", filter.end);
+          if (filter?.before) q = q.lt("txn_date", filter.before);
+          if (filter?.after) q = q.gt("txn_date", filter.after);
+          return q.order("extraction_id").order("txn_date").order("row_index").range(from, to);
+        },
+        ROWS_PER_DOC * DOCS_PER_BATCH,
+      ),
+    ),
+  );
+  for (const data of batches) {
+    for (const t of data) {
+      const list = out.get(t.extraction_id) ?? out.set(t.extraction_id, []).get(t.extraction_id)!;
+      if (list.length < ROWS_PER_DOC)
+        list.push({
+          id: t.id,
+          date: t.txn_date,
+          // Books show the party first (Ravi Enterprises), then the narration.
+          particulars: t.side === "books" && t.counterparty ? `${t.counterparty}${t.description && t.description !== t.counterparty ? ` · ${t.description}` : ""}` : t.description || t.counterparty || "Transaction",
+          amount: signedAmount({ amount: Number(t.amount), direction: t.direction }),
+          side: t.side,
+          matchStatus: t.match_status,
+          reconTag: t.recon_tag ?? null,
+          counterparty: t.counterparty,
+          reference: t.reference,
+        });
+    }
+  }
+  return out;
+}
+
+/** The lines of this firm's parsed documents outside a window (or of one document in full), for the background read after the first screen. */
+export async function loadRowsOutside(db: Db, ctx: FirmContext, scope: { start?: string; end?: string; docId?: string }): Promise<Record<string, LoadedRow[]>> {
+  let q = db.from("ca_document_extractions").select("id, extract_status, txn_count").eq("ca_firm_id", ctx.firmId);
+  if (scope.docId) q = q.eq("id", scope.docId);
+  const { data } = await q.limit(DOC_LIMIT);
+  const ids = ((data ?? []) as { id: string; extract_status: string | null; txn_count: number | null }[]).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && (d.txn_count ?? 1) > 0).map((d) => d.id);
+  const filters: (RowFilter | undefined)[] = scope.docId || !scope.start || !scope.end ? [undefined] : [{ before: scope.start }, { after: scope.end }];
+  const maps = await Promise.all(filters.map((f) => loadTxnRows(db, ids, f)));
+  const merged: Record<string, LoadedRow[]> = {};
+  for (const m of maps) for (const [id, rows] of m) merged[id] = (merged[id] ?? []).concat(rows);
+  return merged;
+}
+
+export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: { start: string; end: string } } = {}) {
+  const startedAt = Date.now();
   const f = ctx.firmId;
   const [cRes, xRes, rvRes, eRes, rRes, qRes, evRes, nRes, aRes, runRes, misRes, firmRes, gmailRes, memRes] =
     await Promise.all([
@@ -189,77 +255,9 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
   // Transactions for the listed documents (capped per document for the drawer).
   // Only documents that hold transactions need them read: a held, failed or still-queued file has none, and a large firm's
   // workspace should not wait on pages of rows for files that have nothing to show.
+  // At start-up only the month on screen is read (opts.window); the rest follows in the background (see loadRowsOutside).
   const docIds = (xRes.data ?? []).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && (d.txn_count ?? 1) > 0).map((d) => d.id);
-  const txnsByDoc = new Map<
-    string,
-    {
-      id: string;
-      date: string;
-      particulars: string;
-      amount: number;
-      side: string;
-      matchStatus: string;
-      reconTag?: string | null;
-      counterparty: string | null;
-      reference: string | null;
-    }[]
-  >();
-  // Batches of a few documents, each read in pages (a response is capped at 1,000 rows), so a full-year ledger is not cut at the first page.
-  const batches = await Promise.all(
-    Array.from({ length: Math.ceil(docIds.length / DOCS_PER_BATCH) }, (_, k) => k * DOCS_PER_BATCH).map((i) =>
-      fetchAll<{
-        id: string;
-        extraction_id: string;
-        txn_date: string;
-        description: string | null;
-        counterparty: string | null;
-        reference: string | null;
-        amount: number | string;
-        direction: "in" | "out";
-        side: string;
-        match_status: string;
-        recon_tag?: string | null;
-        row_index: number | null;
-      }>(
-        (from, to) =>
-          db
-            .from("ca_txns")
-            .select("id, extraction_id, txn_date, description, counterparty, reference, amount, direction, side, match_status, recon_tag, row_index")
-            .in("extraction_id", docIds.slice(i, i + DOCS_PER_BATCH))
-            .order("extraction_id")
-            .order("txn_date")
-            .order("row_index")
-            .range(from, to),
-        ROWS_PER_DOC * DOCS_PER_BATCH,
-      ),
-    ),
-  );
-  for (const data of batches) {
-    for (const t of data) {
-      const list =
-        txnsByDoc.get(t.extraction_id) ??
-        txnsByDoc.set(t.extraction_id, []).get(t.extraction_id)!;
-      if (list.length < ROWS_PER_DOC)
-        list.push({
-          id: t.id,
-          date: t.txn_date,
-          // Books show the party first (Ravi Enterprises), then the narration.
-          particulars:
-            t.side === "books" && t.counterparty
-              ? `${t.counterparty}${t.description && t.description !== t.counterparty ? ` · ${t.description}` : ""}`
-              : t.description || t.counterparty || "Transaction",
-          amount: signedAmount({
-            amount: Number(t.amount),
-            direction: t.direction,
-          }),
-          side: t.side,
-          matchStatus: t.match_status,
-          reconTag: t.recon_tag ?? null,
-          counterparty: t.counterparty,
-          reference: t.reference,
-        });
-    }
-  }
+  const txnsByDoc = await loadTxnRows(db, docIds, opts.window ? { start: opts.window.start, end: opts.window.end } : undefined);
 
   // Close reads and runs that a timeout cut off, so nothing says "Running" forever.
   const cutoff = Date.now() - STUCK_MS;
@@ -328,7 +326,9 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
         (r.source_metadata as { suggested_by?: string | null } | null)
           ?.suggested_by ?? undefined,
       txnCount: r.txn_count ?? rows.length,
-      rowsTruncated: (r.txn_count ?? 0) > rows.length,
+      // With a window, the rows outside it are simply not loaded yet: that is `rowsPartial`, not a cut-off.
+      rowsTruncated: opts.window ? rows.length >= ROWS_PER_DOC : (r.txn_count ?? 0) > rows.length,
+      rowsPartial: (r.txn_count ?? 0) > rows.length || undefined,
       reviewCount: r.review_count ?? 0,
       duplicateCount: r.duplicate_count ?? 0,
       sender:
@@ -715,6 +715,8 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
     agentRuns,
     readyForMis,
     dataMonths: await dataMonthsOf(db, ctx.firmId),
+    /** Counts and milliseconds only, never data: what the first screen cost, so the gain from reading one month first can be seen. */
+    timing: { serverMs: Date.now() - startedAt, docs: docs.length, lines: docs.reduce((n, d) => n + d.rows.length, 0), windowed: Boolean(opts.window) },
   };
 }
 

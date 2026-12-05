@@ -183,6 +183,7 @@ export default function DocumentsPage({
     period,
     refresh,
     canSignOff,
+    ensureDocRows,
   } = useV2();
   const [tab, setTab] = useState("All");
   const [holdBusy, setHoldBusy] = useState(false);
@@ -209,6 +210,12 @@ export default function DocumentsPage({
     : docs;
   const unassigned = scopedClient ? [] : docs.filter((d) => !d.clientId);
   const active = docs.find((d) => d.id === open) ?? null;
+  // The start-up read carries only the month on screen: opening a file reads all of its lines.
+  const needsRows = Boolean(active?.rowsPartial);
+  useEffect(() => {
+    if (open && needsRows) void ensureDocRows(open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, needsRows]);
   const rowKey = (r: { id?: string }, i: number) => r.id ?? `row-${i}`;
   const sel = useSelection(active?.rows.map(rowKey) ?? []);
   const [exportRows, setExportRows] = useState<BooksSystem | null>(null);

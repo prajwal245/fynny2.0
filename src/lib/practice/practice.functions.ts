@@ -34,12 +34,24 @@ const side = z.enum(["bank", "books"]);
 
 /* ── workspace ─────────────────────────────────────────── */
 
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** The workspace. With a window (the month on screen), only that month's lines come with it: the rest is read by getPracticeRows. */
 export const getPracticeWorkspace = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) =>
+  .inputValidator((d) => z.object({ start: dateStr, end: dateStr }).partial().optional().parse(d))
+  .handler(async ({ context, data }) =>
     withFirm(context.userId, async (db, ctx) =>
-      (await import("./workspace.server")).loadWorkspace(db, ctx),
+      (await import("./workspace.server")).loadWorkspace(db, ctx, data?.start && data?.end ? { window: { start: data.start, end: data.end } } : {}),
     ),
+  );
+
+/** Lines outside a window (the rest of the year, read in the background), or one document in full when the drawer opens it. */
+export const getPracticeRows = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ start: dateStr.optional(), end: dateStr.optional(), docId: z.string().uuid().optional() }).parse(d))
+  .handler(async ({ context, data }) =>
+    withFirm(context.userId, async (db, ctx) => (await import("./workspace.server")).loadRowsOutside(db, ctx, data)),
   );
 
 /** Like withFirm, for actions that start new work: paused once the trial or plan has ended. */

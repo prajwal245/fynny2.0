@@ -37,8 +37,10 @@ export default function ExceptionsPage({
   focusTxnId,
   onFocused,
 }: { clientId?: string; focusTxnId?: string; onFocused?: () => void } = {}) {
-  const { exceptions, clients, clientName, setExceptionStatus, reopenException, runs, docs, period, refresh, patchExceptions } =
+  const { exceptions, clients, clientName, setExceptionStatus, reopenException, runs, docs, period, refresh, patchExceptions, ensureAllRows } =
     useV2();
+  // Matching an exception looks across months: wait on the background read of the rest of the year (usually already done).
+  useEffect(() => { void ensureAllRows(); }, [ensureAllRows]);
   const work = useExceptionWork(refresh, patchExceptions as (ids: string[], p: Record<string, unknown>) => void);
   // My exceptions, the unassigned ones awaiting an owner, or all; then narrowed by kind, status and owner.
   const [tab, setTab] = useState<"mine" | "unassigned" | "all">("all");

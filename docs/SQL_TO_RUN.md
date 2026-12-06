@@ -563,3 +563,4 @@ Nothing here deletes data. The site keeps working without them; these only switc
 | File | What it is for | If you skip it |
 |---|---|---|
 | `supabase/migrations/20261205100000_value_assumption.sql` | The firm's seconds-per-bank-line assumption for the hours-saved estimate (Settings, Automation) | The card uses 45 seconds and the setting says to run the file |
+| `supabase/migrations/20261205110000_match_audits.sql` | The precision audit: verdicts on a sample of automatic matches (verdict and note only) | "Check a sample" says to run the file |

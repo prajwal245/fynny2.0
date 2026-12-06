@@ -33,3 +33,13 @@ One section per tracker row: what was already there, what was added, the evidenc
   - **Matches a hand count on a real file**: the real gate now checks the Satkaarika month's card against the run: its bank lines equal the lines the run saw and its percentage is its own matches over the work lines.
 - **SQL to run** (one column): `supabase/migrations/20261205100000_value_assumption.sql`. Without it the card uses 45 seconds and the setting asks for the file.
 - Tests: 2,074 passed, 96 skipped, 0 failed; real gate 15 of 15.
+
+## Day 4: Precision audit: done
+- **What it does.** On a client's Recon tab, a partner presses "Check a sample". Up to 30 of the matches Recon made on its own that month are drawn at random (stratified by stage so a rare stage is not lost; the same seed draws the same sample; a month with 30 or fewer is checked in full). Each is shown as the bank line beside the book entry, with the stage, score and reason. The partner marks **Right** or **Wrong**.
+- **Wrong** needs a note, and is taken back exactly like "Unmatch": both lines return to the Exception Queue with the note, and Recon will not pair them again on its own (the existing negative memory). A verdict is final: it is part of the audit record.
+- **Reported with its sample size.** Precision per stage and overall, as "25 of 26 checked matches were right (96.2%). With only 26 checked, we can stand behind at least 80.x% for the whole month". The lower bound (Wilson, 95%) is shown so a small sample is not mistaken for a large one. Shown in the sample panel and on the value card ("Precision of the automatic matches...") once anything is checked.
+- **Privacy.** Partner only. The table stores the verdict, the stage and the note, never a copy of the lines; the lines are read from their own tables. Server-only table.
+- **Demo pack.** All 26 automatic matches are in the sample; marking all right shows 100% of n=26 (lower bound 85 to 90%); one deliberately wrong pair is marked wrong: its match is reversed, its lines are open decisions again, the precision becomes 25 of 26 (96.2%), a second verdict on the same match is refused, a junior is refused, and a wrong verdict without a note is refused.
+- **Where the numbers appear.** The value card and the sample panel. There is no separate Metrics screen in the product today; the Metrics sheet in the tracker is filled by hand from these figures.
+- **SQL to run:** `supabase/migrations/20261205110000_match_audits.sql`.
+- Tests: 2,083 passed, 96 skipped, 0 failed (7 new for the draw and the precision arithmetic, 2 on the demo pack).

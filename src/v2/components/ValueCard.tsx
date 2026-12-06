@@ -5,18 +5,20 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { getPracticeValue } from "@/lib/practice/practice.functions";
+import { getPracticePrecision, getPracticeValue } from "@/lib/practice/practice.functions";
 import { closeLine, type ValueSummary } from "@/lib/practice/value";
 import { Card, V } from "../ui";
 
 export function ValueCard({ period, businessId }: { period: string; businessId?: string }) {
   const [v, setV] = useState<ValueSummary | null | "error">(null);
+  const [prec, setPrec] = useState<Awaited<ReturnType<typeof getPracticePrecision>> | null>(null);
   useEffect(() => {
     let live = true;
     setV(null);
     getPracticeValue({ data: { period, ...(businessId ? { business_id: businessId } : {}) } })
       .then((r) => live && setV(r))
       .catch(() => live && setV("error"));
+    getPracticePrecision({ data: { period, ...(businessId ? { business_id: businessId } : {}) } }).then((r) => live && setPrec(r)).catch(() => undefined);
     return () => {
       live = false;
     };
@@ -49,6 +51,7 @@ export function ValueCard({ period, businessId }: { period: string; businessId?:
         {stat("Hours saved (estimate)", String(v.hoursSaved), `at ${v.secondsPerLine} seconds a line by hand`)}
       </div>
       <div data-testid="value-close" style={{ marginTop: 12, fontSize: 13, color: V.body }}>{closeLine(v.timing, businessId ? "client" : "firm")}</div>
+      {prec && prec.checked > 0 && <div data-testid="value-precision" style={{ marginTop: 6, fontSize: 13, color: V.body }}>Precision of the automatic matches: {prec.pct}% of {prec.checked} checked by a partner (at least {prec.lower95}% for the whole month).</div>}
       <div style={{ marginTop: 6, fontSize: 12, color: V.muted }}>
         The hours figure is an estimate: lines handled automatically times {v.secondsPerLine} seconds. <Link to="/app/settings" style={{ color: V.maroon, fontWeight: 600 }}>Change the assumption in Settings</Link>.
       </div>

@@ -22,6 +22,7 @@ import { openExceptionsIn } from "../lib/exceptions";
 import OpeningBalanceCheck from "../components/OpeningBalanceCheck";
 import YearEndReviews from "../components/YearEndReviews";
 import { ValueCard } from "../components/ValueCard";
+import PrecisionAudit from "../components/PrecisionAudit";
 import DataNeeded from "../components/readiness/DataNeeded";
 import ReadinessBanner from "../components/readiness/ReadinessBanner";
 import ReviewChecks from "../components/ReviewChecks";
@@ -42,7 +43,7 @@ export default function ClientWorkspacePage() {
   const [matchTxn, setMatchTxn] = useState<string | null>(null);
   const [onlyOpen, setOnlyOpen] = useState(true);
   const navigate = useNavigate();
-  const { canSignOff, role, archiveClient, clients, docs, exceptions, reports, chases, review, runs, recon, runRecon, generateReport, period, closeStateFor, activityFor, agentRunsFor, isReadyForMis } = useV2();
+  const { canSignOff, role, archiveClient, clients, docs, exceptions, reports, chases, review, runs, recon, runRecon, generateReport, period, closeStateFor, activityFor, agentRunsFor, isReadyForMis, refresh } = useV2();
   const client = clients.find((c) => c.id === clientId);
   // Deep links from Today ("Resolve exceptions") open the right tab: /v2/clients/:id?tab=exceptions
   const [dataMissing, setDataMissing] = useState(0);
@@ -273,6 +274,7 @@ export default function ClientWorkspacePage() {
               {reconRunning ? <><AgentGlyph agent="recon" state="running" size={20} /><ShimmerText text="Recon agent is working" tone="light" /></> : `Run recon for ${period}`}
             </button>
             <button className="v2-btn v2-btn-ghost" onClick={() => setTab("exceptions")}>View exceptions</button>
+            <PrecisionAudit clientId={client.id} period={period} partner={canSignOff && role === "Partner"} onChanged={() => void refresh()} />
             {bankSide.length > 0 && bookSide.length > 0 && (
               <button
                 className="v2-btn v2-btn-ghost"

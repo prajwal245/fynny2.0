@@ -509,6 +509,40 @@ export const retryDuePracticeDocuments = createServerFn({ method: "POST" })
     }),
   );
 
+/* ── Precision audit: a partner checks a sample of what Recon matched on its own ── */
+
+export const startPracticePrecisionSample = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid, period }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./precision.server")).startSample(db, ctx, data.business_id, data.period);
+    }),
+  );
+
+export const markPracticePrecisionAudit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ audit_id: uuid, verdict: z.enum(["right", "wrong"]), note: z.string().max(500).optional() }).parse(d))
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => (await import("./precision.server")).markAudit(db, ctx, data.audit_id, data.verdict, data.note)),
+  );
+
+export const getPracticePrecisionSample = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ sample_id: uuid }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => (await import("./precision.server")).getSample(db, ctx, data.sample_id)),
+  );
+
+export const getPracticePrecision = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid.optional(), period: period.optional() }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => (await import("./precision.server")).precisionSummary(db, ctx, { businessId: data.business_id ?? null, period: data.period })),
+  );
+
 /** What FynHelp handled in a month: percent matched automatically, decisions left, estimated hours saved. Firm-wide or one client. */
 export const getPracticeValue = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

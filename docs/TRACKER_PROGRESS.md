@@ -80,3 +80,12 @@ One section per tracker row: what was already there, what was added, the evidenc
 - Result (tap targets under 44 px, per screen): queue 46 → 3, detail 62 → 4, client exceptions 51 → 3, review 30 → 0. No sideways scroll on any screen (page width 390).
 - Honest gap: the remaining ones are 22 px checkboxes (meets the 24 px WCAG 2.2 minimum only by spacing, not by size) and two text links. Not redesigned.
 - Screenshots: docs/evidence/day11/before-queue.png, after-queue.png. tsc clean; vitest 2130 passed, 101 skipped.
+
+## Day 12 — Evidence pack (done)
+- Close tab → "Evidence pack" card → PDF and CSV of one client-month. Files: `src/lib/practice/evidence/{pack,pdf,evidence.server}.ts`, `src/v2/components/EvidencePackCard.tsx`, server function `exportPracticeEvidencePack`.
+- Contents: every bank line with one outcome (matched with stage and reason, set aside with why, decided by a person, still open, or "NOT ACCOUNTED FOR" — never hidden); each statement's checks against the bank's own totals; what the lines add up to per statement; exception owner and history; close steps and sign-off; the partner's sample check (counts).
+- Hash: SHA-256 of the content (not the time made), printed on every PDF page and in the CSV. Honest limit: it proves the pack was not changed after it was made, not that the bank statement is genuine.
+- Demo pack result (test `evidence-pack.test.ts`): 32 of 32 bank lines accounted for (26 matched, 4 set aside, 2 open); HDFC 14 debits Rs 22,24,779.21 and 12 credits Rs 13,50,832.00 and ICICI 3 and 3 (Rs 1,85,354.00 / Rs 7,73,000.00) equal what the banks print; same month gives the same hash; PDF carries the hash on every page.
+- DPDP: read-only; activity log gets the hash and counts only (test proves no line text in the log); CSV cells that start with = + - @ are made harmless.
+- No SQL needed. Samples: docs/evidence/day12/.
+- Gates: tsc clean; vitest 2134 passed, 101 skipped; real-file gate 15 passed.

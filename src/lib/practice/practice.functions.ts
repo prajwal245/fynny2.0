@@ -1943,6 +1943,21 @@ export const getPracticeClientClose = createServerFn({ method: "POST" })
     }),
   );
 
+/** One client-month as an audit pack: a PDF and a CSV with the same content hash. Read-only; the log records the hash and counts only. */
+export const exportPracticeEvidencePack = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid, period: closePeriod }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { makeEvidencePack } = await import("./evidence/evidence.server");
+      const { evidencePdf } = await import("./evidence/pdf");
+      const pack = await makeEvidencePack(db, ctx, data.business_id, data.period);
+      const pdf = Buffer.from(evidencePdf(pack.model, pack.hash, pack.madeAt)).toString("base64");
+      const t = pack.model.totals;
+      return { pdfBase64: pdf, csv: pack.csv, hash: pack.hash, madeAt: pack.madeAt, filenameBase: pack.filenameBase, bankLines: t.bankLines, allAccountedFor: t.allAccountedFor, notAccounted: t.byDisposition.not_accounted, open: t.byDisposition.open };
+    }),
+  );
+
 export const confirmPracticeCloseStep = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ business_id: uuid, period: closePeriod, step: z.string().max(40), confirm: z.boolean(), note: z.string().max(500).optional() }).parse(d))

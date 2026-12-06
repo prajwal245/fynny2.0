@@ -69,7 +69,7 @@ export async function reconCase(client: string, bankFiles: string[], bookFiles: 
   const noLedger = openBooks.filter((b) => !/\(([^()]*\d{4}[^()]*)\)/.test(String(b["description"]))).slice(0, 6).map((b) => `${String(b["txn_date"]).slice(0, 10)} ${b["direction"]} ${Number(b["amount"]).toFixed(2)} ${String(b["description"]).slice(0, 70)}`);
   // The month's value card, from the same database the run wrote to (the Day 3 hand-count check on a real file).
   const value = await (await import("@/lib/practice/value.server")).periodValue(db, ctx, range, BUSINESS);
-  return { value, restart, proofOk: summary.proof?.ok === true, proofFailed: (summary.proof?.checks ?? []).filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`), txns, noLedger, bookLeft, left, summary, bank: bank.length, books: books.length, matched: bank.filter((t) => t["match_status"] === "matched").length, open: open.length, pairable, ignored: bank.filter((t) => t["match_status"] === "ignored").length };
+  return { value, restart, proofOk: summary.proof?.ok === true, proofFailed: (summary.proof?.checks ?? []).filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`), txns, matches: (tables["ca_recon_matches"] ?? []) as Row[], noLedger, bookLeft, left, summary, bank: bank.length, books: books.length, matched: bank.filter((t) => t["match_status"] === "matched").length, open: open.length, pairable, ignored: bank.filter((t) => t["match_status"] === "ignored").length };
 }
 
 describe.skipIf(!REAL || !existsSync(REAL ?? ""))("reconciliation on real statements and Tally books", { timeout: 600_000 }, () => {

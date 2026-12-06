@@ -48,3 +48,10 @@ One section per tracker row: what was already there, what was added, the evidenc
 - Gate checks on arrival: wrong client, wrong month, blank, blurry or low-res scan, cut-off pages, duplicate, unreadable. Counts and codes only are stored (`intake_facts`).
 - A held file names the exact reason; "Ask client to send it again" builds the message from the finding and opens a chase (8 s undo before it leaves).
 - Evidence: 15 gate tests on real fixture files; full suite 2098 passed; real gate unchanged.
+
+## Day 6: ledger recommendation depth (6 Dec 2026)
+- `src/lib/practice/ledgerAdvice.ts`: up to 3 ledgers per line, each with confidence and a one-sentence reason ("4 earlier payments to this payee went to Office Expenses"); party history, amount range, the team's taught choices, and a number in the narration that is in one ledger's name. Only ledgers that exist in Tally. Under 80% or two within 8 points: marked "Decide", never pre-filled.
+- GST hint (taxable, exempt, reverse charge, outside GST, check) and TDS section hint (192, 194C, 194H, 194I, 194J, 194A), each with the reason and "confirm on the invoice". Sections are the 1961 Act's for payments to 31 March 2026; the screen says to check the section number under the 2025 Act after that.
+- Measured on the real SSSL Day Book (2,464 paired lines; history from EARLIER lines only; 1,149 lines had an earlier similar entry): first option right on 82.1%; where the product commits ("suggest", 729 of the 1,149), right on 93.8% (684). The remaining lines are mostly the accountant's own split of one memo ("Maintenance" vs "Repairs and Maintenance") and are marked Decide. The 90% target is met for lines it commits to, not for every line with an earlier entry.
+- Satkaarika's year has only 40 paired single-entry lines (5 with an earlier similar entry): reported, not asserted.
+- Tried and dropped: matching on the UPI id (it made the result worse, 82% to 74%, because one person is paid under several heads).

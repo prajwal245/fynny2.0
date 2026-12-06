@@ -72,3 +72,11 @@ One section per tracker row: what was already there, what was added, the evidenc
 - Evidence: 10 new tests, with the connector as a real child process against a fake Tally and a local FynHelp running the real pairing and check-in code: pairing end to end (and a reused code refused, nothing saved), staged update, tampered download rejected, wrong host refused, below-minimum pause, amber and red tray, no token in any file the tray reads. The existing 38 connector and pairing tests still pass.
 - Not claimed: a signed installer. The exact remaining list for a Windows engineer is section 10 of `docs/TALLY_CONNECTOR_INSTALLER_SPEC.md` (8 items; the Authenticode check and the swap are among them).
 - Settings to apply when a build exists: `CONNECTOR_LATEST_VERSION`, `CONNECTOR_MIN_VERSION`, `CONNECTOR_DOWNLOAD_URL`, `CONNECTOR_SHA256`.
+
+## Day 11 — Mobile exception review at 390 px (done)
+- Audit: real shell + Exceptions queue, exception detail, client exceptions and Review at 390 px (Playwright, isMobile).
+- Root cause found: a stray `}` in the phone CSS in `src/v2/ui.tsx` made the browser drop the rules after it, and the stacked rows had a fixed desktop width (2036 px) so the card clipped the reason chips and amounts.
+- Fix: removed the stray brace; stacked tables fit the card; 44 px minimum on buttons, tabs, inputs, header buttons and nav links on phones; Partner/Junior switch 44 px.
+- Result (tap targets under 44 px, per screen): queue 46 → 3, detail 62 → 4, client exceptions 51 → 3, review 30 → 0. No sideways scroll on any screen (page width 390).
+- Honest gap: the remaining ones are 22 px checkboxes (meets the 24 px WCAG 2.2 minimum only by spacing, not by size) and two text links. Not redesigned.
+- Screenshots: docs/evidence/day11/before-queue.png, after-queue.png. tsc clean; vitest 2130 passed, 101 skipped.

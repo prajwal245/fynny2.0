@@ -181,7 +181,6 @@ ${LIQUID_BUTTON_CSS}
   .v2-page-header { grid-template-columns:minmax(0,1fr) !important; }
   .v2-page-header h1 { font-size:21px !important; overflow-wrap:anywhere; }
 }
-}
 @media (max-width:760px){
   /* Phones: the stacked table must fit the card, never keep its desktop width. */
   .v2-table-stack, .v2-review-table.v2-table-stack { width:100% !important; min-width:0 !important; }
@@ -189,7 +188,12 @@ ${LIQUID_BUTTON_CSS}
   /* Touch targets: at least 44 px high, without changing how the controls look on a desktop. */
   .v2 .v2-btn, .v2 .v2-input, .v2 select.v2-input { min-height:44px; }
   .v2 .v2-icon-btn { width:44px; height:44px; }
-  .v2 .v2-nav a, .v2 .v2-nav button { min-height:44px; }
+  .v2 .v2-nav a, .v2 .v2-nav button, .v2 .v2-role-switch button { min-height:44px !important; }
+  .v2 .v2-rail-btn, .v2 .v2-logo { width:44px; height:44px; }
+  .v2 button, .v2 [role="tab"], .v2 a.v2-round, .v2 nav a, .v2 aside a { min-height:44px !important; }
+  .v2 .v2-round { width:44px; height:44px; }
+  .v2 .v2-userpill, .v2 .v2-searchbox, .v2 .v2-pillselect { height:44px; }
+  .v2 .v2-icon-only, .v2 button[aria-label] { min-width:44px; }
   .v2 input[type="checkbox"], .v2 input[type="radio"] { width:22px; height:22px; margin:11px; }
 }
 @media (max-width:640px){

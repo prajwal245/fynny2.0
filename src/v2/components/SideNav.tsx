@@ -128,7 +128,7 @@ export function SideNav({
 
         {canSignOff && (
           <div style={{ padding: "0 4px 14px" }}>
-            <div style={{ display: "flex", gap: 3, background: V.gray, padding: 3, borderRadius: 999 }}>
+            <div className="v2-role-switch" style={{ display: "flex", gap: 3, background: V.gray, padding: 3, borderRadius: 999 }}>
               {(["Partner", "Junior"] as const).map((r) => (
                 <button
                   key={r}

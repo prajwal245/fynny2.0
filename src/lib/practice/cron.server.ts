@@ -64,5 +64,9 @@ export async function practiceTick(
   const zoho = await import("./zoho.server")
     .then((m) => m.zohoTick(db, { now }))
     .catch((e) => ({ error: (e as Error).message }));
-  return { gmail, queue, autoChase, chaser, renewals, arrears, lifecycle, touchpoints, zoho, ms: Date.now() - started };
+  // Tally: close hand imports the Day Book now shows, hold writes the connector never reported on, and say what is stuck. It never approves or writes.
+  const tally = await import("./tallyAgent.server")
+    .then((m) => m.tallyTick(db, { now }))
+    .catch((e) => ({ error: (e as Error).message }));
+  return { gmail, queue, autoChase, chaser, renewals, arrears, lifecycle, touchpoints, zoho, tally, ms: Date.now() - started };
 }

@@ -27,7 +27,7 @@ import { pagesForDocument } from "./billing/pageCredits";
 import { suggestLedger } from "./tallyLedgerSuggest";
 import { applyLearned, ledgerPattern, learnChoice, type LedgerRule } from "./ledgerLearning";
 import { CREATABLE_GROUPS } from "./tallyLedgerCreate";
-import { checkPostingDate, fyEndOf, isIsoDate, overrideReasonProblem, type CompanyPeriod } from "./tallyPeriod";
+import { checkPostingDate, fyEndOf, isIsoDate, overrideReasonProblem, YEAR_CONNECTOR_VERSION, type CompanyPeriod } from "./tallyPeriod";
 import { decideResult, MAX_AUTO_RETRIES, nextAttemptAt, type Lookup, type Phase } from "./tallyRetry";
 import { recordSyncEvent } from "./tallySyncEvents.server";
 import { MIN_SCORE } from "./tallyLedgerSuggest";
@@ -274,7 +274,7 @@ export async function workbench(db: Db, ctx: FirmContext, businessId: string, do
     period: await companyPeriod(db, co.id),
     companyId: co.id,
     connectorVersion: (con?.agent_version as string | null) ?? null,
-    connectorOutdated: !versionAtLeast((con?.agent_version as string | null) ?? null, "1.7.0"),
+    connectorOutdated: !versionAtLeast((con?.agent_version as string | null) ?? null, YEAR_CONNECTOR_VERSION),
     moreLines,
     ledgers,
     bankLedgers: bankNames,
@@ -530,6 +530,24 @@ export async function cancelPosting(db: Db, ctx: FirmContext, id: string) {
 
 /* ── the connector's side ─────────────────────────────────── */
 
+export const LEASE_EXPIRED_MESSAGE = "Tally did not confirm this entry. It may or may not have been created: check Tally for this voucher before trying again.";
+
+/** An entry handed to the connector that never came back is held for a person, never resent: Tally may already have it. */
+export async function expireStaleLeases(db: Db, firmId: string, nowMs: number, companyIds?: string[], leaseIso?: string): Promise<number> {
+  const lease = leaseIso ?? new Date(nowMs - LEASE_MINUTES * 60_000).toISOString();
+  let q = db
+    .from("ca_tally_postings")
+    .update({ status: "failed", last_error: LEASE_EXPIRED_MESSAGE, updated_at: new Date(nowMs).toISOString() })
+    .eq("ca_firm_id", firmId)
+    .eq("status", "sent")
+    .lt("claimed_at", lease);
+  if (companyIds) q = q.in("company_id", companyIds);
+  const { data } = await q.select("id, business_id, company_id");
+  for (const r of data ?? [])
+    await recordSyncEvent(db, { firmId, businessId: r.business_id as string, companyId: r.company_id as string, postingId: r.id as string, event: "held", actorKind: "system", detail: LEASE_EXPIRED_MESSAGE });
+  return (data ?? []).length;
+}
+
 /** Queued lines for this connector's companies, each with its ready XML. Interrupted lines are held, not resent. */
 export async function claimPostings(db: Db, c: ConnectorRow) {
   if (!tallyPostingEnabled()) return [];
@@ -543,18 +561,7 @@ export async function claimPostings(db: Db, c: ConnectorRow) {
     (cos ?? []).map((x) => [x.id as string, x.company_name as string]),
   );
   if (!byId.size) return [];
-  await db
-    .from("ca_tally_postings")
-    .update({
-      status: "failed",
-      last_error:
-        "Tally did not confirm this entry. It may or may not have been created: check Tally for this voucher before trying again.",
-      updated_at: new Date(nowMs).toISOString(),
-    })
-    .eq("ca_firm_id", c.ca_firm_id)
-    .eq("status", "sent")
-    .lt("claimed_at", lease)
-    .in("company_id", [...byId.keys()]);
+  await expireStaleLeases(db, c.ca_firm_id, nowMs, [...byId.keys()], lease);
   const { data: rows } = await db
     .from("ca_tally_postings")
     .select(

@@ -9,6 +9,9 @@
  * Pure. Dates are ISO strings (YYYY-MM-DD), compared as text.
  */
 
+/** The first connector version that reads each company's financial year from Tally. */
+export const YEAR_CONNECTOR_VERSION = "1.7.0";
+
 export type PeriodSource = "tally" | "person";
 
 export interface CompanyPeriod {

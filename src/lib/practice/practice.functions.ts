@@ -1708,10 +1708,10 @@ export const tallyWorkbench = createServerFn({ method: "POST" })
 
 export const tallyApprove = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ txn_id: uuid, party_ledger: z.string().min(1).max(200), bank_ledger: z.string().min(1).max(200), kind: z.literal("Contra").optional(), splits: z.array(z.object({ ledger: z.string().min(1).max(200), amount: z.number().positive().max(1e10) })).min(2).max(10).optional(), confirm_bank: z.boolean().optional(), confirm_not_duplicate: z.boolean().optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ txn_id: uuid, party_ledger: z.string().min(1).max(200), bank_ledger: z.string().min(1).max(200), kind: z.literal("Contra").optional(), splits: z.array(z.object({ ledger: z.string().min(1).max(200), amount: z.number().positive().max(1e10) })).min(2).max(10).optional(), confirm_bank: z.boolean().optional(), confirm_not_duplicate: z.boolean().optional(), override_reason: z.string().max(300).optional() }).parse(d))
   .handler(async ({ context, data }) =>
     withFirm(context.userId, async (db, ctx) =>
-      (await import("./tallyPosting.server")).approvePosting(db, ctx, { txnId: data.txn_id, partyLedger: data.party_ledger, bankLedger: data.bank_ledger, kind: data.kind, splits: data.splits, confirmBank: data.confirm_bank, confirmNotDuplicate: data.confirm_not_duplicate }),
+      (await import("./tallyPosting.server")).approvePosting(db, ctx, { txnId: data.txn_id, partyLedger: data.party_ledger, bankLedger: data.bank_ledger, kind: data.kind, splits: data.splits, confirmBank: data.confirm_bank, confirmNotDuplicate: data.confirm_not_duplicate, overrideReason: data.override_reason }),
     ),
   );
 
@@ -1740,6 +1740,38 @@ export const tallyMarkPosted = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: uuid, note: z.string().min(3).max(200) }).parse(d))
   .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallyPosting.server")).markPostedByHand(db, ctx, data.id, data.note)));
+
+export const tallyConfirmYear = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ business_id: uuid, fy_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(d))
+  .handler(async ({ context, data }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./tallyPosting.server")).confirmCompanyYear(db, ctx, data.business_id, data.fy_start);
+    }),
+  );
+
+export const tallyRecheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallyPosting.server")).requestRecheck(db, ctx, data.id)));
+
+export const tallyManualExport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ business_id: uuid }).parse(d))
+  .handler(async ({ context, data }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./tallyPosting.server")).exportManualImport(db, ctx, data.business_id);
+    }),
+  );
+
+export const tallySyncHistory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallySyncEvents.server")).syncHistory(db, ctx, data.id)));
 
 /* ── Tally posting pages (a second credit type, next to WhatsApp credits) ── */
 

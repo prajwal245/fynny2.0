@@ -65,7 +65,7 @@ export async function missingTallyColumns(db: Db): Promise<string[]> {
 export async function hello(
   db: Db,
   c: ConnectorRow,
-  body: { version?: unknown; host?: unknown; companies?: unknown; error?: unknown },
+  body: { version?: unknown; host?: unknown; companies?: unknown; error?: unknown; companyInfo?: unknown },
 ) {
   const names = cleanCompanyNames(body.companies);
   const now = new Date();
@@ -86,6 +86,9 @@ export async function hello(
   } else if (!problem) {
     problem = "The connector checked in, but TallyPrime listed no companies.";
   }
+  // Connector 1.6.0 and later also send each company's financial year. Older ones do not, and the year then comes from a partner.
+  if (names.length && Array.isArray(body.companyInfo))
+    await import("./tallyPosting.server").then((m) => m.ingestCompanyPeriods(db, c, body.companyInfo)).catch(() => 0);
   await db
     .from("ca_tally_connectors")
     .update({

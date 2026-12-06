@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/public/tally-outbox")({
         const p = await import("@/lib/practice/tallyPosting.server");
         try {
           const l = await import("@/lib/practice/tallyLedgerRequests.server");
-          return json({ postings: await p.claimPostings(db, connector), ledgers: await l.claimLedgerRequests(db, connector) });
+          return json({ postings: await p.claimPostings(db, connector), ledgers: await l.claimLedgerRequests(db, connector), lookups: await p.claimLookups(db, connector) });
         } catch (e) {
           return json({ error: (e as Error).message }, 422);
         }

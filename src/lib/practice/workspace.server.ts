@@ -403,7 +403,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
   const exTxnIds = (eRes.data ?? []).map((r) => r.txn_id).filter((x): x is string => Boolean(x));
   const sentTxn = new Set<string>();
   for (let i = 0; i < exTxnIds.length; i += 200) {
-    const { data: sent } = await db.from("ca_tally_postings").select("txn_id").in("txn_id", exTxnIds.slice(i, i + 200)).in("status", ["queued", "sent", "posted"]);
+    const { data: sent } = await db.from("ca_tally_postings").select("txn_id").in("txn_id", exTxnIds.slice(i, i + 200)).in("status", ["queued", "sent", "posted", "manual"]);
     for (const p of (sent ?? []) as { txn_id: string }[]) sentTxn.add(p.txn_id);
   }
   // Who is handling each exception. Read apart from the main list, so a database that has not had the team-work change yet still loads.

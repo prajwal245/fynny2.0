@@ -155,6 +155,8 @@ export function clientMeta(notes: string | null): {
   entityType?: string;
   contactName?: string;
   lastMis?: string;
+  /** false: the client does not see their month's status on the upload page. Absent means shown. */
+  statusPage?: boolean;
 } {
   if (!notes) return {};
   try {

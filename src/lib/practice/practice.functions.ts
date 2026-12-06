@@ -517,6 +517,14 @@ export const askPracticeClientToResend = createServerFn({ method: "POST" })
     withWork(context.userId, async (db, ctx) => (await import("./intake/resend.server")).askClientToResend(db, ctx, data.document_id)),
   );
 
+/** Partner only: show or hide the client's view of their month on their upload link. */
+export const setPracticeClientStatusPage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid, on: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => (await import("./clientStatus.server")).setClientStatusPage(db, ctx, data.business_id, data.on)),
+  );
+
 /** Purchase invoices as PDF or photo: read, then proved by code. Nothing is stored; the bytes are read in memory and the result comes back. */
 export const readPracticeInvoices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

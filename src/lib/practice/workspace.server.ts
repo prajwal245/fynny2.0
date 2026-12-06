@@ -270,6 +270,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       phone: r.client_phone ?? undefined,
       lastMis: meta.lastMis ?? undefined,
       doNotDisturb: Boolean(r.do_not_disturb),
+      statusPageOff: meta.statusPage === false || undefined,
     };
   });
 

@@ -1,4 +1,5 @@
 import { CloseChecklist, CloseOverviewLine } from "../components/CloseChecklist";
+import { StatusPageSwitch } from "../components/StatusPageSwitch";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -186,6 +187,7 @@ export default function ClientWorkspacePage() {
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
           <ReconGuide clientId={client.id} onUpload={() => setTab("documents")} onTab={setTab} />
           <ValueCard period={period} businessId={client.id} />
+          {canSignOff && role === "Partner" && <StatusPageSwitch clientId={client.id} off={Boolean(client.statusPageOff)} onChanged={() => void refresh()} />}
           {isReadyForMis(client.id, period) && cEx.length === 0 && cReview.length === 0 && !cReports.some((r) => r.period === period) && (
             <Card style={{ marginBottom: 18, background: "rgba(31,90,70,0.07)", borderColor: "rgba(31,90,70,0.25)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

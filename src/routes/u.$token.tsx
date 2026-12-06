@@ -16,7 +16,7 @@ export const Route = createFileRoute("/u/$token")({
 });
 
 type Info =
-  | { ok: true; firmName: string; clientName: string | null; items: string[]; filesLeft: number; expiresAt: string; resolved: boolean }
+  | { ok: true; firmName: string; clientName: string | null; items: string[]; filesLeft: number; expiresAt: string; resolved: boolean; status?: { monthLabel: string; bankLines: number; reconciledPct: number | null; missing: string[]; received: number } | null }
   | { ok: false; reason: "invalid" | "expired" | "full" | "unavailable" };
 
 type Item = { id: number; name: string; size: number; state: "uploading" | "done" | "error" | "password"; pct: number; message?: string; duplicate?: boolean; file?: File };
@@ -117,6 +117,27 @@ function UploadPage() {
                 ? "Everything requested has been received. You can still add more files below."
                 : "Please send the following. Photos from your phone are fine."}
             </p>
+
+            {info.status && (
+              <section aria-label={`Where ${info.status.monthLabel} stands`} data-testid="client-status" style={{ ...card({ padding: "16px 18px" }), margin: "0 0 16px" }}>
+                <div style={{ fontSize: 12.5, color: CA.muted, fontWeight: 600 }}>Where {info.status.monthLabel} stands</div>
+                {info.status.reconciledPct === null ? (
+                  <div style={{ fontSize: 15, marginTop: 6 }}>We have not read your bank statement for {info.status.monthLabel} yet.</div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 22, fontFamily: CA.serif, marginTop: 4 }}>{info.status.reconciledPct}% of your bank entries are checked against your books</div>
+                    <div role="progressbar" aria-valuenow={info.status.reconciledPct} aria-valuemin={0} aria-valuemax={100} style={{ height: 6, borderRadius: 6, background: "rgba(23,18,8,.08)", margin: "10px 0 4px" }}>
+                      <div style={{ width: `${info.status.reconciledPct}%`, height: "100%", borderRadius: 6, background: CA.teal }} />
+                    </div>
+                  </>
+                )}
+                {info.status.missing.length > 0 ? (
+                  <div style={{ marginTop: 8, fontSize: 14 }}>Still needed from you: {info.status.missing.join("; ")}.</div>
+                ) : (
+                  <div style={{ marginTop: 8, fontSize: 14, color: CA.green }}>Nothing is missing from your side right now.</div>
+                )}
+              </section>
+            )}
 
             {info.items.length > 0 && (
               <ul style={{ ...card({ padding: "6px 16px" }), listStyle: "none", margin: "0 0 16px" }} aria-label="What we need">

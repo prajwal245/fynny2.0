@@ -78,6 +78,8 @@ export type Client = {
   entityType: string;
   gstin?: string;
   contactName?: string;
+  /** The partner turned off the client's view of their month on the upload page. */
+  statusPageOff?: boolean;
   email?: string;
   phone?: string;
   lastMis?: string;

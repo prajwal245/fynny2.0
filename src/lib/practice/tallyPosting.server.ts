@@ -158,6 +158,11 @@ export interface PostingView {
     status: string;
     party_ledger: string;
     last_error: string | null;
+    attempts: number;
+    next_attempt_at: string | null;
+    dead_lettered: boolean;
+    overridden: boolean;
+    basis: string | null;
   } | null;
 }
 

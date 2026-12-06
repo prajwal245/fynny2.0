@@ -517,6 +517,31 @@ export const askPracticeClientToResend = createServerFn({ method: "POST" })
     withWork(context.userId, async (db, ctx) => (await import("./intake/resend.server")).askClientToResend(db, ctx, data.document_id)),
   );
 
+/** Purchase invoices as PDF or photo: read, then proved by code. Nothing is stored; the bytes are read in memory and the result comes back. */
+export const readPracticeInvoices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({
+      business_id: uuid.optional(),
+      files: z.array(z.object({ name: z.string().min(1).max(200), mime: z.string().max(100), base64: z.string().max(11_500_000) })).min(1).max(12),
+    }).refine((v) => v.files.reduce((n, f) => n + f.base64.length, 0) <= 24_000_000, "Send fewer or smaller files at a time.").parse(d),
+  )
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => {
+      const { readInvoiceFile } = await import("./invoice/readFile.server");
+      const { practiceLlm, withinAiCap } = await import("./llm.server");
+      let ownGstin: string | null = null;
+      if (data.business_id) {
+        const { data: c } = await db.from("ca_clients").select("gstin").eq("ca_firm_id", ctx.firmId).eq("business_id", data.business_id).maybeSingle();
+        ownGstin = (c as { gstin?: string | null } | null)?.gstin ?? null;
+      }
+      const llm = (await withinAiCap(db, ctx.firmId)) ? practiceLlm({ timeoutMs: 40_000, budgetMs: 50_000 }) : null;
+      const results = [];
+      for (const f of data.files) results.push(await readInvoiceFile(new Uint8Array(Buffer.from(f.base64, "base64")), f.name, f.mime, { llm, ownGstin }));
+      return { results };
+    }),
+  );
+
 /* ── Precision audit: a partner checks a sample of what Recon matched on its own ── */
 
 export const startPracticePrecisionSample = createServerFn({ method: "POST" })

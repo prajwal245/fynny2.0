@@ -29,6 +29,7 @@ export type RegisterKind =
   | "gateway_settlement"
   | "tally_masters"
   | "tally_party_ledger"
+  | "trial_balance"
   | "loan_statement";
 
 export const REGISTER_LABELS: Record<RegisterKind, string> = {
@@ -40,6 +41,7 @@ export const REGISTER_LABELS: Record<RegisterKind, string> = {
   payroll: "Payroll sheet",
   gateway_settlement: "Payment gateway settlement report",
   tally_masters: "Tally ledger masters",
+  trial_balance: "Tally Trial Balance",
   tally_party_ledger: "Tally customer or supplier ledger",
   loan_statement: "Loan statement",
 };

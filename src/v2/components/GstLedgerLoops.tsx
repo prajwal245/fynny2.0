@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readWorkbook } from "@/lib/practice/extract/workbook";
 import { toast } from "sonner";
 import { AlertTriangle, Upload } from "lucide-react";
 import { Badge, Card, SortTh, Tabs, useSort, V } from "../ui";
@@ -25,7 +26,8 @@ const STATUS_TEXT = { PAID: "Paid", FAILED: "Failed", EXPIRED: "Expired", AWAITI
  * against what the portal showed. Each part is a table with a side window that puts the two sides of the proof next to each other.
  * Drop whatever reports you have; each sheet is recognised by what it holds. Nothing is posted, filed or changed.
  */
-export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFiles, clientName }: { preload?: Partial<Record<LedgerFileKind, string[][]>>; defaultView?: View; /** Which stored file supplied each preloaded report. */ sources?: Partial<Record<LedgerFileKind, { id: string; name: string }>>; /** Called with the files that were recognised, so they are kept on the client instead of being forgotten. */ onSaveFiles?: (files: File[]) => void; clientName?: string } = {}) {
+export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFiles, clientName, preloadLayout }: { preload?: Partial<Record<LedgerFileKind, string[][]>>; defaultView?: View; /** Which stored file supplied each preloaded report. */ sources?: Partial<Record<LedgerFileKind, { id: string; name: string }>>; /** Called with the files that were recognised, so they are kept on the client instead of being forgotten. */ onSaveFiles?: (files: File[]) => void; clientName?: string; preloadLayout?: { trial_balance?: { indent: number[]; bold: boolean[] } } } = {}) {
+  const [tbLayout, setTbLayout] = useState<{ indent: number[]; bold: boolean[] } | undefined>(preloadLayout?.trial_balance);
   const [rows, setRows] = useState<Partial<Record<LedgerFileKind, string[][]>>>(preload ?? {});
   // Stored files arrive after the first paint; fill in only what has not been dropped by hand.
   useEffect(() => { if (preload) setRows((cur) => ({ ...preload, ...cur })); }, [preload]);
@@ -35,16 +37,16 @@ export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFi
 
   const take = async (files: FileList | File[]) => {
     setBusy(true);
-    const XLSX = await import("xlsx");
     const recognised: File[] = [];
     for (const f of Array.from(files)) {
       try {
-        const wb = XLSX.read(await f.arrayBuffer(), { type: "array", raw: false });
-        const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
+        const sheets = await readWorkbook(new Uint8Array(await f.arrayBuffer()));
         const found = detectLedgerFile(sheets);
         if (!found.length) { toast.error(`${f.name}: not one of the GST ledger reports, the Trial Balance or the Day Book.`); continue; }
         recognised.push(f);
         setRows((cur) => { const next = { ...cur }; for (const d of found) next[d.kind] = sheets.find((s) => s.name === d.sheet)!.rows; return next; });
+        const tbs = found.find((d) => d.kind === "trial_balance");
+        if (tbs) { const sh = sheets.find((s) => s.name === tbs.sheet)!; setTbLayout({ indent: sh.indent, bold: sh.bold }); }
       } catch (e) {
         toast.error(`${f.name}: ${e instanceof Error ? e.message : "could not be read"}`);
       }
@@ -58,7 +60,7 @@ export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFi
     const util = rows.itc_util ? readItcUtil(rows.itc_util) : null;
     const ch = rows.challans ? readChallans(rows.challans) : null;
     const filings = rows.filing_status ? readFilingStatus(rows.filing_status) : [];
-    const tb = rows.trial_balance ? readTrialBalance(rows.trial_balance) : null;
+    const tb = rows.trial_balance ? readTrialBalance(rows.trial_balance, tbLayout?.indent, tbLayout?.bold) : null;
     const vouchers = rows.day_book ? readDayBookVouchers(rows.day_book) : null;
     const credLiab = rows.credit_liability ? readCreditLiability(rows.credit_liability) : [];
     const credit = util && tb ? creditLedgerLoop(util, inputCreditLedgers(tb.ledgers).map((l) => ({ name: l.name, head: l.head, opening: l.opening, closing: l.closing }))) : null;

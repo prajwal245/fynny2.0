@@ -2,9 +2,11 @@
  * Runs the year-end checks for one client from the files already on it: the Day Book, the Trial Balance and masters, the GSTR-1 report
  * and the AIS read text. Nothing is uploaded again. A check whose file is not on the client comes back blocked, naming the file.
  */
+import { sheetRows } from "@/lib/practice/extract/workbook";
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
 import { integrityNotes, loadVouchers } from "./reviewChecks.server";
+import { looksLikeGstr1Software, readGstr1Software } from "./gst/gstr1Software";
 import { clientGstFiles } from "./gstFiles.server";
 import { detectWorkbook, monthsIn, readPortalReport } from "./gst/reports";
 import { sumInvoices } from "./gst/returns";
@@ -15,7 +17,7 @@ import { dayBookAgainstTrialBalance, entityFromName, readAis, runYearChecks, typ
 
 export interface YearChecksResult { checks: YearCheck[]; from: Record<string, string>; vouchers: number; notes: string[] }
 
-async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<{ months: Gstr1Month[]; name: string } | null> {
+async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<{ months: Gstr1Month[]; name: string; read?: string } | null> {
   const { data } = await db.from("ca_document_extractions").select("original_filename, storage_path").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).neq("extract_status", "archived").order("created_at", { ascending: false }).limit(200);
   const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /gstr[\s_-]?1|sales/i.test(d.original_filename ?? "") && /\.xlsx?$/i.test(d.original_filename ?? ""));
   const XLSX = await import("xlsx");
@@ -24,7 +26,11 @@ async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promis
     if (dl.error || !dl.data) continue;
     try {
       const wb = XLSX.read(new Uint8Array(await dl.data.arrayBuffer()), { type: "array", raw: false });
-      const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
+      const sheets = wb.SheetNames.map((name) => ({ name, rows: sheetRows(XLSX as never, wb.Sheets[name]!) }));
+      if (looksLikeGstr1Software(sheets)) {
+        const sw = readGstr1Software(sheets);
+        if (sw?.months.length) return { months: sw.months, name: d.original_filename ?? "GSTR-1", read: sw.tables.map((t) => `${t.sheet}: ${t.rows} rows`).join(", ") };
+      }
       const w = detectWorkbook(sheets);
       if (w.kind !== "gstr1_report") continue;
       const rows = sheets.find((s) => s.name === w.sheet)!.rows;
@@ -50,7 +56,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
     aisOf(db, ctx, businessId),
     db.from("ca_clients").select("client_name, entity_type, entity_subtype").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).maybeSingle(),
   ]);
-  const tb = gst.rows.trial_balance ? readTrialBalance(gst.rows.trial_balance) : null;
+  const tb = gst.rows.trial_balance ? readTrialBalance(gst.rows.trial_balance, gst.layout.trial_balance?.indent, gst.layout.trial_balance?.bold) : null;
   const masters = gst.rows.ledger_masters ? readLedgerMasters(gst.rows.ledger_masters) : [];
   const dayNames = [...new Set(vouchers.flatMap((v) => v.legs.map((l) => l.ledger)))];
   const ledgers: { name: string; group?: string | null }[] = tb?.ledgers.length ? tb.ledgers.map((l) => ({ name: l.name, group: l.group })) : masters.length ? masters.map((m) => ({ name: m.name, group: m.group })) : dayNames.map((name) => ({ name }));

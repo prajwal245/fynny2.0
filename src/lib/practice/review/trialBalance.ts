@@ -28,11 +28,11 @@ export interface TbLedger {
 }
 export interface TrialBalance { ledgers: TbLedger[]; statedOpeningDiff: number | null; closingStated: boolean; notes: string[] }
 
-export function readTrialBalance(rows: string[][]): TrialBalance {
+export function readTrialBalance(rows: string[][], indent?: number[], bold?: boolean[]): TrialBalance {
   const hi = rows.findIndex((r) => norm(r[0]) === "ledger" && /opening/.test(norm(r[3])) && /closing/.test(norm(r[7])));
   if (hi < 0) {
     // Not the prepared layout: read it as Tally exports it.
-    const tally = readTallyTrialBalance(rows);
+    const tally = readTallyTrialBalance(rows, indent, bold);
     return tally.ledgers.length ? tally : { ...tally, notes: ["This is not a ledger-wise Trial Balance (no Ledger / Opening / Movement / Closing columns, and not a Tally Trial Balance export)."] };
   }
   const ledgers: TbLedger[] = [];

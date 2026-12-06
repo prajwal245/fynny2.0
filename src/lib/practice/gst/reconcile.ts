@@ -78,6 +78,12 @@ function diffsOf(b: GstInvoice, p: GstInvoice): Pair["diffs"] {
 
 const gap = (a: string | null, b: string | null) => (a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / DAY : Infinity);
 
+/** A debit note raised by the recipient and a credit note reported by the supplier are the same document under s.34 CGST. */
+function sameFamily(a: string, b: string): boolean {
+  const note = (d: string) => d === "debit_note" || d === "credit_note";
+  return a === b || (note(a) && note(b));
+}
+
 export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], opts: { period?: string | null } = {}): Gstr2bRecon {
   const notes: string[] = [];
   // A Day Book names the supplier but not its GSTIN. Where the books have none, the portal's own supplier list supplies it: the one portal
@@ -113,7 +119,7 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   for (const stage of ["exact", "loose"] as const) {
     for (const bi of [...booksLeft]) {
       const b = books[bi]!;
-      const cands = (byGstin.get(gstinKey(b.gstin)) ?? []).filter((pi) => portalLeft.has(pi) && portalIn[pi]!.docType === b.docType);
+      const cands = (byGstin.get(gstinKey(b.gstin)) ?? []).filter((pi) => portalLeft.has(pi) && sameFamily(portalIn[pi]!.docType, b.docType));
       const same = stage === "exact" ? (x: string, y: string) => normInvoiceNo(x) === normInvoiceNo(y) : (x: string, y: string) => looseInvoiceNo(x) === looseInvoiceNo(y);
       const hits = cands.filter((pi) => normInvoiceNo(b.no) !== "" && same(b.no, portalIn[pi]!.no));
       if (!hits.length) continue;
@@ -126,7 +132,7 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   for (const bi of [...booksLeft]) {
     const b = books[bi]!;
     if (b.gstin || normInvoiceNo(b.no) === "") continue;
-    const hits = [...portalLeft].filter((pi) => portalIn[pi]!.docType === b.docType && looseInvoiceNo(portalIn[pi]!.no) === looseInvoiceNo(b.no));
+    const hits = [...portalLeft].filter((pi) => sameFamily(portalIn[pi]!.docType, b.docType) && looseInvoiceNo(portalIn[pi]!.no) === looseInvoiceNo(b.no));
     const agree = hits.filter((pi) => diffsOf(b, portalIn[pi]!).length === 0);
     const pick = agree.length === 1 ? agree[0]! : hits.length === 1 ? hits[0]! : undefined;
     if (pick !== undefined) take(bi, pick, "number");
@@ -134,7 +140,7 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   // Stage 3: same supplier, same amounts, near date, different number.
   for (const bi of [...booksLeft]) {
     const b = books[bi]!;
-    const cands = (byGstin.get(gstinKey(b.gstin)) ?? []).filter((pi) => portalLeft.has(pi) && portalIn[pi]!.docType === b.docType);
+    const cands = (byGstin.get(gstinKey(b.gstin)) ?? []).filter((pi) => portalLeft.has(pi) && sameFamily(portalIn[pi]!.docType, b.docType));
     const hit = cands.find((pi) => {
       const p = portalIn[pi]!;
       return diffsOf(b, p).length === 0 && b.taxable > 0 && gap(b.date, p.date) <= 10;
@@ -149,7 +155,10 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   const itcBlocked = portalIn.filter((p) => p.itc === "N");
 
   const byVendor = new Map<string, VendorFollowUp>();
-  for (const i of missingInPortal) {
+  // A debit note in the books is the supplier's credit note on 2B: it is not credit at risk, so it is listed in a note, not in the follow-up.
+  const unmatchedNotes = missingInPortal.filter((i) => i.docType !== "invoice");
+  if (unmatchedNotes.length) notes.push(`${unmatchedNotes.length} debit or credit note${unmatchedNotes.length === 1 ? "" : "s"} in the books ${unmatchedNotes.length === 1 ? "is" : "are"} not on the supplier's 2B (${unmatchedNotes.slice(0, 5).map((i) => `${i.party || i.no} ${i.no}`).join("; ")}). Ask the supplier to report ${unmatchedNotes.length === 1 ? "it" : "them"}; the credit you reversed depends on it.`);
+  for (const i of missingInPortal.filter((x) => x.docType === "invoice")) {
     if (!i.gstin) continue; // an unregistered seller has no 2B to appear in
     const k = gstinKey(i.gstin);
     const v = byVendor.get(k) ?? { gstin: k, party: i.party, missing: [], itcAtRisk: 0, taxable: 0 };

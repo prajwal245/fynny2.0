@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { sheetRows } from "@/lib/practice/extract/workbook";
 import { toast } from "sonner";
 import { CheckCircle2, Upload, X, AlertTriangle, FileQuestion } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -37,7 +38,7 @@ async function identify(file: File): Promise<{ kind: Kind; rows?: string[][]; js
   }
   const XLSX = await import("xlsx");
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array", raw: false });
-  const sheets = wb.SheetNames.map((n) => ({ name: n, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[n]!, { header: 1, raw: false, defval: "" }) }));
+  const sheets = wb.SheetNames.map((n) => ({ name: n, rows: sheetRows(XLSX as never, wb.Sheets[n]!) }));
   const d = detectWorkbook(sheets);
   const sheet = sheets.find((x) => x.name === d.sheet)!;
   if (d.kind === "gstr3b_annual") return [{ kind: "gstr3b", rows: sheet.rows, months: [] }];

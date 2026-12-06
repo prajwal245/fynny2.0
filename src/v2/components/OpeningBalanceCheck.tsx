@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { readWorkbook } from "@/lib/practice/extract/workbook";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Upload } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -43,13 +44,12 @@ export default function OpeningBalanceCheck() {
           if (!isTallyMastersXml(text)) { toast.error(`${f.name}: this is not a Tally masters file (ledgers with their opening balances).`); continue; }
           setMasters(readTallyMasters(text));
         } else if (/\.xlsx?$/i.test(f.name)) {
-          const XLSX = await import("xlsx");
-          const wb = XLSX.read(await f.arrayBuffer(), { type: "array", raw: false });
-          const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
+          const sheets = await readWorkbook(new Uint8Array(await f.arrayBuffer()));
           const found = detectLedgerFile(sheets);
           const t = found.find((d) => d.kind === "trial_balance"), mm = found.find((d) => d.kind === "ledger_masters");
           if (!t) { toast.error(`${f.name}: no ledger-wise Trial Balance sheet found (Ledger, Opening Dr/Cr, Movement, Closing).`); continue; }
-          const read = readTrialBalance(sheets.find((x) => x.name === t.sheet)!.rows);
+          const tsh = sheets.find((x) => x.name === t.sheet)!;
+          const read = readTrialBalance(tsh.rows, tsh.indent, tsh.bold);
           if (!read.ledgers.length) { toast.error(`${f.name}: ${read.notes[0] ?? "no ledgers found"}`); continue; }
           setTb(read);
           if (mm) setTbMasters(readLedgerMasters(sheets.find((x) => x.name === mm.sheet)!.rows));

@@ -22,11 +22,15 @@ export function purchaseInvoicesFromVouchers(vouchers: Voucher[], gstinOf: (part
     const debitNote = /^debit note/.test(t);
     const purchase = /purchase|inward|import/.test(t) && !/order|return|debit note|credit note/.test(t);
     if (!purchase && !debitNote) continue;
+    // Where the voucher has its own tax ledger ("Igst Input"), a ledger like "3% Igst Purchases" is the goods; where it has none, that ledger carries the tax.
+    const namedAfterGoods = /purchase|expense|import|goods/i;
+    const hasTaxLedger = v.legs.some((l) => TAX.test(l.ledger) && !namedAfterGoods.test(l.ledger));
     const tax = { igst: 0, cgst: 0, sgst: 0, cess: 0 };
     let rcm = false, round = 0;
     const others = v.legs.filter((l) => {
       if (ROUND.test(l.ledger)) { round += l.debit - l.credit; return false; }
-      if (!TAX.test(l.ledger)) return true;
+      // "3% Igst Purchases" is the goods ledger of an interstate purchase, named after the tax that applies to it; it is not the tax.
+      if (!TAX.test(l.ledger) || (namedAfterGoods.test(l.ledger) && hasTaxLedger)) return true;
       const a = Math.abs(l.debit - l.credit);
       if (RCM.test(l.ledger)) rcm = true;
       if (/igst/i.test(l.ledger)) tax.igst += a; else if (/cgst/i.test(l.ledger)) tax.cgst += a; else if (/sgst|utgst/i.test(l.ledger)) tax.sgst += a; else tax.cess += a;

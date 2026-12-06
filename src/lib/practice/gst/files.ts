@@ -2,6 +2,7 @@
  * Reads an uploaded GST file in the browser: a GSTR-2B JSON from the portal, or an Excel/CSV register or GSTR-2B download.
  * The file never leaves the machine; the page works on what this returns.
  */
+import { sheetRows } from "@/lib/practice/extract/workbook";
 import { readGstr2bJson, readInvoiceRows, type ReadInvoices } from "./invoices";
 
 function readAs<T>(file: Blob, how: "text" | "buffer"): Promise<T> {
@@ -30,7 +31,7 @@ export async function readGstFile(file: File): Promise<ReadInvoices> {
     const order = [...wb.SheetNames].sort((a, b) => rank(a) - rank(b));
     const all: ReadInvoices = { invoices: [], period: null, ownGstin: null, notes: [] };
     for (const sheet of order) {
-      const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[sheet]!, { header: 1, raw: false, defval: "" });
+      const rows = sheetRows(XLSX as never, wb.Sheets[sheet]!);
       const r = readInvoiceRows(rows, { sheet: wb.SheetNames.length > 1 ? sheet : undefined });
       if (!r.invoices.length) continue;
       all.invoices.push(...r.invoices);

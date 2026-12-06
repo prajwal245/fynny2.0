@@ -31,7 +31,7 @@ const lineError = "<RESPONSE><CREATED>0</CREATED><ERRORS>1</ERRORS><LINEERROR>Le
 
 function world(extra: Record<string, Record<string, unknown>[]> = {}, company: Record<string, unknown> = {}) {
   return memoryDb({
-    ca_tally_connectors: [{ id: CN, ca_firm_id: F, agent_version: "1.6.0" }],
+    ca_tally_connectors: [{ id: CN, ca_firm_id: F, agent_version: "1.7.0" }],
     ca_tally_companies: [{ id: CO, ca_firm_id: F, connector_id: CN, company_name: "Acme Traders Pvt Ltd", business_id: B, last_synced_at: "2026-11-30T00:00:00Z", fy_start: "2026-04-01", fy_end: "2027-03-31", period_source: "tally", ...company }],
     ca_tally_ledgers: [
       { id: "l1", company_id: CO, name: "HDFC Bank", parent: "Bank Accounts" },
@@ -221,7 +221,7 @@ describe("the right company and the right period", () => {
 
   it("refuses everything while the year is unknown, tells the person to update the connector, and records it", async () => {
     const { db, tables } = world({}, { fy_start: null, fy_end: null, period_source: null });
-    await expect(approve(db as never, "partner")).rejects.toThrow(/connector to 1\.6\.0/);
+    await expect(approve(db as never, "partner")).rejects.toThrow(/connector to 1\.7\.0/);
     expect(rows(tables)).toHaveLength(0);
     expect(events(tables)).toEqual(["blocked_connector"]);
   });

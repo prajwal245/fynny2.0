@@ -86,7 +86,7 @@ export async function hello(
   } else if (!problem) {
     problem = "The connector checked in, but TallyPrime listed no companies.";
   }
-  // Connector 1.6.0 and later also send each company's financial year. Older ones do not, and the year then comes from a partner.
+  // Connector 1.7.0 and later also send each company's financial year. Older ones do not, and the year then comes from a partner.
   if (names.length && Array.isArray(body.companyInfo))
     await import("./tallyPosting.server").then((m) => m.ingestCompanyPeriods(db, c, body.companyInfo)).catch(() => 0);
   await db

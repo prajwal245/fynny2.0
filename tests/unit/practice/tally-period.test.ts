@@ -29,7 +29,7 @@ describe("which period an entry may go into", () => {
     for (const period of [null, undefined, { fyStart: null }, { fyStart: "not a date" }]) {
       const r = checkPostingDate({ date: "2026-11-19", period: period as never });
       expect(r).toMatchObject({ ok: false, code: "period_unknown", overridable: false });
-      if (!r.ok) expect(r.message).toMatch(/connector to 1\.6\.0/);
+      if (!r.ok) expect(r.message).toMatch(/connector to 1\.7\.0/);
     }
   });
 

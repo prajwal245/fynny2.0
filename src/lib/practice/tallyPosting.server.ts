@@ -274,7 +274,7 @@ export async function workbench(db: Db, ctx: FirmContext, businessId: string, do
     period: await companyPeriod(db, co.id),
     companyId: co.id,
     connectorVersion: (con?.agent_version as string | null) ?? null,
-    connectorOutdated: !versionAtLeast((con?.agent_version as string | null) ?? null, "1.6.0"),
+    connectorOutdated: !versionAtLeast((con?.agent_version as string | null) ?? null, "1.7.0"),
     moreLines,
     ledgers,
     bankLedgers: bankNames,
@@ -689,7 +689,7 @@ export async function reportResult(
     error?: unknown;
     verified?: unknown;
     verifyNote?: unknown;
-    /** Where the attempt stopped: refused | not_sent | no_reply | reply. Absent from connectors before 1.6.0. */
+    /** Where the attempt stopped: refused | not_sent | no_reply | reply. Absent from connectors before 1.7.0. */
     phase?: unknown;
     /** What a read-back of the voucher's id found: present | absent | unknown | duplicate. */
     lookup?: unknown;
@@ -807,7 +807,7 @@ export async function markPostedByHand(
 
 /* ── the company's year: read by the connector, or confirmed by a partner ───────────── */
 
-/** The year the connector read from Tally for each company it reports (1.6.0 and later). Anything not a clean date is ignored. */
+/** The year the connector read from Tally for each company it reports (1.7.0 and later). Anything not a clean date is ignored. */
 export async function ingestCompanyPeriods(db: Db, c: ConnectorRow, info: unknown) {
   if (!Array.isArray(info)) return 0;
   let n = 0;

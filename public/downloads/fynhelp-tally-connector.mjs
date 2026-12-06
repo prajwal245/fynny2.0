@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FynHelp Connector for TallyPrime (version 1.6.0)
+ * FynHelp Connector for TallyPrime (version 1.7.0)
  *
  * Runs on the PC where TallyPrime is open. It asks Tally (on this PC) for each linked company's
  * Day Book and sends it to FynHelp over HTTPS. It only makes outbound connections, never opens a
@@ -38,7 +38,9 @@ import { dirname, join, resolve } from "node:path";
 import { hostname } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.7.0";
+// 1.7.0: reads each company's financial year and refuses an entry dated outside it; says where a failed write stopped (never sent, or sent
+// with no answer) and looks the entry up by its id before FynHelp decides anything; reads Tally's whole reply, not only CREATED.
 
 /* ── Tally XML helpers (pure; tested) ───────────────────────── */
 
@@ -177,7 +179,7 @@ export function dayBookRequest(company, month, style = "dmy", onlyDay, how = { i
  * (Receipt, Payment or Contra) for a company that is open and linked: never a ledger or other master, never a change or
  * a deletion, never several vouchers. Returns null when it is fine, otherwise why it is refused.
  */
-export function refuseImport(xml, company, linked) {
+export function refuseImport(xml, company, linked, period = null) {
   const x = String(xml);
   if (!linked.includes(company)) return `"${company}" is not a linked, open company.`;
   // Two shapes of the same request: TallyPrime's own "Import Data" form (1.4.0 and later) and the older "Import / Data / Vouchers" form.
@@ -195,7 +197,7 @@ export function refuseImport(xml, company, linked) {
   if (!/<VOUCHER\b[^>]*\bREMOTEID="[^"]+"/i.test(x)) return "The voucher has no id, so a resend could create a second one.";
   const unsound = voucherProblems(voucherBlocks(x)[0] ?? "");
   if (unsound.length) return `The voucher is not sound: ${unsound[0]}`;
-  return null;
+  return outsidePeriod(x, period);
 }
 
 /**
@@ -418,6 +420,128 @@ export async function checkTallyHasIt(ask, company, xml, bankLedger, windowDays 
   return null;
 }
 
+/* ── what Tally answered, and where an attempt stopped ──────────
+ * readReply mirrors src/lib/practice/tallyReply.ts and failurePhase the phases in tallyRetry.ts; tests run the same replies through both. */
+
+/** Reads Tally's answer to an import. Exactly one voucher created and nothing else is the only "created". */
+export function readReply(xml) {
+  const text = typeof xml === "string" ? xml : "";
+  const count = (tag) => {
+    const m = new RegExp(`<${tag}>\\s*(-?\\d+)\\s*</${tag}>`, "i").exec(text);
+    return m ? Number(m[1]) : null;
+  };
+  const t = { created: count("CREATED"), altered: count("ALTERED"), deleted: count("DELETED"), combined: count("COMBINED"), ignored: count("IGNORED"), errors: count("ERRORS"), cancelled: count("CANCELLED"), exceptions: count("EXCEPTIONS") };
+  const messages = [
+    ...[...text.matchAll(/<LINEERROR>([\s\S]*?)<\/LINEERROR>/gi)].map((m) => unesc(m[1]).replace(/\s+/g, " ").trim()),
+    ...[...text.matchAll(/<RESPONSE>([^<]+)<\/RESPONSE>/gi)].map((m) => unesc(m[1]).replace(/\s+/g, " ").trim()),
+  ].filter(Boolean);
+  const v = (x) => x ?? 0;
+  if (!Object.values(t).some((x) => x !== null) && !messages.length) return { outcome: "unreadable", message: text.trim() ? "Tally's answer was not an import reply." : "Tally sent no answer." };
+  if (messages.length || v(t.errors) > 0 || v(t.exceptions) > 0) return { outcome: "rejected", message: messages[0] ?? "Tally refused the entry." };
+  if (v(t.created) === 1 && !v(t.altered) && !v(t.combined) && !v(t.ignored) && !v(t.cancelled) && !v(t.deleted)) return { outcome: "created", message: null };
+  if (v(t.created) === 0 && (v(t.altered) > 0 || v(t.combined) > 0 || v(t.ignored) > 0)) return { outcome: "exists", message: "Tally changed, combined or ignored a voucher instead of creating one." };
+  return { outcome: "rejected", message: "Tally did not create the entry." };
+}
+
+/**
+ * Where a failed attempt stopped. "not_sent": the request cannot have arrived (Tally not running or not reachable), so FynHelp may try again.
+ * "no_reply": it may have arrived (a timeout, a connection cut after sending, an HTTP error), so only a look-up by id can say.
+ */
+export function failurePhase(e) {
+  const code = String((e && e.cause && e.cause.code) || (e && e.code) || "");
+  return /^(ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN)$/.test(code) ? "not_sent" : "no_reply";
+}
+
+/* ── the company's financial year ────────────────────────────── */
+
+/**
+ * Asks Tally for each company's financial-year start and the day its books begin. The collection fields (StartingFrom, BooksFrom) are
+ * Tally's company properties as far as TallyHelp's TDL reference tells; they have not been proven on a live company yet. When Tally
+ * returns nothing for them the year stays unknown and FynHelp asks a partner to confirm it. Nothing is ever guessed here.
+ */
+export function companyYearRequest() {
+  return `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FynHelpCompanyYears</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FynHelpCompanyYears" ISMODIFY="No"><TYPE>Company</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>StartingFrom</NATIVEMETHOD><NATIVEMETHOD>BooksFrom</NATIVEMETHOD></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`;
+}
+
+const MONTHS3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const validIso = (y, m, d) => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1990 && y <= 2100 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
+};
+/** A Tally date (20260401, 1-Apr-2026, 01-04-2026) as 2026-04-01, or null when it is not a clean date. */
+export function tallyDateToIso(raw) {
+  const s = String(raw ?? "").trim();
+  let m = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+  if (m) return validIso(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[a-z]*[-/ ](\d{2}|\d{4})$/.exec(s);
+  if (m) {
+    const mo = MONTHS3.indexOf(m[2].toLowerCase()) + 1;
+    return mo ? validIso(m[3].length === 2 ? 2000 + +m[3] : +m[3], mo, +m[1]) : null;
+  }
+  m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(s);
+  return m ? validIso(+m[3], +m[2], +m[1]) : null;
+}
+
+/** Twelve months from the start: the day before its anniversary. */
+export function fyEndIso(start) {
+  const [y, m, d] = start.split("-").map(Number);
+  return new Date(Date.UTC(y + 1, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+/** [{ name, fyStart, booksFrom }] for the companies whose year Tally gave as a clean first-of-month date. The rest are left out. */
+export function parseCompanyYears(xml) {
+  const out = [];
+  for (const m of String(xml).matchAll(/<COMPANY\b([^>]*)>([\s\S]*?)<\/COMPANY>/gi)) {
+    const name = unesc(/\bNAME="([^"]+)"/i.exec(m[1])?.[1] ?? tagText(m[2], "NAME")).trim();
+    const fyStart = tallyDateToIso(tagText(m[2], "STARTINGFROM"));
+    const booksFrom = tallyDateToIso(tagText(m[2], "BOOKSFROM"));
+    if (name && fyStart && fyStart.endsWith("-01")) out.push({ name, fyStart, booksFrom });
+  }
+  return out;
+}
+
+/** Null when the voucher's date is inside the company's year (or the year is not known here: FynHelp checks it too), otherwise why not. */
+export function outsidePeriod(xml, period) {
+  if (!period || !period.fyStart) return null;
+  const iso = tallyDateToIso(tagText(voucherBlocks(String(xml))[0] ?? "", "DATE"));
+  if (!iso) return "The voucher has no usable date.";
+  const end = period.fyEnd || fyEndIso(period.fyStart);
+  if (period.booksFrom && iso < period.booksFrom) return `The entry is dated ${iso}, before the company's books begin on ${period.booksFrom}.`;
+  return iso < period.fyStart || iso > end ? `The entry is dated ${iso}, outside the company's financial year ${period.fyStart} to ${end}.` : null;
+}
+
+/**
+ * Looks for the entry's id in Tally's Day Book for its month. "present" (and verified when type, date, ledgers and amounts match),
+ * "absent" (the Day Book was read, exports ids, and nothing holds this id or the same money), "duplicate" (more than one has the id),
+ * or "unknown" (it could not be read, or the answer does not settle it). Only "absent" lets FynHelp write the entry again.
+ */
+export async function lookupWritten(ask, company, xml) {
+  const expected = expectedVoucher(xml);
+  if (!expected.remoteId || !/^\d{8}$/.test(expected.date)) return { lookup: "unknown", verified: false, note: "The entry has no id or valid date to look for." };
+  const month = `${expected.date.slice(0, 4)}-${expected.date.slice(4, 6)}`;
+  let reply;
+  try {
+    reply = await fetchDayBook(ask, company, month);
+  } catch (e) {
+    return { lookup: "unknown", verified: false, note: `Could not read Tally's Day Book to look for it: ${e.message}` };
+  }
+  const err = tallyError(reply);
+  if (err) return { lookup: "unknown", verified: false, note: `Tally said "${err}" when asked for the Day Book.` };
+  const blocks = voucherBlocks(reply);
+  const ids = blocks.map((b) => unesc(/\bREMOTEID="([^"]*)"/i.exec(b)?.[1] ?? ""));
+  const mine = ids.filter((i) => i === expected.remoteId).length;
+  if (mine > 1) return { lookup: "duplicate", verified: false, note: `Tally has ${mine} entries with this id. Check Tally for a duplicate.` };
+  if (mine === 1) {
+    const r = findWritten(reply, expected);
+    return { lookup: "present", verified: r.verified, note: r.note };
+  }
+  // Not found by id. That proves absence only when Tally exports ids at all and nothing else holds the same money under another id.
+  if (blocks.length && !ids.some(Boolean)) return { lookup: "unknown", verified: false, note: "Tally's Day Book did not include voucher ids, so the entry cannot be looked up by its id." };
+  const similar = findWritten(reply, { ...expected, remoteId: "" });
+  if (similar.verified || /identical entries/.test(similar.note)) return { lookup: "unknown", verified: false, note: "No entry has this id, but a similar one exists under another id. Check Tally." };
+  return { lookup: "absent", verified: false, note: "No entry with this id in Tally's Day Book for that month." };
+}
+
 export function ledgerListRequest(company) {
   return `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FynHelpLedgers</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FynHelpLedgers" ISMODIFY="No"><TYPE>Ledger</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`;
 }
@@ -628,6 +752,16 @@ async function readCompanies(cfg) {
   return parseCompanies(xml);
 }
 
+/** Each company's financial year, as Tally gives it. Empty when Tally does not: FynHelp then asks a partner to confirm the year. */
+async function readYears(cfg) {
+  try {
+    return parseCompanyYears(await askTally(cfg.tallyUrl, companyYearRequest(), 30_000));
+  } catch (e) {
+    log(`  could not read the companies' financial years (${e.message})`);
+    return [];
+  }
+}
+
 /** Sends each company's ledger names so FynHelp can only ever point at a ledger that exists. */
 async function sendLedgers(cfg, name) {
   const xml = await askTally(cfg.tallyUrl, ledgerListRequest(name), 60_000);
@@ -640,9 +774,9 @@ async function sendLedgers(cfg, name) {
 }
 
 /** Writes lines a person approved in FynHelp. One at a time; every answer is reported back. Off unless allowWrite is true. */
-async function writeApproved(cfg, companies, linked) {
+async function writeApproved(cfg, companies, linked, periods = new Map()) {
   if (!cfg.allowWrite) return;
-  const { postings, ledgers } = await fynhelp(cfg, "/api/public/tally-outbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const { postings, ledgers, lookups } = await fynhelp(cfg, "/api/public/tally-outbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   const report = (body) => fynhelp(cfg, "/api/public/tally-result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   // Ledgers first, so an entry waiting on a new ledger finds it in the same round.
   for (const p of ledgers ?? []) {
@@ -678,15 +812,18 @@ async function writeApproved(cfg, companies, linked) {
       log(`✗ ${p.company} ledgers: ${e.message}`);
     }
   }
+  const ask = (b) => askTally(cfg.tallyUrl, b, 60_000);
+  const result = (body) => fynhelp(cfg, "/api/public/tally-result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   for (const p of postings ?? []) {
+    // The request has not gone to Tally in any of the next three cases, and each says so ("phase"), so FynHelp knows what is safe.
     if (!companies.includes(p.company)) {
-      await fynhelp(cfg, "/api/public/tally-result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, error: `Company "${p.company}" is not open in Tally.` }) });
+      await result({ id: p.id, error: `Company "${p.company}" is not open in Tally.`, phase: "not_sent" });
       continue;
     }
-    const refused = refuseImport(p.xml, p.company, linked);
+    const refused = refuseImport(p.xml, p.company, linked, periods.get(p.company) ?? null);
     if (refused) {
       log(`✗ refused to write ${p.id.slice(0, 8)}: ${refused}`);
-      await fynhelp(cfg, "/api/public/tally-result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, error: `The connector refused this entry: ${refused}` }) });
+      await result({ id: p.id, error: `The connector refused this entry: ${refused}`, phase: "refused" });
       continue;
     }
     // Before writing, look in Tally for the same payment or receipt on the same bank ledger within three days: a person may have
@@ -699,29 +836,56 @@ async function writeApproved(cfg, companies, linked) {
         log(`  could not look for an existing entry (${e.message}); writing anyway`);
       }
       if (hit) {
-        const msg = `Tally already has a ${hit.type} of ₹${hit.amount.toFixed(2)} on ${hit.date.slice(6)}-${hit.date.slice(4, 6)}-${hit.date.slice(0, 4)} on ${p.bankLedger}${hit.number ? ` (voucher ${hit.number})` : ""}. Nothing was written. If this is a different transaction, approve it again and tick "different transaction".`;
+        const msg = `Tally already has a ${hit.type} of ₹${hit.amount.toFixed(2)} on ${hit.date.slice(6)}-${hit.date.slice(4, 6)}-${hit.date.slice(0, 4)} on ${p.bankLedger}${hit.number ? ` (voucher ${hit.number})` : ""}. If this is a different transaction, approve it again in FynHelp and confirm that.`;
         log(`✗ not written ${p.id.slice(0, 8)}: ${msg}`);
-        await report({ id: p.id, error: msg });
+        await result({ id: p.id, error: msg, phase: "refused" });
         continue;
       }
     }
     let body;
     try {
       const reply = await askTally(cfg.tallyUrl, p.xml, 60_000);
-      body = { id: p.id, reply };
+      body = { id: p.id, reply, phase: "reply" };
       log(`→ wrote approved entry ${p.id.slice(0, 8)} to ${p.company}`);
-      // Tally says created: read the voucher back and check it holds the same money on the same ledgers before it counts as done.
-      if (/<CREATED>\s*1\s*<\/CREATED>/i.test(reply) && !tallyError(reply)) {
-        const check = await verifyWritten((b) => askTally(cfg.tallyUrl, b, 60_000), p.company, p.xml);
+      const r = readReply(reply);
+      if (r.outcome === "created" && !tallyError(reply)) {
+        // Tally says created: read the voucher back and check it holds the same money on the same ledgers before it counts as done.
+        const check = await verifyWritten(ask, p.company, p.xml);
         body.verified = check.verified;
         body.verifyNote = check.note;
         log(check.verified ? `  ✓ read back from Tally: ${check.note}` : `  ✗ NOT verified: ${check.note}`);
+      } else if (r.outcome === "exists" || r.outcome === "unreadable") {
+        // Altered, combined, ignored, or not a Tally answer: it may already be there. Look it up by its id and report what was found.
+        const l = await lookupWritten(ask, p.company, p.xml);
+        Object.assign(body, { lookup: l.lookup, verified: l.verified, verifyNote: l.note });
+        log(`  looked for it in Tally by id: ${l.lookup}. ${l.note}`);
       }
     } catch (e) {
-      body = { id: p.id, error: e.message };
+      body = { id: p.id, error: e.message, phase: failurePhase(e) };
       log(`✗ could not write ${p.id.slice(0, 8)}: ${e.message}`);
+      if (body.phase === "no_reply") {
+        // It may have reached Tally. Look for its id: only "absent" lets FynHelp send it again.
+        try {
+          const l = await lookupWritten(ask, p.company, p.xml);
+          Object.assign(body, { lookup: l.lookup, verified: l.verified, verifyNote: l.note });
+          log(`  looked for it in Tally by id: ${l.lookup}. ${l.note}`);
+        } catch {
+          /* unknown: FynHelp holds it for a person */
+        }
+      }
     }
-    await fynhelp(cfg, "/api/public/tally-result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    await result(body);
+  }
+  // Held entries a person asked to have looked up: report what Tally holds, change nothing.
+  for (const p of lookups ?? []) {
+    let body;
+    if (!companies.includes(p.company)) body = { kind: "lookup", id: p.id, lookup: "unknown", verified: false, verifyNote: `Company "${p.company}" is not open in Tally.` };
+    else {
+      const l = await lookupWritten(ask, p.company, p.xml);
+      body = { kind: "lookup", id: p.id, lookup: l.lookup, verified: l.verified, verifyNote: l.note };
+      log(`  looked for ${p.id.slice(0, 8)} in Tally by id: ${l.lookup}. ${l.note}`);
+    }
+    await result(body);
   }
 }
 
@@ -735,17 +899,19 @@ async function round(cfg, state, forceSync) {
   } catch (e) {
     tallyProblem = `Cannot reach TallyPrime at ${cfg.tallyUrl}. Is it open, with Client/Server set to Both on port 9000? (${e.message})`;
   }
+  const years = tallyProblem ? [] : await readYears(cfg);
   const reply = await fynhelp(cfg, "/api/public/tally-hello", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ version: VERSION, host: hostname(), companies, error: tallyProblem }),
+    body: JSON.stringify({ version: VERSION, host: hostname(), companies, companyInfo: years, error: tallyProblem }),
   });
   if (tallyProblem) {
     log("!", tallyProblem);
     return;
   }
   try {
-    await writeApproved(cfg, companies, reply.companies.filter((c) => c.mapped).map((c) => c.name).filter((n) => companies.includes(n)));
+    const periods = new Map(years.map((y) => [y.name, { fyStart: y.fyStart, fyEnd: fyEndIso(y.fyStart), booksFrom: y.booksFrom }]));
+    await writeApproved(cfg, companies, reply.companies.filter((c) => c.mapped).map((c) => c.name).filter((n) => companies.includes(n)), periods);
   } catch (e) {
     log(`✗ writing approved entries: ${e.message}`);
   }
@@ -814,6 +980,8 @@ export async function main() {
     try {
       const names = await readCompanies(cfg);
       log(`✓ TallyPrime reachable. Companies open: ${names.length ? names.join(", ") : "none"}`);
+      const years = await readYears(cfg);
+      log(years.length === names.length && names.length ? `✓ Financial year read for every company: ${years.map((y) => `${y.name} from ${y.fyStart}`).join("; ")}` : `! Financial year read for ${years.length} of ${names.length} companies. For the others a partner confirms the year in FynHelp before anything is written.`);
     } catch (e) {
       log(`✗ TallyPrime: ${e.message}`);
     }

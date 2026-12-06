@@ -3,7 +3,7 @@
  *
  * An entry may be sent to Tally only when its date lies inside the financial year of the company it is meant for, on or after the day
  * the company's books begin, and (unless a partner says otherwise, with a reason) in a month FynHelp has not yet signed off.
- * The year comes from the Tally connector (1.6.0 and later) or from a partner who confirmed it in FynHelp. With neither, the answer
+ * The year comes from the Tally connector (1.7.0 and later) or from a partner who confirmed it in FynHelp. With neither, the answer
  * is "unknown" and nothing is sent: a wrong period is worse than a delay.
  *
  * Pure. Dates are ISO strings (YYYY-MM-DD), compared as text.
@@ -52,7 +52,7 @@ export function checkPostingDate(args: { date: string; period: CompanyPeriod | n
       ok: false,
       code: "period_unknown",
       overridable: false,
-      message: "FynHelp does not know this company's financial year yet. Update the FynHelp connector to 1.6.0, which reads it from Tally, or have a partner confirm the year in FynHelp. Nothing is sent until then.",
+      message: "FynHelp does not know this company's financial year yet. Update the FynHelp connector to 1.7.0, which reads it from Tally, or have a partner confirm the year in FynHelp. Nothing is sent until then.",
     };
   const fyStart = period.fyStart;
   const fyEnd = isIsoDate(period.fyEnd) ? period.fyEnd : fyEndOf(fyStart);

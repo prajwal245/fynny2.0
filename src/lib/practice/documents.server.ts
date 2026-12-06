@@ -440,14 +440,19 @@ async function processExtractionCore(
     const found = detectLedgerFile(allSheets);
     // A file named as a Trial Balance is tried sheet by sheet even when its heading rows look unusual.
     if (!found.some((f) => f.kind === "trial_balance") && /trial[\s_-]*balance/i.test(filename)) {
-      const hit = allSheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0);
+      const hit = allSheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0) ?? null;
       if (hit) found.push({ kind: "trial_balance", sheet: hit.name });
     }
     const tbSheet = found.find((f) => f.kind === "trial_balance");
     const mastersSheet = found.find((f) => f.kind === "ledger_masters");
     if ((tbSheet || mastersSheet) && !found.some((f) => f.kind === "day_book")) {
-      const rowsOf = (n: string) => allSheets!.find((x) => x.name === n)!.rows;
-      const tb = tbSheet ? readTrialBalance(rowsOf(tbSheet.sheet)) : null;
+      // Dr and Cr and the group tree are in the formatted text and the indent, not in the bare numbers, so the file is read again as shown.
+      const { readWorkbook } = await import("./extract/workbook");
+      const shown = await readWorkbook(readBytes);
+      const sheetOf = (n: string) => shown.find((x) => x.name === n) ?? allSheets!.find((x) => x.name === n)!;
+      const rowsOf = (n: string) => sheetOf(n).rows;
+      const tbData = tbSheet ? (sheetOf(tbSheet.sheet) as { rows: string[][]; indent?: number[]; bold?: boolean[] }) : null;
+      const tb = tbData ? readTrialBalance(tbData.rows, tbData.indent, tbData.bold) : null;
       const masters = mastersSheet ? readLedgerMasters(rowsOf(mastersSheet.sheet)) : [];
       const ledgers = tb?.ledgers.length ?? 0;
       const rowCount = ledgers + masters.length;
@@ -458,7 +463,8 @@ async function processExtractionCore(
         await db.from("ca_document_extractions").update({
           extract_status: "parsed", review_state: "auto_accepted", classification: "reference", file_kind: "xlsx", confidence: 1,
           row_count: rowCount, txn_count: 0, review_count: 0, duplicate_count: 0, error_message: null,
-          extracted: { ...(doc.extracted ?? {}), kind: "xlsx", reference: true, reference_kind: "tb_opening", trial_balance: { ledgers, masters: masters.length, notes: tb?.notes ?? [] }, text_preview: note, ...(sheetNames ? { sheet_names: sheetNames } : {}) },
+          extracted: { ...(doc.extracted ?? {}), kind: "xlsx", reference: true, reference_kind: "tb_opening", trial_balance: { ledgers, masters: masters.length, notes: tb?.notes ?? [] }, text_preview: note,
+            ...(tb && ledgers ? { register: tbRegister(tb) } : {}), ...(sheetNames ? { sheet_names: sheetNames } : {}) },
           extract_finished_at: new Date().toISOString(),
         }).eq("id", doc.id);
         await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} read as a Tally Trial Balance: ${note}. It is kept for the opening-balance and year-end checks, not reconciled.`);
@@ -902,6 +908,10 @@ async function processExtractionCore(
     .eq("extraction_id", doc.id)
     .eq("status", "open");
 
+  // The lines this file holds NOW, not just the ones this read added: a re-read that finds everything already stored inserts nothing, and
+  // recording 0 would hide every stored line of the file from Recon and the MIS.
+  const { count: storedTxns } = await db.from("ca_txns").select("id", { count: "exact", head: true }).eq("extraction_id", doc.id);
+
   const confidences = rows.map((r) => r.confidence);
   const avg = confidences.length
     ? round2(confidences.reduce((s, c) => s + c, 0) / confidences.length)
@@ -922,7 +932,7 @@ async function processExtractionCore(
       side,
       confidence: avg,
       row_count: rows.length,
-      txn_count: inserted,
+      txn_count: Math.max(inserted, storedTxns ?? 0),
       review_count: openReview ?? 0,
       duplicate_count: outcome.duplicateRows + crossDocDuplicates + reReadSkipped,
       error_message:
@@ -1560,4 +1570,19 @@ export async function discardOpenReviewForDocument(db: Db, ctx: FirmContext, ext
     .eq("id", extractionId);
   await logActivity(db, ctx.firmId, doc.business_id as string | null, "extract", `${done?.length ?? 0} review line${done?.length === 1 ? "" : "s"} from ${doc.original_filename ?? "a document"} discarded.`);
   return { discarded: done?.length ?? 0, remaining: left };
+}
+
+
+/** What a stored Trial Balance shows in Documents: the ledgers read, and the totals they add up to. */
+function tbRegister(tb: { ledgers: { closing: number; group: string; primary: string }[]; notes: string[] }) {
+  const dr = tb.ledgers.filter((l) => l.closing > 0).reduce((n, l) => n + l.closing, 0);
+  const cr = -tb.ledgers.filter((l) => l.closing < 0).reduce((n, l) => n + l.closing, 0);
+  const groups = new Map<string, { amount: number; count: number }>();
+  for (const l of tb.ledgers) { const g = groups.get(l.primary) ?? { amount: 0, count: 0 }; g.amount += l.closing; g.count++; groups.set(l.primary, g); }
+  return {
+    kind: "trial_balance", label: "Tally Trial Balance", entries: tb.ledgers.length,
+    totals: [{ label: "Closing debit balances", amount: Math.round(dr * 100) / 100 }, { label: "Closing credit balances", amount: Math.round(cr * 100) / 100 }],
+    groups: [...groups].map(([key, g]) => ({ key, amount: Math.round(g.amount * 100) / 100, count: g.count })).slice(0, 30),
+    note: tb.notes.join(" "),
+  };
 }

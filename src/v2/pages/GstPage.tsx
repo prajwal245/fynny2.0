@@ -194,6 +194,7 @@ export default function GstPage() {
         <GstLedgerLoops
           key={clientId || "none"}
           preload={clientGst?.rows}
+          preloadLayout={clientGst?.layout}
           sources={clientGst?.from}
           clientName={clients.find((c) => c.id === clientId)?.name}
           onSaveFiles={clientId ? (fs) => { fs.forEach((f) => addDoc(f.name, clientId, "Manual", f)); toast.success(`${fs.length === 1 ? fs[0]!.name : `${fs.length} files`} saved to ${clients.find((c) => c.id === clientId)?.name ?? "the client"}. Every screen sees them now.`); } : undefined}

@@ -91,7 +91,7 @@ function readColumns(rows: string[][]): { head: number; first: number; cols: Col
 interface Entry { name: string; open: number; mDr: number; mCr: number; close: number; row: number; group?: boolean; children?: number[] }
 
 /** Reads a Tally Trial Balance export. Empty `ledgers` (with a note) when the sheet is not one. */
-export function readTallyTrialBalance(rows: string[][]): TrialBalance {
+export function readTallyTrialBalance(rows: string[][], indent?: number[], bold?: boolean[]): TrialBalance {
   const fail = (note: string): TrialBalance => ({ ledgers: [], statedOpeningDiff: null, closingStated: false, notes: [note] });
   const spec = readColumns(rows);
   if (!spec) return fail("This is not a Tally Trial Balance (no Particulars column with debit, credit or balance columns).");
@@ -111,6 +111,46 @@ export function readTallyTrialBalance(rows: string[][]): TrialBalance {
     entries.push({ name, open, mDr, mCr, close: closeStated ?? r2(open + mDr - mCr), row: i + 1 });
   }
   const n = entries.length;
+  // The tree as drawn. Indent alone is not trusted (Tally and later edits leave ledgers one step apart), so a row is a group
+  // only when the rows indented under it add up to its own balances; a bold row with rows under it is a group as well.
+  const lv = indent ? entries.map((e) => indent[e.row - 1] ?? 0) : null;
+  if (lv && new Set(lv).size > 1) {
+    const leaf: boolean[] = new Array(n).fill(true);
+    const end: number[] = new Array(n).fill(0); // index after the last row inside each group
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+    for (let i = n - 1; i >= 0; i--) {
+      const e = entries[i]!;
+      const isBold = !!bold?.[e.row - 1];
+      let open = 0, close = 0, found = 0;
+      // 1. the rows indented under it
+      let j = i + 1;
+      while (j < n && lv[j]! > lv[i]!) { if (leaf[j]) { open += entries[j]!.open; close += entries[j]!.close; } j++; }
+      if (j > i + 1 && near(open, e.open) && near(close, e.close)) found = j;
+      // 2. indents in real files are ragged (ledgers of one group at several depths), so the rows that follow are also tried
+      //    one by one until they add up; a group is not allowed to swallow a bold (main) group.
+      if (!found && (e.open !== 0 || e.close !== 0) && (isBold || lv[i + 1]! > lv[i]! || KNOWN_GROUPS.has(lc(e.name)))) {
+        open = 0; close = 0;
+        for (let k = i + 1; k < n && k < i + 4000 && !(bold?.[entries[k]!.row - 1] && lv[k]! <= lv[i]!); k++) {
+          if (leaf[k]) { open += entries[k]!.open; close += entries[k]!.close; }
+          if (near(open, e.open) && near(close, e.close)) { found = k + 1; while (found < n && entries[found]!.open === 0 && entries[found]!.close === 0 && lv[found]! > lv[i]!) found++; break; }
+        }
+      }
+      if (!found && isBold && lv[i + 1]! > lv[i]!) found = j;
+      if (found) { leaf[i] = false; e.group = true; end[i] = found; }
+    }
+    const ledgers: TbLedger[] = [];
+    const stack: { name: string; end: number }[] = [];
+    let groups = 0;
+    entries.forEach((e, i) => {
+      while (stack.length && stack[stack.length - 1]!.end <= i) stack.pop();
+      if (!leaf[i]) { groups++; stack.push({ name: e.name, end: end[i]! }); return; }
+      ledgers.push({ name: e.name, group: stack[stack.length - 1]?.name ?? e.name, primary: stack[0]?.name ?? e.name, opening: e.open, movement: r2(e.mDr - e.mCr), closing: e.close, movementDr: e.mDr, movementCr: e.mCr, row: e.row });
+    });
+    const notes = [`${ledgers.length} ledgers in ${groups} groups, read from the Tally Trial Balance as exported (Dr and Cr from the amounts, groups from their indent and totals).`];
+    const so = r2(ledgers.reduce((x, l) => x + l.opening, 0)), sc = r2(ledgers.reduce((x, l) => x + l.closing, 0));
+    if (Math.abs(so) > 1 || Math.abs(sc) > 1) notes.push(`The ledgers do not net to nil (opening ${so}, closing ${sc}); some group total in this file may have been read as a ledger.`);
+    return { ledgers, statedOpeningDiff: null, closingStated: has("close") || has("closeDr") || has("closeCr"), notes };
+  }
   const sameAs = (e: Entry, acc: { open: number; mDr: number; mCr: number; close: number }) =>
     Math.abs(e.open - acc.open) < 0.02 && Math.abs(e.mDr - acc.mDr) < 0.02 && Math.abs(e.mCr - acc.mCr) < 0.02 && Math.abs(e.close - acc.close) < 0.02;
   const zero = (e: Entry) => [e.open, e.mDr, e.mCr, e.close].every((x) => Math.abs(x) < 0.004);

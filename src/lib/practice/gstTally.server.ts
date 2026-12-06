@@ -3,6 +3,7 @@
  * needs exporting. Reads each stored Tally XML Day Book for the client, keeps the chosen month, and joins them (the same voucher
  * appearing in two overlapping Day Books counts once).
  */
+import { sheetRows } from "@/lib/practice/extract/workbook";
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
 import { readTallyGst, readTallyGstSheet } from "./gst/tallyVouchers";
@@ -42,7 +43,7 @@ export async function tallyGstBooks(db: Db, ctx: FirmContext, businessId: string
       const XLSX = await import("xlsx");
       const wb = XLSX.read(bytes, { type: "array", cellDates: true, raw: false });
       for (const name of wb.SheetNames) {
-        const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" });
+        const rows = sheetRows(XLSX as never, wb.Sheets[name]!);
         const got = readTallyGstSheet(rows, { month });
         if (got.vouchers) { r = got; noGstin = true; break; }
       }

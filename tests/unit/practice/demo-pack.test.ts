@@ -77,6 +77,54 @@ describe.skipIf(!present)("the demo pack", () => {
     expect(amounts).toEqual(["bank:100000", "bank:25000", "books:30000", "books:98000"].sort());
   });
 
+  it("precision audit: all 26 automatic matches are checked and right; a deliberately wrong pair is caught and sent back", async () => {
+    const r = await run([{ f: "01_HDFC_Current_Sep2026.pdf", side: "bank" }, { f: "02_ICICI_Current_Sep2026.pdf", side: "bank" }, { f: "04_Tally_DayBook_Sep2026.xlsx", side: "books" }]);
+    const ctx = { firmId: FIRM, firmName: "Firm", firmEmail: null, userId: "u1", role: "owner" as const };
+    // The database gives a new match the status "active"; the in-memory stand-in has no column defaults.
+    for (const m of r.tables["ca_recon_matches"] as Row[]) m["status"] ??= "active";
+    const { startSample, markAudit, precisionSummary } = await import("@/lib/practice/precision.server");
+    const sample = await startSample(r.db, ctx, BUSINESS, "September 2026");
+    // 26 automatic matches is fewer than the sample size of 30, so the whole month is checked.
+    expect(sample.items).toHaveLength(26);
+    expect(sample.items.every((i) => i.bank && i.books.length >= 1)).toBe(true);
+    // A junior cannot check, and a wrong verdict needs a note.
+    await expect(startSample(r.db, { ...ctx, role: "junior" as never }, BUSINESS, "September 2026")).rejects.toThrow(/partner/i);
+    // Resuming returns the same unfinished sample, not a new draw.
+    expect((await startSample(r.db, ctx, BUSINESS, "September 2026")).sampleId).toBe(sample.sampleId);
+    await expect(markAudit(r.db, ctx, sample.items[0]!.auditId, "wrong")).rejects.toThrow(/why/i);
+
+    // One deliberately wrong pair: taken back, both lines return to decisions, and it is counted.
+    const wrong = sample.items[0]!;
+    await markAudit(r.db, ctx, wrong.auditId, "wrong", "Different supplier with the same amount");
+    for (const i of sample.items.slice(1)) await markAudit(r.db, ctx, i.auditId, "right");
+    const p = await precisionSummary(r.db, ctx, { businessId: BUSINESS, period: "September 2026" });
+    expect(p).toMatchObject({ checked: 26, right: 25, wrong: 1, pending: 0 });
+    expect(p.pct).toBe(96.2);
+    expect(p.sentence).toMatch(/25 of 26 checked matches were right/);
+    const matches = r.tables["ca_recon_matches"] as Row[];
+    expect(matches.find((m) => m["id"] === wrong.matchId)?.["status"]).toBe("reversed");
+    // The wrong pair is not matched again on the re-run Unmatch does, and its lines are open decisions.
+    const open = (r.tables["ca_txns"] as Row[]).filter((t) => t["match_status"] === "exception" || t["match_status"] === "unmatched");
+    expect(open.length).toBeGreaterThanOrEqual(5);
+    // A verdict is final.
+    await expect(markAudit(r.db, ctx, wrong.auditId, "right")).rejects.toThrow(/already been checked/);
+  });
+
+  it("precision audit: with nothing wrong the sample shows 100% of 26, and says how far that can be trusted", async () => {
+    const r = await run([{ f: "01_HDFC_Current_Sep2026.pdf", side: "bank" }, { f: "02_ICICI_Current_Sep2026.pdf", side: "bank" }, { f: "04_Tally_DayBook_Sep2026.xlsx", side: "books" }]);
+    const ctx = { firmId: FIRM, firmName: "Firm", firmEmail: null, userId: "u1", role: "owner" as const };
+    // The database gives a new match the status "active"; the in-memory stand-in has no column defaults.
+    for (const m of r.tables["ca_recon_matches"] as Row[]) m["status"] ??= "active";
+    const { startSample, markAudit, precisionSummary } = await import("@/lib/practice/precision.server");
+    const sample = await startSample(r.db, ctx, BUSINESS, "September 2026");
+    for (const i of sample.items) await markAudit(r.db, ctx, i.auditId, "right");
+    const p = await precisionSummary(r.db, ctx, { businessId: BUSINESS, period: "September 2026" });
+    expect(p).toMatchObject({ checked: 26, right: 26, wrong: 0, pct: 100 });
+    expect(p.lower95).toBeGreaterThan(85);
+    expect(p.lower95).toBeLessThan(90);
+    expect(p.byStage.reduce((n, s) => n + s.checked, 0)).toBe(26);
+  });
+
   it("the GST files tell the story: one invoice missing on the portal, one amount differs", async () => {
     const { readGstFile } = await import("@/lib/practice/gst/files");
     const { reconcileGstr2b } = await import("@/lib/practice/gst/reconcile");

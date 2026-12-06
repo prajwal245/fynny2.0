@@ -1,3 +1,4 @@
+import { ReadByNote } from "../components/ReadByNote";
 import { txnType, txnDirection } from "@/lib/practice/txnType";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -37,6 +38,7 @@ import { IntakePanel } from "../components/IntakePanel";
 import { BooksPanel } from "../components/BooksPanel";
 import { StatementCheckCard } from "../components/StatementCheckCard";
 import { UnlockFile } from "../components/UnlockFile";
+import { IntakeBanner } from "../components/IntakeBanner";
 import { isPasswordMessage } from "@/lib/practice/passwordFile";
 import { SourceIcon } from "../components/BrandIcons";
 import { Doc, Txn, useV2 } from "../store";
@@ -183,6 +185,7 @@ export default function DocumentsPage({
     period,
     refresh,
     canSignOff,
+    ensureDocRows,
   } = useV2();
   const [tab, setTab] = useState("All");
   const [holdBusy, setHoldBusy] = useState(false);
@@ -209,6 +212,12 @@ export default function DocumentsPage({
     : docs;
   const unassigned = scopedClient ? [] : docs.filter((d) => !d.clientId);
   const active = docs.find((d) => d.id === open) ?? null;
+  // The start-up read carries only the month on screen: opening a file reads all of its lines.
+  const needsRows = Boolean(active?.rowsPartial);
+  useEffect(() => {
+    if (open && needsRows) void ensureDocRows(open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, needsRows]);
   const rowKey = (r: { id?: string }, i: number) => r.id ?? `row-${i}`;
   const sel = useSelection(active?.rows.map(rowKey) ?? []);
   const [exportRows, setExportRows] = useState<BooksSystem | null>(null);
@@ -672,6 +681,8 @@ export default function DocumentsPage({
               </div>
             )}
 
+            {active.intake && active.intake.length > 0 && <IntakeBanner docId={active.id} issues={active.intake} canAsk={canSignOff} />}
+
             {active.passwordSaved && <SavedPassword id={active.id} allowed={canSignOff} />}
 
             {active.status === "Queued" && (
@@ -795,6 +806,7 @@ export default function DocumentsPage({
                 }}
               />
             )}
+            {active.statementCheck && active.side === "bank" && active.status !== "Processing" && active.status !== "Uploading" && <ReadByNote readBy={active.readBy} />}
             {active.statementCheck && active.side === "bank" && active.status !== "Processing" && active.status !== "Uploading" && <StatementCheckCard
                 report={active.statementCheck}
                 lineCount={active.rows.length || active.txnCount || 0}

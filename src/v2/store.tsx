@@ -9,6 +9,7 @@
  * from transactions read out of files the practice actually uploaded.
  */
 import { WorkspaceUnavailable, loadWorkspaceWithRetry, messageOf } from "./lib/workspaceLoad";
+import { mergeRows, windowOfPeriod } from "./lib/rowsMerge";
 import { stepsDone, workflowFor, type WorkflowStep } from "./lib/closeWorkflow";
 import { signupAttribution } from "@/lib/attribution";
 import { getLeadAttribution } from "@/lib/leadAttribution";
@@ -32,6 +33,7 @@ import {
   assignPracticeDocument,
   getPracticeDocumentUrl,
   getPracticeWorkspace,
+  getPracticeRows,
   reprocessPracticeDocument,
   retryDuePracticeDocuments,
   unlockPracticeDocument,
@@ -76,6 +78,8 @@ export type Client = {
   entityType: string;
   gstin?: string;
   contactName?: string;
+  /** The partner turned off the client's view of their month on the upload page. */
+  statusPageOff?: boolean;
   email?: string;
   phone?: string;
   lastMis?: string;
@@ -103,6 +107,10 @@ export type Doc = {
   txnCount?: number;
   /** The file has more lines than are shown here. Reconciliation still uses all of them. */
   rowsTruncated?: boolean;
+  /** What the intake gate found wrong with the file on arrival, exactly, and what to ask the client for. */
+  intake?: import("@/lib/practice/intake/gate").IntakeIssue[];
+  /** Lines outside the month first loaded are still coming (or are read when this file is opened). */
+  rowsPartial?: boolean;
   /** The client sent this locked file with its password, kept encrypted; a partner or manager can show it. */
   passwordSaved?: boolean;
   reviewCount?: number;
@@ -116,6 +124,8 @@ export type Doc = {
   /** Is the bank statement correct and complete: balance chain, opening and closing, quiet stretches, overlap with earlier statements. */
   /** The period the statement's own header names. It can start earlier than its first line. */
   statementPeriod?: { from: string | null; to: string | null };
+  /** Who read the lines of a statement: the rules, the rules from a remembered layout, or the AI. */
+  readBy?: "rules" | "rules_remembered" | "ai";
   statementCheck?: import("@/lib/practice/extract/statementCheck").StatementCheck & { overlap: import("@/lib/practice/extract/statementCheck").Overlap | null; bankTie?: { tied: boolean | null; source: string }; hold?: { reason: string; suggested: { id: string; name: string } | null } };
   register?: { kind: string; label: string; entries: number; totals: { label: string; amount: number }[]; groups?: { key: string; amount: number; count: number }[]; checks?: { ok: boolean; label: string; detail: string }[]; note: string };
 };
@@ -487,6 +497,12 @@ type Store = {
   archiveClient: (id: string, reason: string) => Promise<boolean>;
   period: string;
   setPeriod: (p: string) => void;
+  /** False while the rest of the year's lines are still being read in the background; true once every line is here. */
+  rowsReady: boolean;
+  /** Resolves when every line of every document is loaded (for screens that look across months). */
+  ensureAllRows: () => Promise<void>;
+  /** Reads one document's lines in full (the drawer). */
+  ensureDocRows: (docId: string) => Promise<void>;
   /** The last 12 months plus every month that has transactions, newest first. */
   periods: string[];
   role: Role;
@@ -536,6 +552,13 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Store["session"]>(null);
   const [firm, setFirm] = useState<Firm | null>(null);
   const [period, setPeriod] = useState(DEFAULT_PERIOD);
+  // Start-up reads only the month on screen; the rest of the year's lines follow in the background and are merged in.
+  const rowsAll = useRef(false);
+  const fill = useRef<Promise<void> | null>(null);
+  const [rowsReady, setRowsReady] = useState(false);
+  /** The month whose lines came with the workspace; the background read fetches everything outside it. */
+  const loadedWindow = useRef<{ start: string; end: string } | null>(null);
+  const fillRowsRef = useRef<(() => Promise<void>) | null>(null);
   const [role, setRole] = useState<Role>("Partner");
   const [firmRole, setFirmRole] = useState<string | null>(null);
   const canSignOff = firmRole === null || ["owner", "admin", "partner"].includes(firmRole);
@@ -586,6 +609,8 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
   }, []);
   const choosePeriod = useCallback((p: string) => {
     setPeriod(p);
+    prefs.current = { ...prefs.current, period: p };
+    if (!rowsAll.current) void fillRowsRef.current?.();
     savePrefs({ period: p });
   }, [savePrefs]);
   const chooseRole = useCallback((r: Role) => {
@@ -613,18 +638,43 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** Reloads everything from the server; the server is the source of truth. */
+  const fillRows = useCallback((): Promise<void> => {
+    if (rowsAll.current) return Promise.resolve();
+    if (fill.current) return fill.current;
+    const win = loadedWindow.current;
+    fill.current = getPracticeRows({ data: win ? { start: win.start, end: win.end } : {} })
+      .then((byDoc) => {
+        setDocs((cur) => mergeRows(cur, byDoc as Record<string, Txn[]>));
+        rowsAll.current = true;
+        setRowsReady(true);
+      })
+      .catch((e) => console.error("[v2] background rows failed", errMsg(e)))
+      .finally(() => { fill.current = null; });
+    return fill.current;
+  }, []);
+  fillRowsRef.current = fillRows;
+  const ensureDocRows = useCallback(async (docId: string) => {
+    if (rowsAll.current) return;
+    const byDoc = await getPracticeRows({ data: { docId } });
+    setDocs((cur) => mergeRows(cur, byDoc as Record<string, Txn[]>));
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!firmId.current) return;
     try {
-      const w = await getPracticeWorkspace();
+      const win = windowOfPeriod(prefs.current.period);
+      loadedWindow.current = rowsAll.current ? loadedWindow.current : win;
+      // After every line has been read once, a refresh reads them all again, as it always did; before that, only the month on screen.
+      const w = await getPracticeWorkspace(rowsAll.current || !win ? undefined : { data: win });
       // A firm switched between test and real by the platform changes on screen without a reload.
       const isTest = Boolean((w.firm as { isTest?: boolean } | null)?.isTest);
       setFirm((f) => (f && Boolean(f.isTest) !== isTest ? { ...f, isTest } : f));
       apply(w);
+      if (!rowsAll.current) void fillRows();
     } catch (e) {
       console.error("[v2] workspace load failed", errMsg(e));
     }
-  }, [apply]);
+  }, [apply, fillRows]);
 
   const booting = useRef<Promise<void> | null>(null);
   const boot = useCallback(() => {
@@ -668,9 +718,13 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       () => true, // offline: let the workspace call decide
     );
     try {
-      const [ok, w] = await Promise.all([live, loadWorkspaceWithRetry(getPracticeWorkspace)]);
+      const bootStart = typeof performance !== "undefined" ? performance.now() : 0;
+      const [ok, w] = await Promise.all([live, loadWorkspaceWithRetry(() => { const win = windowOfPeriod(prefs.current.period); loadedWindow.current = win; return getPracticeWorkspace(win ? { data: win } : undefined); })]);
       if (!ok) throw new Error("Unauthorized: session ended");
       workspace = w;
+      // Counts and milliseconds only: what the first screen cost.
+      const t = (w as { timing?: { serverMs: number; docs: number; lines: number; windowed: boolean } } | null)?.timing;
+      if (t) console.info(`[boot] server ${t.serverMs} ms, ${t.docs} documents, ${t.lines} lines${t.windowed ? " (month on screen only)" : ""}; client total ${Math.round((typeof performance !== "undefined" ? performance.now() : 0) - bootStart)} ms`);
     } catch (e) {
       // The local session was revoked elsewhere (password changed, signed out
       // on another device): sign in again instead of starting a new firm.
@@ -710,6 +764,8 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
         isTest: Boolean((wf as { isTest?: boolean }).isTest),
       });
       apply(workspace);
+      // The month on screen is here; read the rest of the year without making anyone wait for it.
+      void fillRows();
     } else {
       setFirm(null);
     }
@@ -1851,7 +1907,7 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       const inMonth = (d: Doc) =>
         !range ||
         d.rows.some((r) => r.date >= range.start && r.date <= range.end) ||
-        (!d.rows.length && d.date >= range.start && d.date <= range.end);
+        (!d.rows.length && !d.rowsPartial && d.date >= range.start && d.date <= range.end);
       const parsed = cDocs.filter(
         (d) => (d.status === "Parsed" || d.status === "Needs review") && inMonth(d),
       );
@@ -2078,6 +2134,9 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
         clients.find((c) => c.id === id)?.name ?? "Unassigned",
       period,
       setPeriod: choosePeriod,
+      rowsReady,
+      ensureAllRows: fillRows,
+      ensureDocRows,
       periods,
       role,
       setRole: chooseRole,
@@ -2148,6 +2207,9 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       setChaseStatus,
       snoozeChase,
       clientTxns,
+      rowsReady,
+      fillRows,
+      ensureDocRows,
     ],
   );
 

@@ -146,3 +146,20 @@ export function normalizePairingCode(raw: string | null | undefined): string | n
 export const pairingHash = (normalized: string) => hashToken(`pair:${normalized}`);
 
 export const pairingExpired = (createdAt: string | Date, now = Date.now()) => now - new Date(createdAt).getTime() > PAIRING_MINUTES * 60_000;
+
+/**
+ * What the check-in tells the connector about versions, from settings the team controls (nothing is invented). All four must be valid for a download to be
+ * offered; a minimum version alone is still sent, so an old connector knows to stop writing. The address must be on FynHelp's own site and the checksum a SHA-256.
+ */
+export function updateOffer(env: Record<string, string | undefined>): { latest_version?: string; min_version?: string; download_url?: string; sha256?: string } {
+  const ver = (v: string | undefined) => (v && /^\d+\.\d+\.\d+$/.test(v.trim()) ? v.trim() : undefined);
+  const out: { latest_version?: string; min_version?: string; download_url?: string; sha256?: string } = {};
+  const latest = ver(env["CONNECTOR_LATEST_VERSION"]), min = ver(env["CONNECTOR_MIN_VERSION"]);
+  if (min) out.min_version = min;
+  const url = env["CONNECTOR_DOWNLOAD_URL"]?.trim(), sha = env["CONNECTOR_SHA256"]?.trim().toLowerCase();
+  let hostOk = false;
+  try { const u = new URL(url ?? ""); hostOk = u.protocol === "https:" && (u.hostname === "fynhelp.com" || u.hostname.endsWith(".fynhelp.com")); } catch { /* not a URL */ }
+  if (latest) out.latest_version = latest;
+  if (latest && hostOk && sha && /^[a-f0-9]{64}$/.test(sha)) { out.download_url = url; out.sha256 = sha; }
+  return out;
+}

@@ -1,3 +1,4 @@
+import { EvidencePackCard } from "./EvidencePackCard";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
@@ -200,6 +201,8 @@ export function CloseChecklist({ clientId, onTab }: { clientId: string; onTab: (
           <button className="bx-btn bx-primary" type="submit" disabled={busy || !label.trim()}><Plus size={14} /> Add</button>
         </form>
       </Card>
+
+      <EvidencePackCard clientId={clientId} periodKey={key} />
 
       {data.history.length > 0 && (
         <Card>

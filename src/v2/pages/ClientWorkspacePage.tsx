@@ -1,4 +1,5 @@
 import { CloseChecklist, CloseOverviewLine } from "../components/CloseChecklist";
+import { StatusPageSwitch } from "../components/StatusPageSwitch";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -21,6 +22,8 @@ import { parsePeriod } from "@/lib/practice/core";
 import { openExceptionsIn } from "../lib/exceptions";
 import OpeningBalanceCheck from "../components/OpeningBalanceCheck";
 import YearEndReviews from "../components/YearEndReviews";
+import { ValueCard } from "../components/ValueCard";
+import PrecisionAudit from "../components/PrecisionAudit";
 import DataNeeded from "../components/readiness/DataNeeded";
 import ReadinessBanner from "../components/readiness/ReadinessBanner";
 import ReviewChecks from "../components/ReviewChecks";
@@ -41,7 +44,7 @@ export default function ClientWorkspacePage() {
   const [matchTxn, setMatchTxn] = useState<string | null>(null);
   const [onlyOpen, setOnlyOpen] = useState(true);
   const navigate = useNavigate();
-  const { canSignOff, role, archiveClient, clients, docs, exceptions, reports, chases, review, runs, recon, runRecon, generateReport, period, closeStateFor, activityFor, agentRunsFor, isReadyForMis } = useV2();
+  const { canSignOff, role, archiveClient, clients, docs, exceptions, reports, chases, review, runs, recon, runRecon, generateReport, period, closeStateFor, activityFor, agentRunsFor, isReadyForMis, refresh } = useV2();
   const client = clients.find((c) => c.id === clientId);
   // Deep links from Today ("Resolve exceptions") open the right tab: /v2/clients/:id?tab=exceptions
   const [dataMissing, setDataMissing] = useState(0);
@@ -183,6 +186,8 @@ export default function ClientWorkspacePage() {
       {tab === "overview" && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
           <ReconGuide clientId={client.id} onUpload={() => setTab("documents")} onTab={setTab} />
+          <ValueCard period={period} businessId={client.id} />
+          {canSignOff && role === "Partner" && <StatusPageSwitch clientId={client.id} off={Boolean(client.statusPageOff)} onChanged={() => void refresh()} />}
           {isReadyForMis(client.id, period) && cEx.length === 0 && cReview.length === 0 && !cReports.some((r) => r.period === period) && (
             <Card style={{ marginBottom: 18, background: "rgba(31,90,70,0.07)", borderColor: "rgba(31,90,70,0.25)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -271,6 +276,7 @@ export default function ClientWorkspacePage() {
               {reconRunning ? <><AgentGlyph agent="recon" state="running" size={20} /><ShimmerText text="Recon agent is working" tone="light" /></> : `Run recon for ${period}`}
             </button>
             <button className="v2-btn v2-btn-ghost" onClick={() => setTab("exceptions")}>View exceptions</button>
+            <PrecisionAudit clientId={client.id} period={period} partner={canSignOff && role === "Partner"} onChanged={() => void refresh()} />
             {bankSide.length > 0 && bookSide.length > 0 && (
               <button
                 className="v2-btn v2-btn-ghost"

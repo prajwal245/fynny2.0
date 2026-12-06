@@ -39,6 +39,7 @@ export function AgentSettings() {
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [day, setDay] = useState<number | null>(null);
+  const [hand, setHand] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -55,12 +56,13 @@ export function AgentSettings() {
     void load();
   }, [load]);
 
-  const save = async (patch: { auto_recon?: boolean; auto_chase_day?: number | null }) => {
+  const save = async (patch: { auto_recon?: boolean; auto_chase_day?: number | null; hand_seconds_per_line?: number }) => {
     setBusy("pipeline");
     try {
       const next = await savePipeline({ data: patch });
       setPipeline(next);
       setDay(next.auto_chase_day ?? null);
+      setHand(next.hand_seconds_per_line ?? null);
       toast.success("Automation saved");
     } catch (e) {
       toast.error(errMsg(e));
@@ -115,6 +117,19 @@ export function AgentSettings() {
                 onChange={setDay}
                 onCommit={(n) => void save({ auto_chase_day: n })}
                 format={(n) => `By the ${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`}
+              />
+            </SettingRow>
+            <SettingRow title="Time a person takes per bank line by hand" description="Used only for the hours-saved estimate on the Portfolio, Reports and client pages. The card always prints the number it used. Count a few lines on your own team and set it here.">
+              <Slider
+                label="Seconds per bank line by hand"
+                min={10}
+                max={180}
+                step={5}
+                value={hand ?? pipeline.hand_seconds_per_line ?? 45}
+                disabled={!partner || busy === "pipeline"}
+                onChange={setHand}
+                onCommit={(n) => void save({ hand_seconds_per_line: n })}
+                format={(n) => `${n} seconds`}
               />
             </SettingRow>
             {!partner && (

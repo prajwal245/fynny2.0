@@ -24,6 +24,8 @@ import {
 import { isPartyGroup, versionAtLeast } from "./tallyConnector";
 import { pagesForDocument } from "./billing/pageCredits";
 import { suggestLedger } from "./tallyLedgerSuggest";
+import { adviseLedger, type LedgerAdvice } from "./ledgerAdvice";
+import { loadLedgerHistory } from "./ledgerHistory.server";
 import { applyLearned, ledgerPattern, learnChoice, type LedgerRule } from "./ledgerLearning";
 import { CREATABLE_GROUPS } from "./tallyLedgerCreate";
 
@@ -127,6 +129,8 @@ export interface PostingView {
   description: string | null;
   reference: string | null;
   suggestion: ReturnType<typeof suggestLedger>;
+  /** Up to three ledgers with the reason for each, and the GST and TDS hints. */
+  advice: LedgerAdvice;
   posting: {
     id: string;
     status: string;
@@ -192,6 +196,7 @@ export async function workbench(db: Db, ctx: FirmContext, businessId: string, do
   const bankNames = ledgers
     .filter((l) => /bank|cash/i.test(l.parent ?? ""))
     .map((l) => l.name);
+  const history = await loadLedgerHistory(db, ctx, businessId).catch(() => []);
   const lines: PostingView[] = (txns ?? []).map((t) => {
     const p = byTxn.get(t.id as string);
     return {
@@ -216,6 +221,11 @@ export async function workbench(db: Db, ctx: FirmContext, businessId: string, do
         ),
         rules.get(ledgerPattern({ direction: t.direction as "in" | "out", counterparty: t.counterparty as string | null, description: t.description as string | null })),
         names,
+      ),
+      advice: adviseLedger(
+        { counterparty: t.counterparty as string | null, description: t.description as string | null, reference: t.reference as string | null, direction: t.direction as "in" | "out", amount: Number(t.amount) },
+        names,
+        { history, rule: rules.get(ledgerPattern({ direction: t.direction as "in" | "out", counterparty: t.counterparty as string | null, description: t.description as string | null })), bankLedger: bankNames[0], own: co.company_name },
       ),
       posting: p
         ? {

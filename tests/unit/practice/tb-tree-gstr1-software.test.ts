@@ -37,3 +37,13 @@ describe("GSTR-1 from billing software", () => {
     expect(r.months).toEqual([{ month: "2025-04", taxable: 900, tax: 162 }, { month: "2026-01", taxable: 500, tax: 90 }]);
   });
 });
+
+describe("purchase vouchers from the Day Book", () => {
+  it("reads a purchase whose goods ledger is named after its tax (3% Igst Purchases)", async () => {
+    const { purchaseInvoicesFromVouchers } = await import("@/lib/practice/gst/dayBookPurchases");
+    const v = { date: "2025-04-03", type: "Purchase", no: "SG-8", narration: "", row: 1, legs: [{ ledger: "S K SETH", debit: 0, credit: 427536.52 }, { ledger: "3% Igst Purchases", debit: 415084, credit: 0 }, { ledger: "3% Igst Input", debit: 12452.52, credit: 0 }] };
+    const r = purchaseInvoicesFromVouchers([v as never]);
+    expect(r.invoices).toHaveLength(1);
+    expect(r.invoices[0]).toMatchObject({ taxable: 415084, igst: 12452.52 });
+  });
+});

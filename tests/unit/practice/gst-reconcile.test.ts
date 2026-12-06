@@ -84,3 +84,16 @@ describe("books built from a Day Book (supplier name, no GSTIN)", () => {
     expect(r.notes.join(" ")).toMatch(/no supplier GSTIN and no match by number/);
   });
 });
+
+describe("debit note against the supplier's credit note", () => {
+  it("matches them and keeps unmatched notes out of ITC at risk", async () => {
+    const { reconcileGstr2b } = await import("@/lib/practice/gst/reconcile");
+    const base = { gstin: "36AAAAA0000A1Z5", party: "Baltic", pos: "", total: null, rate: null, hsn: "", irn: "", reverseCharge: false, itc: null, filedIn: null, bookedOn: null, row: 1, lines: 1, repeats: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 };
+    const books = [{ ...base, no: "DN1", date: "2025-06-01", taxable: -1000, igst: -180, docType: "debit_note" }, { ...base, no: "DN2", date: "2025-06-02", taxable: -500, igst: -90, docType: "debit_note" }];
+    const portal = [{ ...base, no: "DN1", date: "2025-06-01", taxable: -1000, igst: -180, docType: "credit_note" }];
+    const r = reconcileGstr2b(books as never, portal as never);
+    expect(r.matched.length + r.mismatched.length).toBeGreaterThanOrEqual(1);
+    expect(r.vendors.every((v) => v.itcAtRisk >= 0)).toBe(true);
+    expect(r.vendors.length).toBe(0);
+  });
+});

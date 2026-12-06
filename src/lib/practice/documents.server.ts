@@ -4,6 +4,7 @@
  * queue decisions. Every document, whatever its channel, goes through
  * `processExtraction`.
  */
+import { balanceCarries } from "./extract/layoutMemory";
 import { judgeOwnership, statementAccount } from "./extract/statementOwner";
 import { tieOut } from "./extract/bankSummary";
 import { checkStatement, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
@@ -486,6 +487,7 @@ async function processExtractionCore(
       ocr: practiceOcr(),
       pdfText: (b) => pdfText(b, password),
       pdfItems: (b) => pdfItems(b, password),
+      layouts: { find: async (fp) => (await import("./layoutStore.server")).findLayout(db, doc.ca_firm_id, fp) },
       sheetRows: kind === "xlsx" ? await capturingSheetReader(await loadSheetReader(), (r) => (firstSheetRows = r)) : undefined,
       sheetsAll: kind === "xlsx" ? await loadSheetsReader() : undefined,
     },
@@ -687,6 +689,14 @@ async function processExtractionCore(
   }
 
 
+  // Layout memory: a layout the AI read that passed the statement's own checks is remembered; one that stops tying is counted and, after
+  // two in a row, dropped. Counts and column positions only. A statement held for another client's name is not evidence about a layout.
+  if (side === "bank" && statementReport && (outcome.layoutCandidate || outcome.layoutMiss)) {
+    const passed = balanceCarries(statementReport) && statementReport.bankTie?.tied !== false && !statementReport.hold;
+    await (await import("./layoutStore.server")).recordLayoutUse(db, doc.ca_firm_id, outcome, passed);
+    if (outcome.layoutMiss) await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `A remembered statement layout did not hold for ${filename}; it was read by the AI instead.`);
+  }
+
   // Another client's statement: nothing is filed. A person moves it to the right client or says it is right. Until then no line of it
   // can reach this client's reconciliation or an approval.
   if (statementReport?.hold) {
@@ -705,7 +715,7 @@ async function processExtractionCore(
         review_count: 0,
         duplicate_count: 0,
         error_message: "This statement looks like it belongs to another client. Its lines are held.",
-        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, text_preview: outcome.sourceText.slice(0, 20_000), statement_check: statementReport, ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
+        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, read_by: outcome.readBy ?? null, text_preview: outcome.sourceText.slice(0, 20_000), statement_check: statementReport, ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
         extract_finished_at: new Date().toISOString(),
       })
       .eq("id", doc.id);
@@ -926,6 +936,8 @@ async function processExtractionCore(
         source:
           (doc.extracted as { source?: string } | null)?.source ?? "Manual",
         kind: outcome.kind,
+        // Who read the lines: the rules, the rules using a remembered layout, or the AI. Shown on the document.
+        read_by: outcome.readBy ?? null,
         text_preview: outcome.sourceText.slice(0, 20_000),
         // The account this statement is for, so a later statement of another account is never taken for a repeat of this one.
         ...(side === "bank" ? { account_no: statementAccount(outcome.sourceText ?? "", filename).accountNo } : {}),

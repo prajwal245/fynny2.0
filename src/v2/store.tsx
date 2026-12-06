@@ -124,6 +124,8 @@ export type Doc = {
   /** Is the bank statement correct and complete: balance chain, opening and closing, quiet stretches, overlap with earlier statements. */
   /** The period the statement's own header names. It can start earlier than its first line. */
   statementPeriod?: { from: string | null; to: string | null };
+  /** Who read the lines of a statement: the rules, the rules from a remembered layout, or the AI. */
+  readBy?: "rules" | "rules_remembered" | "ai";
   statementCheck?: import("@/lib/practice/extract/statementCheck").StatementCheck & { overlap: import("@/lib/practice/extract/statementCheck").Overlap | null; bankTie?: { tied: boolean | null; source: string }; hold?: { reason: string; suggested: { id: string; name: string } | null } };
   register?: { kind: string; label: string; entries: number; totals: { label: string; amount: number }[]; groups?: { key: string; amount: number; count: number }[]; checks?: { ok: boolean; label: string; detail: string }[]; note: string };
 };

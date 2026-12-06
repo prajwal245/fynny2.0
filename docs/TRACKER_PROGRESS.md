@@ -89,3 +89,14 @@ One section per tracker row: what was already there, what was added, the evidenc
 - DPDP: read-only; activity log gets the hash and counts only (test proves no line text in the log); CSV cells that start with = + - @ are made harmless.
 - No SQL needed. Samples: docs/evidence/day12/.
 - Gates: tsc clean; vitest 2134 passed, 101 skipped; real-file gate 15 passed.
+
+## Day 13 — Layout memory (done; needs one SQL file to be switched on)
+- What it does: when the AI reads a text-PDF bank statement and the result passes the checks, the column positions of that layout are remembered under a fingerprint (hash of the heading words and where they sit). The next statement with that fingerprint is read by rules from those positions with no reading call. If it does not tie, it is dropped for that statement and the AI reads it as before; two misses in a row drop the layout until the AI reads it again.
+- Gates before anything is remembered: (1) the rules, given the learned positions, reproduce the AI's lines exactly (same dates, amounts, directions); (2) the statement's own running balance carries through and the bank's printed totals tie. Gates before a remembered read is used: running balance carries through, the bank's printed counts and totals tie.
+- Shown per document: "Read by rules" / "Read by rules, using a remembered layout" / "Read by AI" (`ReadByNote`).
+- Stored: fingerprint + column positions in points, per firm, server-only table `ca_statement_layouts`. No text, no amounts, no names (tests assert it).
+- Proof (tests/unit/practice/layout-memory.test.ts): first statement read by the (stand-in) AI and layout learned; a second statement in the same layout read by rules with 0 reading calls and the same lines the rules read without memory; a statement that does not tie (the demo's one-line-missing copy) is NOT read from memory and goes to the AI; a drifted layout falls back to the AI.
+- Real statements (tests/unit/practice/layout-memory-real.test.ts, REAL_STATEMENTS): learned and reproduced exactly on 3 of 7 real PDF layouts (HDFC, Kotak, UBI). Not learned on 4 (ICICI: date and amount on different lines; two with too few located lines; one cash-credit layout): those stay on the existing path. So this speeds up some banks, not all. No claim beyond that.
+- Honest limits: the live AI is not wired in this environment (no key), so "AI reads once" is proven with a stand-in that returns the true lines. Statements read by Excel/CSV, scans and photos are not affected. A second opinion on the category of an unclear narration (extract_classify) can still use AI; only reading is saved.
+- SQL to apply once: supabase/migrations/20261206100000_statement_layouts.sql. Until then nothing is remembered and every statement is read as before.
+- Gates: tsc clean; vitest 2143 passed, 104 skipped; real-file gate 15 passed (unchanged results).

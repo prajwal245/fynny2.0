@@ -325,6 +325,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       sheet_names?: string[];
       sheet_name?: string;
       statement_period?: { from: string | null; to: string | null } | null;
+      read_by?: "rules" | "rules_remembered" | "ai" | null;
       statement_check?: import("./extract/statementCheck").StatementCheck & { overlap: import("./extract/statementCheck").Overlap | null; hold?: { reason: string; suggested: { id: string; name: string } | null } };
     };
     docName.set(r.id, r.original_filename ?? "Document");
@@ -366,6 +367,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       subject: r.gmail_subject ?? undefined,
       register: ex.register ?? undefined,
       statementCheck: ex.statement_check ?? undefined,
+      readBy: ex.read_by ?? undefined,
       statementPeriod: ex.statement_period ?? undefined,
       intake: intakeIssuesFor(r, ex, clientNameOf.get(r.business_id ?? "") ?? null, clientList, expectedMonth(r.request_id)),
       passwordSaved: withPassword.has(r.id) || undefined,

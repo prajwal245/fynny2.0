@@ -1,3 +1,4 @@
+import { ReadByNote } from "../components/ReadByNote";
 import { txnType, txnDirection } from "@/lib/practice/txnType";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -805,6 +806,7 @@ export default function DocumentsPage({
                 }}
               />
             )}
+            {active.statementCheck && active.side === "bank" && active.status !== "Processing" && active.status !== "Uploading" && <ReadByNote readBy={active.readBy} />}
             {active.statementCheck && active.side === "bank" && active.status !== "Processing" && active.status !== "Uploading" && <StatementCheckCard
                 report={active.statementCheck}
                 lineCount={active.rows.length || active.txnCount || 0}

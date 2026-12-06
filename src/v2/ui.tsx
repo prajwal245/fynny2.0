@@ -182,6 +182,16 @@ ${LIQUID_BUTTON_CSS}
   .v2-page-header h1 { font-size:21px !important; overflow-wrap:anywhere; }
 }
 }
+@media (max-width:760px){
+  /* Phones: the stacked table must fit the card, never keep its desktop width. */
+  .v2-table-stack, .v2-review-table.v2-table-stack { width:100% !important; min-width:0 !important; }
+  .v2-table-stack td { max-width:100%; overflow-wrap:anywhere; }
+  /* Touch targets: at least 44 px high, without changing how the controls look on a desktop. */
+  .v2 .v2-btn, .v2 .v2-input, .v2 select.v2-input { min-height:44px; }
+  .v2 .v2-icon-btn { width:44px; height:44px; }
+  .v2 .v2-nav a, .v2 .v2-nav button { min-height:44px; }
+  .v2 input[type="checkbox"], .v2 input[type="radio"] { width:22px; height:22px; margin:11px; }
+}
 @media (max-width:640px){
   .v2 main { padding:16px !important; }
   .v2 select.v2-input, .v2 input.v2-input { min-width:0 !important; max-width:100%; }

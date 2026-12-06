@@ -509,6 +509,14 @@ export const retryDuePracticeDocuments = createServerFn({ method: "POST" })
     }),
   );
 
+/** One tap on a held file: the exact reason, in plain words, as a chase to the client. */
+export const askPracticeClientToResend = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ document_id: uuid }).parse(d))
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => (await import("./intake/resend.server")).askClientToResend(db, ctx, data.document_id)),
+  );
+
 /* ── Precision audit: a partner checks a sample of what Recon matched on its own ── */
 
 export const startPracticePrecisionSample = createServerFn({ method: "POST" })

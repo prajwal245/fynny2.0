@@ -43,3 +43,8 @@ One section per tracker row: what was already there, what was added, the evidenc
 - **Where the numbers appear.** The value card and the sample panel. There is no separate Metrics screen in the product today; the Metrics sheet in the tracker is filled by hand from these figures.
 - **SQL to run:** `supabase/migrations/20261205110000_match_audits.sql`.
 - Tests: 2,083 passed, 96 skipped, 0 failed (7 new for the draw and the precision arithmetic, 2 on the demo pack).
+
+## Day 5: intake quality gate (5 Dec 2026)
+- Gate checks on arrival: wrong client, wrong month, blank, blurry or low-res scan, cut-off pages, duplicate, unreadable. Counts and codes only are stored (`intake_facts`).
+- A held file names the exact reason; "Ask client to send it again" builds the message from the finding and opens a chase (8 s undo before it leaves).
+- Evidence: 15 gate tests on real fixture files; full suite 2098 passed; real gate unchanged.

@@ -37,6 +37,7 @@ import { IntakePanel } from "../components/IntakePanel";
 import { BooksPanel } from "../components/BooksPanel";
 import { StatementCheckCard } from "../components/StatementCheckCard";
 import { UnlockFile } from "../components/UnlockFile";
+import { IntakeBanner } from "../components/IntakeBanner";
 import { isPasswordMessage } from "@/lib/practice/passwordFile";
 import { SourceIcon } from "../components/BrandIcons";
 import { Doc, Txn, useV2 } from "../store";
@@ -678,6 +679,8 @@ export default function DocumentsPage({
                 </div>
               </div>
             )}
+
+            {active.intake && active.intake.length > 0 && <IntakeBanner docId={active.id} issues={active.intake} canAsk={canSignOff} />}
 
             {active.passwordSaved && <SavedPassword id={active.id} allowed={canSignOff} />}
 

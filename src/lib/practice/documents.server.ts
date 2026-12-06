@@ -323,6 +323,8 @@ async function processExtractionCore(
 
   // A temporary failure (AI provider down, storage hiccup) is retried with
   // backoff by the schedule; a permanent one (password, unsupported file) is not.
+  // The file's bytes once downloaded, so a failure can record what was wrong with the file (counts and codes only).
+  let intakeBytes: Uint8Array | null = null;
   const failWith = async (message: string, code?: string, adminNote?: string) => {
     const retryAt = isRetryable({ code, message })
       ? nextAttemptAt(attempt)
@@ -335,6 +337,7 @@ async function processExtractionCore(
         error_message: message,
         extract_finished_at: new Date().toISOString(),
         extract_next_attempt_at: retryAt?.toISOString() ?? null,
+        extracted: { ...(doc.extracted ?? {}), intake_facts: await (await import("./intake/readFacts.server")).factsFromRead(intakeBytes, filename, { errorCode: code ?? null }).catch(() => null) },
       })
       .eq("id", doc.id);
     await logActivity(
@@ -364,6 +367,7 @@ async function processExtractionCore(
   let bytes: Uint8Array;
   try {
     bytes = await download(db, doc.storage_path);
+    intakeBytes = bytes;
   } catch (e) {
     return failWith((e as Error).message);
   }
@@ -926,6 +930,8 @@ async function processExtractionCore(
         // The account this statement is for, so a later statement of another account is never taken for a repeat of this one.
         ...(side === "bank" ? { account_no: statementAccount(outcome.sourceText ?? "", filename).accountNo } : {}),
         ...(statementReport ? { statement_check: statementReport } : {}),
+        // What the intake gate needs to judge the file later (counts and codes only; see intake/gate.ts).
+        intake_facts: await (await import("./intake/readFacts.server")).factsFromRead(bytes, filename, { text: outcome.sourceText ?? "", linesRead: rows.length, documentKind: outcome.documentKind ?? null }).catch(() => null),
         // What the file covers (the dates of its own lines) and, for a Tally export, whether it is a Day Book or one ledger's extract.
         // Every screen that asks "has the client sent it?" reads these, not the upload date.
         date_range: dateRangeOf(rows),

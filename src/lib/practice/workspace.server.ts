@@ -5,6 +5,7 @@
  */
 import { parsePeriod, signedAmount } from "./core";
 import { clientMeta, fetchAll, type Db, type FirmContext } from "./db.server";
+import { assessIntake, type IntakeFacts } from "./intake/gate";
 import { decisionPattern } from "./memory";
 import { REASON_LABELS, type ReasonCode } from "./recon/engine";
 import { kindOf } from "./exceptionKinds";
@@ -57,6 +58,26 @@ function chaseStatus(r: {
     return "Resolved";
   if (r.escalated_at || r.status === "escalated") return "Escalated";
   return (r.chaser_count ?? 0) > 0 ? "Following Up" : "Open";
+}
+
+/** What the intake gate finds wrong with a file, from the facts kept at arrival and the start of its text. Nothing for a file with no facts (an older upload). */
+export function intakeIssuesFor(
+  r: { original_filename: string | null; extract_status: string | null; classification?: string | null },
+  ex: { intake_facts?: Record<string, unknown> | null; text_preview?: string; statement_period?: { from: string | null; to: string | null } | null; statement_check?: { status?: string; hold?: { reason?: string } | null; headline?: string } | null },
+  clientName: string | null,
+  clients: { id: string; name: string }[],
+  month: string | null,
+) {
+  if (!ex.intake_facts || r.classification === "reference") return [];
+  const sp = ex.statement_period;
+  const sc = ex.statement_check;
+  const f: IntakeFacts = {
+    filename: r.original_filename ?? "this file", bytes: 1, kind: "other", ...(ex.intake_facts as object),
+    text: ex.text_preview ?? "",
+    stated: sp?.from && sp?.to ? { from: sp.from, to: sp.to } : null,
+    check: sc ? { status: sc.status === "fail" ? "fail" : sc.status === "pass" ? "pass" : "na", reason: sc.hold?.reason ?? sc.headline ?? null } : null,
+  } as IntakeFacts;
+  return assessIntake(f, { month, clientName, otherClients: clients, expectBankStatement: false });
 }
 
 export interface RowFilter { start?: string; end?: string; before?: string; after?: string }
@@ -141,7 +162,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       db
         .from("ca_document_extractions")
         .select(
-          "id, business_id, original_filename, source_type, extracted, review_state, extract_status, extract_started_at, extract_next_attempt_at, extract_attempts, side, file_kind, error_message, txn_count, review_count, duplicate_count, row_count, created_at, gmail_sender_email, gmail_subject, source_metadata",
+          "id, business_id, request_id, original_filename, source_type, extracted, review_state, extract_status, extract_started_at, extract_next_attempt_at, extract_attempts, side, file_kind, error_message, txn_count, review_count, duplicate_count, row_count, created_at, gmail_sender_email, gmail_subject, source_metadata",
         )
         .eq("ca_firm_id", f)
         .order("created_at", { ascending: false })
@@ -289,6 +310,12 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
   // Which documents hold a saved (encrypted) password; only the fact, never the password.
   const withPassword = await (await import("./filePasswords.server")).documentsWithPassword(db, f, (xRes.data ?? []).map((d) => d.id));
   const docName = new Map<string, string>();
+  // The month a client was asked for, when a file arrived against a chase or an upload link for it.
+  const requestMonth = new Map<string, string>();
+  for (const q of qRes.data ?? []) { try { if (q.period) requestMonth.set(q.id, parsePeriod(String(q.period)).start.slice(0, 7)); } catch { /* a period that is not a month */ } }
+  const expectedMonth = (requestId: string | null | undefined) => (requestId ? requestMonth.get(requestId) ?? null : null);
+  const clientNameOf = new Map((cRes.data ?? []).map((c) => [c.business_id as string, String(c.client_name ?? "")]));
+  const clientList = (cRes.data ?? []).map((c) => ({ id: c.business_id as string, name: String(c.client_name ?? "") }));
   const docs = (xRes.data ?? []).map((r) => {
     const ex = (r.extracted ?? {}) as {
       source?: string;
@@ -339,6 +366,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       register: ex.register ?? undefined,
       statementCheck: ex.statement_check ?? undefined,
       statementPeriod: ex.statement_period ?? undefined,
+      intake: intakeIssuesFor(r, ex, clientNameOf.get(r.business_id ?? "") ?? null, clientList, expectedMonth(r.request_id)),
       passwordSaved: withPassword.has(r.id) || undefined,
       sheetNames: ex.sheet_names,
       sheetChoice: ex.sheet_name,

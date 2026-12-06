@@ -105,6 +105,8 @@ export type Doc = {
   txnCount?: number;
   /** The file has more lines than are shown here. Reconciliation still uses all of them. */
   rowsTruncated?: boolean;
+  /** What the intake gate found wrong with the file on arrival, exactly, and what to ask the client for. */
+  intake?: import("@/lib/practice/intake/gate").IntakeIssue[];
   /** Lines outside the month first loaded are still coming (or are read when this file is opened). */
   rowsPartial?: boolean;
   /** The client sent this locked file with its password, kept encrypted; a partner or manager can show it. */

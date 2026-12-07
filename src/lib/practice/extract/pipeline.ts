@@ -31,6 +31,7 @@ import {
 } from "./table";
 import { isTallyXml, readTally } from "./tally";
 import { isCamt053, readCamt053 } from "./xmlOwner";
+import { isAgeingTable } from "./registers";
 import { balanceCarries, layoutFingerprint, learnLayout, reproduces } from "./layoutMemory";
 import { checkStatement } from "./statementCheck";
 import {
@@ -794,7 +795,7 @@ export async function runExtract(
       .slice(0, 2000)
       .map((r) => r.join(", "))
       .join("\n");
-    const unsupported = unsupportedReport(rows);
+    const unsupported = isAgeingTable(rows) ? null : unsupportedReport(rows);
     if (unsupported) return fail(kind, "unsupported_report", unsupported);
     const reg = asRegister(rows);
     if (reg) return reg;

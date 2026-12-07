@@ -10,10 +10,14 @@ const PREFS_KEY = "fynhelp.assist.v1";
 const CONFIG_KEY = "fynhelp.assist.config";
 const EVENT = "fynhelp:assist-prefs";
 
+/** The last choice made in this tab, used when the browser will not store it (private window, blocked site data), so the switch still holds until reload. */
+let memory: AssistPrefs | null = null;
+let storageBroken = false;
+
 export function loadPrefs(): AssistPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return { ...FRESH_PREFS, screens: {} };
+    if (!raw) return storageBroken && memory ? { ...memory } : { ...FRESH_PREFS, screens: {} };
     const p = JSON.parse(raw) as Partial<AssistPrefs>;
     return {
       enabled: p.enabled !== false,
@@ -21,14 +25,17 @@ export function loadPrefs(): AssistPrefs {
       screens: p.screens && typeof p.screens === "object" ? p.screens : {},
     };
   } catch {
-    return { ...FRESH_PREFS, screens: {} };
+    storageBroken = true;
+    return storageBroken && memory ? { ...memory } : { ...FRESH_PREFS, screens: {} };
   }
 }
 
 export function savePrefs(p: AssistPrefs) {
+  memory = { ...p };
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(p));
   } catch {
+    storageBroken = true;
     /* private mode: the choice lasts until reload */
   }
   try {

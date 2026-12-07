@@ -14,7 +14,8 @@ import { ageingReport } from "@/lib/practice/review/ageingReport";
 import { buildPartyMaster } from "@/lib/practice/review/partyMaster";
 import { booksTds, compareTds, matchDeductors, type As26, type As26Check } from "@/lib/practice/tax/tds";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 const toBase64 = async (f: File) => {
   const bytes = new Uint8Array(await f.arrayBuffer());
   let bin = "";

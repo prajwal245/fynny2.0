@@ -7,6 +7,7 @@ import type { Voucher } from "./dayBook";
 import { suggestLedgerMap, type Family } from "./ledgerMap";
 import type { TbLedger, TrialBalance } from "./trialBalance";
 
+import { rupees as inr } from "@/lib/format";
 export type YearCheckStatus = "findings" | "clear" | "blocked";
 export interface YearRow { ref: string; detail: string; amount?: number; date?: string; /** Running total of the difference, for month-by-month checks. */ cumulative?: number; /** The books figure and the return figure behind a difference. */ books?: number; other?: number }
 export interface YearCheck {
@@ -22,7 +23,7 @@ export interface YearCheck {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
 const ym = (d: string) => d.slice(0, 7);
 const TOL = 1;
 

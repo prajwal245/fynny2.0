@@ -11,6 +11,7 @@
  */
 import { toPaise } from "../core";
 
+import { dateLabel, rupees as inr } from "@/lib/format";
 export interface CheckRow {
   index: number;
   date: string;
@@ -55,7 +56,7 @@ export interface StatementCheck {
   checks: { ok: boolean | null; label: string; detail: string }[];
 }
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const signed = (r: CheckRow) => (r.direction === "in" ? 1 : -1) * toPaise(r.amount);
 
@@ -152,7 +153,7 @@ export function checkStatement(rowsIn: CheckRow[]): StatementCheck {
   const checks: StatementCheck["checks"] = [];
   checks.push(
     enough
-      ? { ok: breaks.length === 0, label: "Running balance", detail: breaks.length ? `${breaks.length} place${breaks.length === 1 ? "" : "s"} where the printed balance does not follow from the lines. First: line ${breaks[0]!.line} on ${breaks[0]!.date}.` : `All ${ordered.length} lines move the balance by exactly their amount.` }
+      ? { ok: breaks.length === 0, label: "Running balance", detail: breaks.length ? `${breaks.length} place${breaks.length === 1 ? "" : "s"} where the printed balance does not follow from the lines. First: line ${breaks[0]!.line} on ${dateLabel(breaks[0]!.date)}.` : `All ${ordered.length} lines move the balance by exactly their amount.` }
       : { ok: null, label: "Running balance", detail: withBalance < 2 ? "The statement has no balance column, so the lines could not be checked against it. Check the closing balance by hand." : `Only ${withBalance} of ${ordered.length} lines carry a balance, so the check is partial.` },
   );
   if (opening !== null && closing !== null && enough) {
@@ -160,13 +161,13 @@ export function checkStatement(rowsIn: CheckRow[]): StatementCheck {
     const ties = toPaise(implied) === toPaise(closing);
     checks.push({ ok: ties, label: "Opening and closing balance", detail: ties ? `Opening ${inr(opening / 100)} plus money in ${inr(totals.in)} less money out ${inr(totals.out)} gives the closing balance ${inr(closing)}.` : `Opening ${inr(opening / 100)} plus money in less money out is ${inr(implied)}, but the statement closes at ${inr(closing)}: ${inr(Math.abs(closing - implied))} is unaccounted for.` });
   }
-  checks.push({ ok: gaps.length === 0 && emptyMonths.length === 0, label: "Dates", detail: emptyMonths.length ? `No lines at all in ${emptyMonths.join(", ")}. A month or a page may be missing.` : gaps.length ? `${gaps.length} stretch${gaps.length === 1 ? "" : "es"} of more than ${GAP_DAYS} days with no line, the longest ${Math.max(...gaps.map((g) => g.days))} days (${[...gaps].sort((a, b) => b.days - a.days)[0]!.from} to ${[...gaps].sort((a, b) => b.days - a.days)[0]!.to}). Quiet accounts have these; a missing page looks the same.` : `Lines on every stretch of ${GAP_DAYS} days between ${dates[0]} and ${dates[dates.length - 1]}.` });
+  checks.push({ ok: gaps.length === 0 && emptyMonths.length === 0, label: "Dates", detail: emptyMonths.length ? `No lines at all in ${emptyMonths.join(", ")}. A month or a page may be missing.` : gaps.length ? `${gaps.length} stretch${gaps.length === 1 ? "" : "es"} of more than ${GAP_DAYS} days with no line, the longest ${Math.max(...gaps.map((g) => g.days))} days (${dateLabel([...gaps].sort((a, b) => b.days - a.days)[0]!.from)} to ${dateLabel([...gaps].sort((a, b) => b.days - a.days)[0]!.to)}). Quiet accounts have these; a missing page looks the same.` : `Lines on every stretch of ${GAP_DAYS} days between ${dateLabel(dates[0])} and ${dateLabel(dates[dates.length - 1])}.` });
 
   let status: StatementCheck["status"];
   let headline: string;
   if (breaks.length) {
     status = "fail";
-    headline = `The balance does not follow at ${breaks.length} place${breaks.length === 1 ? "" : "s"}. Line ${breaks[0]!.line} (${breaks[0]!.date}): expected ${inr(breaks[0]!.expected)}, the statement shows ${inr(breaks[0]!.printed)}.`;
+    headline = `The balance does not follow at ${breaks.length} place${breaks.length === 1 ? "" : "s"}. Line ${breaks[0]!.line} (${dateLabel(breaks[0]!.date)}): expected ${inr(breaks[0]!.expected)}, the statement shows ${inr(breaks[0]!.printed)}.`;
   } else if (!enough) {
     status = "unknown";
     headline = withBalance < 2 ? "No balance column, so the lines could not be checked." : `Only ${withBalance} of ${ordered.length} lines carry a balance.`;
@@ -175,7 +176,7 @@ export function checkStatement(rowsIn: CheckRow[]): StatementCheck {
     headline = `The balance follows on every line, but ${emptyMonths.length ? `there are no lines in ${emptyMonths.join(", ")}` : `there is a stretch of ${Math.max(...gaps.map((g) => g.days))} days with no line`}.`;
   } else {
     status = "pass";
-    headline = `Correct and complete: ${ordered.length} lines from ${dates[0]} to ${dates[dates.length - 1]}, opening ${inr((opening ?? 0) / 100)}, closing ${inr(closing ?? 0)}.`;
+    headline = `Correct and complete: ${ordered.length} lines from ${dateLabel(dates[0])} to ${dateLabel(dates[dates.length - 1])}, opening ${inr((opening ?? 0) / 100)}, closing ${inr(closing ?? 0)}.`;
   }
 
   return {
@@ -243,5 +244,5 @@ export function findOverlap(fresh: OverlapRow[], existing: OverlapRow[]): Overla
 
 export const overlapSentence = (o: Overlap, total: number): string | null =>
   o.count || o.differentBalance
-    ? `${o.count ? `${o.count} of ${total} lines (${o.from} to ${o.to}) are already in an earlier statement of this account and are counted once.` : ""}${o.differentBalance ? ` ${o.differentBalance} line${o.differentBalance === 1 ? " has" : "s have"} the same date and amount as an earlier line but a different balance, so ${o.differentBalance === 1 ? "it is" : "they are"} a separate transaction. Check ${o.differentBalance === 1 ? "it was" : "they were"} kept.` : ""}`.trim()
+    ? `${o.count ? `${o.count} of ${total} lines (${dateLabel(o.from)} to ${dateLabel(o.to)}) are already in an earlier statement of this account and are counted once.` : ""}${o.differentBalance ? ` ${o.differentBalance} line${o.differentBalance === 1 ? " has" : "s have"} the same date and amount as an earlier line but a different balance, so ${o.differentBalance === 1 ? "it is" : "they are"} a separate transaction. Check ${o.differentBalance === 1 ? "it was" : "they were"} kept.` : ""}`.trim()
     : null;

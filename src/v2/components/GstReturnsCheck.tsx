@@ -14,8 +14,9 @@ import { Download } from "lucide-react";
 import { readGstr3bPayment, detectWorkbook, monthsIn, readGstr3bAnnual, readJournalsGst, readPortalReport, readTallyRegister } from "@/lib/practice/gst/reports";
 import { checkReturns, readGstr1Json, readGstr3bJson, type Check, type Gstr1Read, type Gstr3bRead } from "@/lib/practice/gst/returns";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
+
+import { rupees as inr } from "@/lib/format";
 const TONE: Record<Check["status"], { tone: "good" | "bad" | "neutral"; label: string; icon: ReactNode }> = {
   agree: { tone: "good", label: "Agrees", icon: <CheckCircle2 size={16} color={V.green} /> },
   differs: { tone: "bad", label: "Differs", icon: <AlertTriangle size={16} color={V.maroon} /> },

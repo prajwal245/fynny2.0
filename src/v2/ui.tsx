@@ -8,6 +8,7 @@ import { motion, AnimatePresence, useIsPresent } from "framer-motion";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, X } from "lucide-react";
 import { LIQUID_BUTTON_CSS } from "@/lib/liquidButton";
 
+import { dateLabel, rupees } from "@/lib/format";
 /** Palette: red #D92B2B and #8E1B1F, cream #EADBC8, ink #141210, mist #FAF7F2. Green and amber are for status only. */
 /**
  * Every colour is a CSS variable, so the whole product switches between light (the default) and dark by
@@ -636,16 +637,9 @@ export function Tabs({ items, value, onChange }: { items: { value: string; label
   );
 }
 
-export function formatINR(n: number) {
-  const abs = Math.abs(n);
-  const paise = Math.round(abs * 100) % 100 !== 0;
-  const body = new Intl.NumberFormat("en-IN", paise ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }).format(abs);
-  return (n < 0 ? "−₹" : "₹") + body;
-}
-
-export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-}
+// One money format and one date format for the whole product: see src/lib/format.ts.
+export const formatINR = rupees;
+export const formatDate = dateLabel;
 
 
 /**

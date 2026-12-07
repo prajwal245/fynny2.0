@@ -1,3 +1,4 @@
+import { dateLabel, rupees } from "@/lib/format";
 /**
  * FynHelp v2 — report exports.
  * PDF is a real file built from the branded HTML (jsPDF); Print uses the
@@ -6,20 +7,14 @@
  */
 import type { Report } from "../store";
 
-// Same as the screen: ₹, paise kept when there are any (₹4,07,485.50 never becomes ₹4,07,486).
-const inr = (n: number) => {
-  const abs = Math.abs(n);
-  const paise = Math.round(abs * 100) % 100 !== 0;
-  const body = new Intl.NumberFormat("en-IN", paise ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }).format(abs);
-  return (n < 0 ? "−₹" : "₹") + body;
-};
+const inr = rupees;
 const statusOf = (report: Report) =>
   report.signedOff
     ? `Signed off by ${report.signedOff.by} on ${day(report.signedOff.at)}`
     : report.correction
       ? `Correction requested: ${report.correction.note}`
       : "Awaiting partner sign off";
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+const day = (iso: string) => dateLabel(iso);
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c] as string));
 
 /** branded: Firm and Scale (and the trial) put the firm's name in the footer; Essential says "Prepared with FynHelp". */

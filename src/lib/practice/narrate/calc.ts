@@ -8,6 +8,7 @@
 import { formatRupees, round2, sumRupees, toPaise, type Period } from "../core";
 import { BANK_CHARGE_MAX_RUPEES } from "../extract/classify";
 
+import { rupees as inr } from "@/lib/format";
 export interface NarrateTxn {
   id: string;
   side: "bank" | "books";
@@ -306,7 +307,7 @@ export interface Insight {
   source: string;
 }
 
-const inr = (n: number) => formatRupees(Math.abs(n));
+
 const sourceLabel = (ids: string[]) =>
   `${ids.length} transaction${ids.length === 1 ? "" : "s"}`;
 

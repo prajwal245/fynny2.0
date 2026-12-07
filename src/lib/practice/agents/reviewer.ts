@@ -4,6 +4,7 @@
  */
 import type { CloseFacts } from "../close/steps";
 
+import { rupees as inr } from "@/lib/format";
 export type FindingSeverity = "check" | "note";
 export type FindingWhere =
   "documents" | "recon" | "exceptions" | "review" | "close" | "mis" | "gst";
@@ -35,7 +36,7 @@ export const SWING_SHARE = 0.5;
 export const SWING_MIN_INR = 100_000;
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
 
 export function reviewBeforeSignOff(i: ReviewInput): {
   findings: Finding[];

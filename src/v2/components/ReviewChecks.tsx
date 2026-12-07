@@ -8,7 +8,8 @@ import type { ReviewChecks as Result } from "@/lib/practice/reviewChecks.server"
 import { workbookBytes, type SheetSpec } from "@/lib/practice/review/workpaper";
 import { adjustmentSheet, ADJ_FLAG_LABEL, cashSheet, ledgerMapSheet } from "@/lib/practice/review/workpapers";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 const FLAG = ADJ_FLAG_LABEL;
 
 const save = (name: string, bytes: Uint8Array) => {

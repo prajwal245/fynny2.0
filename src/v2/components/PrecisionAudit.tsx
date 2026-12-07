@@ -5,9 +5,10 @@ import { V } from "../ui";
 import { getPracticePrecisionSample, markPracticePrecisionAudit, startPracticePrecisionSample } from "@/lib/practice/practice.functions";
 import { Compare, Kit, SidePanel, StatStrip, StatusPill } from "./kit/Kit";
 
+import { rupees as inr } from "@/lib/format";
 type Sample = Awaited<ReturnType<typeof startPracticePrecisionSample>>;
 type Item = Sample["items"][number];
-const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
 
 const side = (title: string, l: { date: string; description: string; counterparty: string | null; amount: number; direction: string } | null) => ({

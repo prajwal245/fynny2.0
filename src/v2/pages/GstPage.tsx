@@ -15,7 +15,8 @@ import GstLedgerLoops from "../components/GstLedgerLoops";
 import { getPracticeDayBookPurchases, getPracticeGstFiles } from "@/lib/practice/practice.functions";
 import { getPracticeDocumentUrl, saveGstResult } from "@/lib/practice/practice.functions";
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 type Loaded = { name: string; read: ReadInvoices } | null;
 
 function Drop({ title, hint, accept, loaded, busy, onFile, onClear }: { title: string; hint: string; accept: string; loaded: Loaded; busy: boolean; onFile: (f: File) => void; onClear: () => void }) {

@@ -27,7 +27,6 @@ import {
   Receipt,
   FileQuestion,
   BookOpenCheck,
-  Sparkles,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import FynLogo from "@/components/FynLogo";
@@ -99,7 +98,7 @@ ${LIQUID_BUTTON_CSS}
 .fh-hero-cta { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:28px; }
 .fh-proof { margin-top:16px; font-size:13.5px; color:${C.muted}; }
 .fh-stage { position:relative; }
-.fh-fc, .fh-fl, .fh-spark { display:none; }
+.fh-fc, .fh-fl { display:none; }
 .fh-chips { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
 .fh-chip { display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:500; padding:7px 12px; border-radius:999px; background:#fff; border:1px solid ${C.line}; color:${C.ink}; box-shadow:0 6px 16px -12px rgba(23,18,8,.4); }
 .fh-chip svg { color:${C.coral}; }
@@ -109,7 +108,7 @@ ${LIQUID_BUTTON_CSS}
   .fh-fl path { fill:none; stroke:rgba(23,18,8,.22); stroke-width:1; stroke-dasharray:3 4; vector-effect:non-scaling-stroke; }
   .fh-fc { display:block; position:absolute; z-index:1; width:212px; text-align:left; background:#fff; border:1px solid ${C.line}; border-radius:16px; padding:13px 14px; box-shadow:0 22px 40px -26px rgba(23,18,8,.45), 0 4px 10px -6px rgba(23,18,8,.12); animation:fh-float 7s ease-in-out infinite; }
   .fh-fc .top { display:flex; align-items:center; gap:10px; }
-  .fh-fc .ic { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; flex:0 0 auto; color:#fff; }
+  .fh-fc .ic { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; flex:0 0 auto; background:linear-gradient(160deg,#fff,var(--t) 220%); color:var(--c); box-shadow:inset 0 0 0 1px rgba(23,18,8,.08), 0 1px 2px rgba(23,18,8,.06); }
   .fh-fc b { display:block; font-size:14px; letter-spacing:-.01em; color:${C.ink}; }
   .fh-fc small { display:block; font-size:12px; color:${C.muted}; margin-top:1px; }
   .fh-fc .st { display:inline-flex; align-items:center; gap:5px; margin-top:10px; font-size:11.5px; font-weight:600; padding:4px 9px; border-radius:999px; }
@@ -119,11 +118,9 @@ ${LIQUID_BUTTON_CSS}
   .fh-fc.b { left:34px; top:176px; animation-delay:-2.4s; }
   .fh-fc.c { right:0; top:20px; animation-delay:-1.2s; }
   .fh-fc.d { right:30px; top:184px; animation-delay:-3.6s; }
-  .fh-spark { display:block; position:absolute; z-index:1; left:50%; top:-26px; margin-left:-14px; color:${C.coral}; animation:fh-spin 9s linear infinite; }
 }
 @keyframes fh-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-9px); } }
-@keyframes fh-spin { to { transform:rotate(360deg); } }
-@media (prefers-reduced-motion:reduce){ .fh-fc, .fh-spark { animation:none !important; } }
+@media (prefers-reduced-motion:reduce){ .fh-fc { animation:none !important; } }
 
 /* ── SHOWCASE BAND ── */
 .fh-band-wrap { padding:0 22px; }
@@ -562,21 +559,20 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
                 <path d="M788 64 C 730 64, 710 90, 682 116" />
                 <path d="M754 228 C 710 228, 700 196, 678 176" />
               </svg>
-              <Sparkles className="fh-spark" size={28} aria-hidden="true" />
               <div className="fh-fc a" aria-hidden="true">
-                <div className="top"><span className="ic" style={{ background: C.maroon }}><Landmark size={17} /></span><span><b>Bank statement</b><small>Checked against its own totals</small></span></div>
+                <div className="top"><span className="ic" style={{ "--c": C.maroon, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><Landmark size={18} strokeWidth={1.6} /></span><span><b>Bank statement</b><small>Checked against its own totals</small></span></div>
                 <span className="st ok"><Check size={12} /> Ties to the bank</span>
               </div>
               <div className="fh-fc b" aria-hidden="true">
-                <div className="top"><span className="ic" style={{ background: C.ink }}><Receipt size={17} /></span><span><b>GST match</b><small>Books against GSTR-2B</small></span></div>
+                <div className="top"><span className="ic" style={{ "--c": C.ink, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><Receipt size={18} strokeWidth={1.6} /></span><span><b>GST match</b><small>Books against GSTR-2B</small></span></div>
                 <span className="st wait">Differences listed for you</span>
               </div>
               <div className="fh-fc c" aria-hidden="true">
-                <div className="top"><span className="ic" style={{ background: C.coral }}><FileQuestion size={17} /></span><span><b>Missing document</b><small>Held and named, then chased</small></span></div>
+                <div className="top"><span className="ic" style={{ "--c": C.coral, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><FileQuestion size={18} strokeWidth={1.6} /></span><span><b>Missing document</b><small>Held and named, then chased</small></span></div>
                 <span className="st wait">Waiting on the client</span>
               </div>
               <div className="fh-fc d" aria-hidden="true">
-                <div className="top"><span className="ic" style={{ background: C.green }}><BookOpenCheck size={17} /></span><span><b>Closing entry</b><small>Drafted, not posted</small></span></div>
+                <div className="top"><span className="ic" style={{ "--c": C.green, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><BookOpenCheck size={18} strokeWidth={1.6} /></span><span><b>Closing entry</b><small>Drafted, not posted</small></span></div>
                 <span className="st ok"><Check size={12} /> Ready for your sign-off</span>
               </div>
 
@@ -603,10 +599,10 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
                 </DemoLink>
               </div>
               <div className="fh-chips" aria-label="Agents">
-                <span className="fh-chip"><Landmark size={14} /> Bank reconciliation</span>
-                <span className="fh-chip"><Receipt size={14} /> GST match</span>
-                <span className="fh-chip"><FileQuestion size={14} /> Document chasing</span>
-                <span className="fh-chip"><BookOpenCheck size={14} /> Closing entries</span>
+                <span className="fh-chip"><Landmark size={14} strokeWidth={1.7} /> Bank reconciliation</span>
+                <span className="fh-chip"><Receipt size={14} strokeWidth={1.7} /> GST match</span>
+                <span className="fh-chip"><FileQuestion size={14} strokeWidth={1.7} /> Document chasing</span>
+                <span className="fh-chip"><BookOpenCheck size={14} strokeWidth={1.7} /> Closing entries</span>
               </div>
               <div className="fh-proof">Built with practising CAs · Works with Tally and Zoho Books</div>
             </div>

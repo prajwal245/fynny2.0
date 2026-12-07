@@ -41,6 +41,12 @@ export async function readGstFile(file: File): Promise<ReadInvoices> {
       // A plain register has one table. The portal workbook has B2B and credit notes: keep reading those two, not the summary or exempt sheets.
       if (!/b2b|cdn/i.test(sheet)) break;
     }
+    if (!all.invoices.length) {
+      // C14: a Day Book lists vouchers, not invoices. Say so and say where it is read, instead of "no invoice table".
+      const top = wb.SheetNames.flatMap((n) => sheetRows(XLSX as never, wb.Sheets[n]!).slice(0, 12).map((r) => r.join(" "))).join(" ");
+      if (/\bday ?book\b/i.test(top) || (/particulars/i.test(top) && /vch\s*type|voucher type/i.test(top)))
+        return empty("This is a Tally Day Book: it lists vouchers, not invoices. Upload it on Documents, then choose the client and month above and use Fill from Day Book, which reads sales and purchase vouchers by voucher type.");
+    }
     if (!all.invoices.length) return empty("No invoice table found in this file. It needs a heading row with the invoice number and the taxable value or tax columns.");
     return all;
   } catch (e) {

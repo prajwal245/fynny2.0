@@ -1214,7 +1214,7 @@ function rememberedLayoutProblem(got: NonNullable<ReturnType<typeof rowsFromPosi
   if (got.rows.length < 3) return "Fewer than 3 lines were read with the remembered layout.";
   const usable = got.rows.filter((r) => r.date && r.amount && r.direction);
   if (usable.length !== got.rows.length) return "Some lines had no date, amount or direction.";
-  const check = checkStatement(usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })));
+  const check = checkStatement(usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null, flagged: r.parse_issues?.find((i) => /both filled/.test(i)) })));
   // A remembered read must be proven, not merely plausible: the running balance has to carry through every line.
   if (!balanceCarries(check)) return `The running balance does not carry through (${check.status}): ${check.headline}`;
   const tie = tieOut(summary, { lines: usable.map((r) => ({ amount: r.amount!, direction: r.direction! })), opening: check.opening, closing: check.closing });

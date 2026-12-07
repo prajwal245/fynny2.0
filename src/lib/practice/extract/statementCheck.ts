@@ -18,6 +18,8 @@ export interface CheckRow {
   amount: number;
   direction: "in" | "out";
   balance: number | null;
+  /** The reader already flagged this line (for example Debit and Credit both filled). */
+  flagged?: string;
 }
 
 export interface BalanceBreak {
@@ -114,6 +116,7 @@ export function checkStatement(rowsIn: CheckRow[]): StatementCheck {
           printed: bal / 100,
           difference: diff / 100,
           note:
+            r.flagged ? `This line was flagged when it was read: ${r.flagged}. That is the likely reason the balance does not follow.` :
             Math.abs(diff) === 2 * toPaise(r.amount)
               ? `The balance moved the other way. This line was probably read as ${r.direction === "in" ? "money in" : "money out"} but is ${r.direction === "in" ? "money out" : "money in"}.`
               : diff > 0

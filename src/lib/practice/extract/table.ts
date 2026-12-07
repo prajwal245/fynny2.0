@@ -320,6 +320,7 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       if (n > 0) out.push(row);
     });
   };
+  let skippingVoucher = false;
   for (let r = map.headerRow + 1; r < rows.length; r++) {
     const row = rows[r];
     const rawText = header
@@ -344,6 +345,8 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       const c = num(cell(row, map.credit));
       if (d > 0 || c > 0) voucher.legs.push({ ledger: rawDescription, debit: d, credit: c });
     }
+    // N3: lines under a voucher that is not a bank movement (a sale, a journal) belong to that voucher, not to the bank line above it.
+    if (dayBook && (date || vchTypeCell)) skippingVoucher = NON_BANK_VCH.test(vchTypeCell);
     if (dayBook && NON_BANK_VCH.test(vchTypeCell)) continue;
     let signed = round2(
       normaliseAmount(
@@ -369,7 +372,14 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
     if (!date && signed === 0) {
       // Continuation of a multi-line narration: keep the text, attach it upward.
       const text = row.filter(Boolean).join(" ").trim();
+      if (dayBook && skippingVoucher) continue;
       const prev = out[out.length - 1];
+      // C2: a line with no date that carries a balance figure is a line of its own with the date missing, not a wrapped narration.
+      if (prev && text && cell(row, map.balance) && parseMoneyCell(cell(row, map.balance)).value > 0 && !SUMMARY_LINE.test(text)) {
+        prev.parse_issues.push(`The next line has no date and carries a balance (${text.slice(0, 80)}); it was not merged`);
+        prev.parse_confidence = Math.min(prev.parse_confidence ?? 1, 0.5);
+        continue;
+      }
       if (prev && text && !SUMMARY_LINE.test(text)) {
         prev.description = `${prev.description} ${text}`.trim();
         prev.raw_text = `${prev.raw_text} | ${text}`;
@@ -389,9 +399,15 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       issues.push(`Date "${dateCell}" could not be read`);
       confidence = 0.3;
     }
+    // C5: Debit and Credit both filled is not a negative amount. Say so; do not guess.
+    if (parseMoneyCell(cell(row, map.debit)).value > 0 && parseMoneyCell(cell(row, map.credit)).value > 0) {
+      issues.push("Debit and Credit are both filled on this line; check which is right");
+      confidence = Math.min(confidence, 0.3);
+    }
+    // C4: "85,000 Cr" and "(500)" declare their own direction; only a bare number is an assumption.
     if (
       unsignedSingleColumn &&
-      parseMoneyCell(cell(row, map.amount)).sign !== -1
+      !/\b(dr|cr|debit|credit)\b|^\(.*\)$|^-|-$/i.test(cell(row, map.amount).trim())
     ) {
       issues.push(
         "Statement has one unsigned amount column; money in/out was assumed",

@@ -111,6 +111,43 @@ export function misBucket(t: Line, own?: OwnAccounts | null): MisBucket {
   return "expense";
 }
 
+const GENERIC_PARTY = /^(cash|bank|sundry|suspense|unknown|na|nil)$/i;
+const partyKey = (n: string | null | undefined) => norm(String(n ?? "")).split(" ").filter((w) => !WEAK.has(w)).join(" ");
+
+/**
+ * Money that comes back from a party we paid an advance to is that advance coming back, not a sale; money paid back to a party that
+ * advanced to us is the same. Both net inside the advances lines. Needs the same named party on both sides, and a return never
+ * exceeds what was advanced, so a genuine sale to a party we also advanced to stays revenue. Pure; returns the lines it moved.
+ */
+export function relinkAdvanceReturns(
+  lines: { id: string; direction: "in" | "out"; amount: number; counterparty: string | null; txn_date?: string }[],
+  bucketOf: Map<string, MisBucket>,
+): string[] {
+  const moved: string[] = [];
+  const pass = (advance: MisBucket, back: "in" | "out") => {
+    const pool = new Map<string, number>();
+    for (const l of lines) {
+      if (bucketOf.get(l.id) !== advance) continue;
+      const k = partyKey(l.counterparty);
+      if (k.length >= 4 && !GENERIC_PARTY.test(k)) pool.set(k, (pool.get(k) ?? 0) + l.amount);
+    }
+    const sorted = [...lines].sort((a, b) => String(a.txn_date ?? "").localeCompare(String(b.txn_date ?? "")));
+    for (const l of sorted) {
+      const b = bucketOf.get(l.id);
+      if (l.direction !== back || (b !== "revenue" && b !== "expense" && b !== "refund")) continue;
+      const k = partyKey(l.counterparty);
+      const left = pool.get(k);
+      if (left === undefined || l.amount > left + 0.5) continue;
+      pool.set(k, left - l.amount);
+      bucketOf.set(l.id, advance);
+      moved.push(l.id);
+    }
+  };
+  pass("advance_paid", "in");
+  pass("advance_received", "out");
+  return moved;
+}
+
 export interface Settlement {
   key: string;
   /** Net amount paid into the bank. */

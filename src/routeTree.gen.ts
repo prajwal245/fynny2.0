@@ -124,7 +124,6 @@ import { Route as ApiPublicEmailPreferencesRouteImport } from './routes/api/publ
 import { Route as ApiPublicPracticeTickRouteImport } from './routes/api/public/practice-tick'
 import { Route as ApiPublicPressIngestRouteImport } from './routes/api/public/press-ingest'
 import { Route as ApiPublicRazorpayWebhookRouteImport } from './routes/api/public/razorpay-webhook'
-import { Route as ApiWebhooksUnsiloedRouteImport } from './routes/api/webhooks/unsiloed'
 import { Route as ApiPublicTallyHelloRouteImport } from './routes/api/public/tally-hello'
 import { Route as ApiPublicTallyLedgerRouteImport } from './routes/api/public/tally-ledger'
 import { Route as ApiPublicTallyLedgersRouteImport } from './routes/api/public/tally-ledgers'
@@ -133,6 +132,7 @@ import { Route as ApiPublicTallyPairRouteImport } from './routes/api/public/tall
 import { Route as ApiPublicTallyResultRouteImport } from './routes/api/public/tally-result'
 import { Route as ApiPublicUploadLinkRouteImport } from './routes/api/public/upload-link'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp-webhook'
+import { Route as ApiWebhooksUnsiloedRouteImport } from './routes/api/webhooks/unsiloed'
 import { Route as AppClientsIndexRouteImport } from './routes/app/clients.index'
 import { Route as AppClientsClientIdRouteImport } from './routes/app/clients.$clientId'
 import { Route as AppReportsIndexRouteImport } from './routes/app/reports.index'
@@ -830,12 +830,6 @@ const ApiPublicRazorpayWebhookRoute =
     path: '/api/public/razorpay-webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiWebhooksUnsiloedRoute =
-  ApiWebhooksUnsiloedRouteImport.update({
-    id: '/api/webhooks/unsiloed',
-    path: '/api/webhooks/unsiloed',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPublicTallyHelloRoute = ApiPublicTallyHelloRouteImport.update({
   id: '/api/public/tally-hello',
   path: '/api/public/tally-hello',
@@ -877,6 +871,11 @@ const ApiPublicWhatsappWebhookRoute =
     path: '/api/public/whatsapp-webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiWebhooksUnsiloedRoute = ApiWebhooksUnsiloedRouteImport.update({
+  id: '/api/webhooks/unsiloed',
+  path: '/api/webhooks/unsiloed',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppClientsIndexRoute = AppClientsIndexRouteImport.update({
   id: '/clients/',
   path: '/clients/',
@@ -1587,7 +1586,6 @@ export interface FileRoutesByFullPath {
   '/api/public/practice-tick': typeof ApiPublicPracticeTickRoute
   '/api/public/press-ingest': typeof ApiPublicPressIngestRoute
   '/api/public/razorpay-webhook': typeof ApiPublicRazorpayWebhookRoute
-  '/api/webhooks/unsiloed': typeof ApiWebhooksUnsiloedRoute
   '/api/public/tally-hello': typeof ApiPublicTallyHelloRoute
   '/api/public/tally-ledger': typeof ApiPublicTallyLedgerRoute
   '/api/public/tally-ledgers': typeof ApiPublicTallyLedgersRoute
@@ -1596,6 +1594,7 @@ export interface FileRoutesByFullPath {
   '/api/public/tally-result': typeof ApiPublicTallyResultRoute
   '/api/public/upload-link': typeof ApiPublicUploadLinkRoute
   '/api/public/whatsapp-webhook': typeof ApiPublicWhatsappWebhookRoute
+  '/api/webhooks/unsiloed': typeof ApiWebhooksUnsiloedRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/reports/$reportId': typeof AppReportsReportIdRoute
   '/shared/mis/$token': typeof SharedMisTokenRoute
@@ -1807,7 +1806,6 @@ export interface FileRoutesByTo {
   '/api/public/practice-tick': typeof ApiPublicPracticeTickRoute
   '/api/public/press-ingest': typeof ApiPublicPressIngestRoute
   '/api/public/razorpay-webhook': typeof ApiPublicRazorpayWebhookRoute
-  '/api/webhooks/unsiloed': typeof ApiWebhooksUnsiloedRoute
   '/api/public/tally-hello': typeof ApiPublicTallyHelloRoute
   '/api/public/tally-ledger': typeof ApiPublicTallyLedgerRoute
   '/api/public/tally-ledgers': typeof ApiPublicTallyLedgersRoute
@@ -1816,6 +1814,7 @@ export interface FileRoutesByTo {
   '/api/public/tally-result': typeof ApiPublicTallyResultRoute
   '/api/public/upload-link': typeof ApiPublicUploadLinkRoute
   '/api/public/whatsapp-webhook': typeof ApiPublicWhatsappWebhookRoute
+  '/api/webhooks/unsiloed': typeof ApiWebhooksUnsiloedRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/reports/$reportId': typeof AppReportsReportIdRoute
   '/shared/mis/$token': typeof SharedMisTokenRoute
@@ -2038,7 +2037,6 @@ export interface FileRoutesById {
   '/api/public/practice-tick': typeof ApiPublicPracticeTickRoute
   '/api/public/press-ingest': typeof ApiPublicPressIngestRoute
   '/api/public/razorpay-webhook': typeof ApiPublicRazorpayWebhookRoute
-  '/api/webhooks/unsiloed': typeof ApiWebhooksUnsiloedRoute
   '/api/public/tally-hello': typeof ApiPublicTallyHelloRoute
   '/api/public/tally-ledger': typeof ApiPublicTallyLedgerRoute
   '/api/public/tally-ledgers': typeof ApiPublicTallyLedgersRoute
@@ -2047,6 +2045,7 @@ export interface FileRoutesById {
   '/api/public/tally-result': typeof ApiPublicTallyResultRoute
   '/api/public/upload-link': typeof ApiPublicUploadLinkRoute
   '/api/public/whatsapp-webhook': typeof ApiPublicWhatsappWebhookRoute
+  '/api/webhooks/unsiloed': typeof ApiWebhooksUnsiloedRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/reports/$reportId': typeof AppReportsReportIdRoute
   '/shared/mis/$token': typeof SharedMisTokenRoute
@@ -2265,7 +2264,6 @@ export interface FileRouteTypes {
     | '/api/public/practice-tick'
     | '/api/public/press-ingest'
     | '/api/public/razorpay-webhook'
-    | '/api/webhooks/unsiloed'
     | '/api/public/tally-hello'
     | '/api/public/tally-ledger'
     | '/api/public/tally-ledgers'
@@ -2274,6 +2272,7 @@ export interface FileRouteTypes {
     | '/api/public/tally-result'
     | '/api/public/upload-link'
     | '/api/public/whatsapp-webhook'
+    | '/api/webhooks/unsiloed'
     | '/app/clients/$clientId'
     | '/app/reports/$reportId'
     | '/shared/mis/$token'
@@ -2485,7 +2484,6 @@ export interface FileRouteTypes {
     | '/api/public/practice-tick'
     | '/api/public/press-ingest'
     | '/api/public/razorpay-webhook'
-    | '/api/webhooks/unsiloed'
     | '/api/public/tally-hello'
     | '/api/public/tally-ledger'
     | '/api/public/tally-ledgers'
@@ -2494,6 +2492,7 @@ export interface FileRouteTypes {
     | '/api/public/tally-result'
     | '/api/public/upload-link'
     | '/api/public/whatsapp-webhook'
+    | '/api/webhooks/unsiloed'
     | '/app/clients/$clientId'
     | '/app/reports/$reportId'
     | '/shared/mis/$token'
@@ -2715,7 +2714,6 @@ export interface FileRouteTypes {
     | '/api/public/practice-tick'
     | '/api/public/press-ingest'
     | '/api/public/razorpay-webhook'
-    | '/api/webhooks/unsiloed'
     | '/api/public/tally-hello'
     | '/api/public/tally-ledger'
     | '/api/public/tally-ledgers'
@@ -2724,6 +2722,7 @@ export interface FileRouteTypes {
     | '/api/public/tally-result'
     | '/api/public/upload-link'
     | '/api/public/whatsapp-webhook'
+    | '/api/webhooks/unsiloed'
     | '/app/clients/$clientId'
     | '/app/reports/$reportId'
     | '/shared/mis/$token'
@@ -2865,7 +2864,6 @@ export interface RootRouteChildren {
   ApiPublicPracticeTickRoute: typeof ApiPublicPracticeTickRoute
   ApiPublicPressIngestRoute: typeof ApiPublicPressIngestRoute
   ApiPublicRazorpayWebhookRoute: typeof ApiPublicRazorpayWebhookRoute
-  ApiWebhooksUnsiloedRoute: typeof ApiWebhooksUnsiloedRoute
   ApiPublicTallyHelloRoute: typeof ApiPublicTallyHelloRoute
   ApiPublicTallyLedgerRoute: typeof ApiPublicTallyLedgerRoute
   ApiPublicTallyLedgersRoute: typeof ApiPublicTallyLedgersRoute
@@ -2874,6 +2872,7 @@ export interface RootRouteChildren {
   ApiPublicTallyResultRoute: typeof ApiPublicTallyResultRoute
   ApiPublicUploadLinkRoute: typeof ApiPublicUploadLinkRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
+  ApiWebhooksUnsiloedRoute: typeof ApiWebhooksUnsiloedRoute
   SharedMisTokenRoute: typeof SharedMisTokenRoute
   ApiIntegrationsZohoCallbackRoute: typeof ApiIntegrationsZohoCallbackRoute
   CaIntegrationsGmailCallbackRoute: typeof CaIntegrationsGmailCallbackRoute
@@ -3686,13 +3685,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicRazorpayWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/webhooks/unsiloed': {
-      id: '/api/webhooks/unsiloed'
-      path: '/api/webhooks/unsiloed'
-      fullPath: '/api/webhooks/unsiloed'
-      preLoaderRoute: typeof ApiWebhooksUnsiloedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/tally-hello': {
       id: '/api/public/tally-hello'
       path: '/api/public/tally-hello'
@@ -3747,6 +3739,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/whatsapp-webhook'
       fullPath: '/api/public/whatsapp-webhook'
       preLoaderRoute: typeof ApiPublicWhatsappWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/unsiloed': {
+      id: '/api/webhooks/unsiloed'
+      path: '/api/webhooks/unsiloed'
+      fullPath: '/api/webhooks/unsiloed'
+      preLoaderRoute: typeof ApiWebhooksUnsiloedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/clients/': {
@@ -5006,7 +5005,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicPracticeTickRoute: ApiPublicPracticeTickRoute,
   ApiPublicPressIngestRoute: ApiPublicPressIngestRoute,
   ApiPublicRazorpayWebhookRoute: ApiPublicRazorpayWebhookRoute,
-  ApiWebhooksUnsiloedRoute: ApiWebhooksUnsiloedRoute,
   ApiPublicTallyHelloRoute: ApiPublicTallyHelloRoute,
   ApiPublicTallyLedgerRoute: ApiPublicTallyLedgerRoute,
   ApiPublicTallyLedgersRoute: ApiPublicTallyLedgersRoute,
@@ -5015,6 +5013,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicTallyResultRoute: ApiPublicTallyResultRoute,
   ApiPublicUploadLinkRoute: ApiPublicUploadLinkRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,
+  ApiWebhooksUnsiloedRoute: ApiWebhooksUnsiloedRoute,
   SharedMisTokenRoute: SharedMisTokenRoute,
   ApiIntegrationsZohoCallbackRoute: ApiIntegrationsZohoCallbackRoute,
   CaIntegrationsGmailCallbackRoute: CaIntegrationsGmailCallbackRoute,

@@ -30,6 +30,7 @@ import {
   isTallyLedger,
 } from "./table";
 import { isTallyXml, readTally } from "./tally";
+import { isCamt053, readCamt053 } from "./xmlOwner";
 import { balanceCarries, layoutFingerprint, learnLayout, reproduces } from "./layoutMemory";
 import { checkStatement } from "./statementCheck";
 import {
@@ -801,6 +802,15 @@ export async function runExtract(
       input = { ...input, side: "books" };
     parsed = rowsFromTable(rows, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
+  } else if (kind === "tally_xml" && isCamt053(decodeText(input.bytes))) {
+    // A bank's ISO 20022 statement: read by rules, with its holder and account written at the top so the ownership check can see them.
+    const raw = decodeText(input.bytes);
+    const c = readCamt053(raw);
+    if (!c.rows.length) return fail(kind, "no_rows", "This bank statement (camt.053) has no entries in it.");
+    input = { ...input, side: "bank" };
+    sourceText = `${c.holder ? `Account Name: ${c.holder}\n` : ""}${c.account ? `Account Number: ${c.account}\n` : ""}${c.opening !== null ? `Opening balance: ${c.opening}\n` : ""}${raw}`;
+    parsed = c.rows;
+    documentKind = "bank_statement";
   } else if (kind === "tally_xml") {
     sourceText = decodeText(input.bytes);
     try {

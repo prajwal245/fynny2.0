@@ -5,7 +5,8 @@
  * `processExtraction`.
  */
 import { balanceCarries } from "./extract/layoutMemory";
-import { judgeOwnership, statementAccount } from "./extract/statementOwner";
+import { compareOwner, judgeOwnership, statementAccount } from "./extract/statementOwner";
+import { tallyCompanyName } from "./extract/xmlOwner";
 import { tieOut } from "./extract/bankSummary";
 import { checkStatement, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
@@ -705,7 +706,19 @@ async function processExtractionCore(
 
   // Another client's statement: nothing is filed. A person moves it to the right client or says it is right. Until then no line of it
   // can reach this client's reconciliation or an approval.
-  if (statementReport?.hold) {
+  // The same for a Tally export: it names the company it came from. Another company's books must not be filed under this client.
+  let companyHold: string | null = null;
+  if (side === "books" && outcome.kind === "tally_xml" && !(doc.extracted as { owner_confirmed?: boolean } | null)?.owner_confirmed && !syncSource) {
+    const company = tallyCompanyName(outcome.sourceText ?? "");
+    if (company) {
+      const { data: me } = await db.from("ca_clients").select("client_name").eq("ca_firm_id", doc.ca_firm_id).eq("business_id", doc.business_id).limit(1);
+      const clientName = String((me ?? [])[0]?.client_name ?? "");
+      const c = clientName ? compareOwner(company, clientName) : null;
+      if (c?.state === "mismatch") companyHold = `This Tally file is for "${company}", not ${clientName}.`;
+    }
+  }
+  if (statementReport?.hold || companyHold) {
+    const holdReason = companyHold ?? statementReport!.hold!.reason;
     await db.from("ca_txns").delete().eq("extraction_id", doc.id).eq("match_status", "unmatched").eq("created_via", "extract");
     await db.from("ca_review_items").delete().eq("extraction_id", doc.id).eq("status", "open");
     await db
@@ -720,12 +733,12 @@ async function processExtractionCore(
         txn_count: 0,
         review_count: 0,
         duplicate_count: 0,
-        error_message: "This statement looks like it belongs to another client. Its lines are held.",
-        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, read_by: outcome.readBy ?? null, text_preview: outcome.sourceText.slice(0, 20_000), statement_check: statementReport, ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
+        error_message: companyHold ? `${companyHold} Its entries are held.` : "This statement looks like it belongs to another client. Its lines are held.",
+        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, read_by: outcome.readBy ?? null, text_preview: outcome.sourceText.slice(0, 20_000), ...(statementReport ? { statement_check: statementReport } : { company_hold: companyHold }), ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
         extract_finished_at: new Date().toISOString(),
       })
       .eq("id", doc.id);
-    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} was held: ${statementReport.hold.reason} Nothing was filed. Move it to the right client or confirm it belongs here.`.slice(0, 1900));
+    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} was held: ${holdReason} Nothing was filed. Move it to the right client or confirm it belongs here.`.slice(0, 1900));
     await finishRun(db, runId, runStarted, { summary: `${filename}: held, may belong to another client.`, detail: { held: true } });
     return { status: "needs_review", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
   }

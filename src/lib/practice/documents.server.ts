@@ -528,6 +528,7 @@ async function processExtractionCore(
       .update({
         extract_status: nothingRead ? "needs_review" : "parsed",
         review_state: "auto_accepted",
+        side: null,
         classification: "reference",
         file_kind: outcome.kind,
         confidence: 1,
@@ -565,6 +566,8 @@ async function processExtractionCore(
       .update({
         extract_status: "parsed",
         review_state: "auto_accepted",
+        // A register is neither bank nor books: it must not be filed on either side, whatever its file name suggested.
+        side: null,
         classification: reg.kind,
         file_kind: outcome.kind,
         confidence: 1,

@@ -159,6 +159,14 @@ function DocStatus({ d }: { d: Doc }) {
     );
   // A statement whose figures do not tie is held until a partner accepts it: say "Held", the word the check card uses.
   if (d.status === "Needs review" && d.statementCheck?.hold) return <Badge tone="bad">Held</Badge>;
+  // A statement whose balance does not follow is red in the list, not a quiet "Parsed": a missing line is the first thing a CA looks for.
+  if (d.statementCheck?.status === "fail")
+    return (
+      <span title={d.statementCheck.headline}>
+        <Badge tone="bad">Balance gap</Badge>
+        <div style={{ fontSize: 11.5, color: V.maroon, marginTop: 3 }}>{d.status === "Parsed" ? "Parsed, " : ""}check the statement</div>
+      </span>
+    );
   return <Badge tone={TONE[d.status]}>{d.status}</Badge>;
 }
 const SOURCES = ["All sources", "Manual", "Gmail", "WhatsApp", "Zoho Books"] as const;
@@ -825,6 +833,14 @@ export default function DocumentsPage({
                 }}
                 onConfirm={() => { setHoldBusy(true); void confirmStatementOwner({ data: { id: active.id } }).then(() => reprocessDoc(active.id)).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Could not confirm.")).finally(() => setHoldBusy(false)); }}
               />}
+            {active.status === "Needs review" && active.error && /^This Tally file is for/.test(active.error) && (
+              <div data-testid="company-hold" style={{ background: "rgba(169,56,56,.09)", color: "#a93838", borderRadius: 12, padding: 12, fontSize: 13.5 }}>
+                <b>On hold: another company's file.</b> {active.error}
+                <div style={{ marginTop: 8 }}>
+                  <button className="v2-btn" disabled={holdBusy} onClick={() => { setHoldBusy(true); void confirmStatementOwner({ data: { id: active.id } }).then(() => reprocessDoc(active.id)).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Could not confirm.")).finally(() => setHoldBusy(false)); }}>It does belong to this client</button>
+                </div>
+              </div>
+            )}
             {active.status === "Processing" || active.status === "Uploading" ? (
               <RowSkeleton rows={4} />
             ) : active.register ? (

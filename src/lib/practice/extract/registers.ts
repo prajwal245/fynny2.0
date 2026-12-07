@@ -30,7 +30,8 @@ export type RegisterKind =
   | "tally_masters"
   | "tally_party_ledger"
   | "trial_balance"
-  | "loan_statement";
+  | "loan_statement"
+  | "ageing_report";
 
 export const REGISTER_LABELS: Record<RegisterKind, string> = {
   gst_sales_register: "GST sales register",
@@ -44,6 +45,7 @@ export const REGISTER_LABELS: Record<RegisterKind, string> = {
   trial_balance: "Tally Trial Balance",
   tally_party_ledger: "Tally customer or supplier ledger",
   loan_statement: "Loan statement",
+  ageing_report: "Debtors or creditors ageing report",
 };
 
 export interface RegisterSummary {
@@ -90,6 +92,28 @@ const has = (cols: string[], ...words: (string | RegExp)[]) =>
     ),
   );
 
+const BUCKET_HEAD = /\d+\s*(?:-|–|to)\s*\d+|[<>]\s*=?\s*\d+|\d+\s*\+|(?:over|above|more than|beyond)\s*\d+|\bcurrent\b|\bnot due\b/i;
+/** The columns of a debtors or creditors ageing report: who owes, the age buckets, and the total, read from the heading row as printed. */
+export function ageingColumns(header: string[]): { party: number; buckets: { idx: number; label: string; over90: boolean }[]; total: number } | null {
+  const party = header.findIndex((c) => /^\s*(party|party name|customer|customer name|debtor|debtors|creditor|supplier|vendor|name|name of (the )?(party|customer)|account|ledger|particulars)\b/i.test(String(c ?? "")));
+  if (party < 0) return null;
+  const buckets = header
+    .map((c, idx) => ({ idx, label: String(c ?? "").trim() }))
+    .filter((b) => b.idx !== party && b.label && BUCKET_HEAD.test(b.label))
+    .map((b) => {
+      const first = Number(/\d+/.exec(b.label)?.[0] ?? NaN);
+      const open = /[>]|\+|over|above|more than|beyond/i.test(b.label);
+      return { ...b, over90: Number.isFinite(first) && first >= 90 && (open || first >= 91 || /^\s*90\b/.test(b.label) && open) };
+    });
+  if (buckets.length < 2) return null;
+  const total = header.findIndex((c, i) => i !== party && /^\s*(total|outstanding|balance|total outstanding|amount outstanding|closing balance)\b/i.test(String(c ?? "")));
+  return { party, buckets, total };
+}
+export function isAgeingTable(rows: string[][]): boolean {
+  const h = findHeader(rows);
+  return Boolean(h && ageingColumns(rows[h.index]!));
+}
+
 /** Which register a table is, from its header and file name, or null for bank/books. */
 export function detectRegister(
   rows: string[][],
@@ -99,6 +123,7 @@ export function detectRegister(
   if (!h) return null;
   const c = h.cols;
   const name = filename.toLowerCase();
+  if (ageingColumns(rows[h.index]!)) return "ageing_report";
   // Bank statements and ledgers carry a running balance or debit/credit pair with a narration.
   const looksLikeBank =
     has(c, "balance", "closing balance") &&
@@ -451,6 +476,20 @@ export function summariseRegister(
     if (fee >= 0 && tax >= 0) checks = checkGatewayGst(sum(fee), sum(tax));
     note =
       "Settlement report kept as a reference: the bank already shows each payout once (net). Orders are not added to the bank side, so nothing is counted twice. Book the fees and GST on fees from the totals.";
+  }
+  if (kind === "ageing_report") {
+    const a = ageingColumns(rows[h.index]!)!;
+    const parties = data.filter((r) => txt(r, a.party) && a.buckets.some((b) => num(r, b.idx) !== 0));
+    for (const b of a.buckets) totals.push({ label: b.label, amount: round2(parties.reduce((n, r) => n + num(r, b.idx), 0)) });
+    const over = (r: string[]) => round2(a.buckets.filter((b) => b.over90).reduce((n, b) => n + num(r, b.idx), 0));
+    const overTotal = round2(parties.reduce((n, r) => n + over(r), 0));
+    const bucketSum = round2(a.buckets.reduce((n, b) => n + totals.find((t) => t.label === b.label)!.amount, 0));
+    totals.unshift({ label: "Total outstanding", amount: a.total >= 0 ? round2(parties.reduce((n, r) => n + num(r, a.total), 0)) : bucketSum });
+    totals.push({ label: "Over 90 days", amount: overTotal });
+    groups = parties.filter((r) => over(r) > 0).map((r) => ({ key: txt(r, a.party), amount: over(r), count: 1 })).sort((x, y) => y.amount - x.amount);
+    const off = a.total >= 0 && Math.abs(totals[0]!.amount - bucketSum) > 1;
+    note = `Ageing report kept as a reference: its balances are not bank or book transactions, so it does not change Recon or the MIS. ${groups.length ? `${groups.length} part${groups.length === 1 ? "y has" : "ies have"} money outstanding over 90 days: ${groups.slice(0, 5).map((g) => `${g.key} (₹${g.amount.toLocaleString("en-IN")})`).join(", ")}${groups.length > 5 ? " and more" : ""}.` : "Nothing is outstanding over 90 days."}${off ? " The total column does not equal the age buckets added up; check the file." : ""}`;
+    return { kind, label: REGISTER_LABELS[kind], entries: parties.length, totals, groups, note };
   }
   return {
     kind,

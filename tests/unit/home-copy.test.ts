@@ -18,9 +18,9 @@ describe("homepage copy", () => {
   });
 
   it("brings the agents into the hero, keeping the headline", () => {
-    expect(home).toContain("Month-end close for CA firms,");
-    expect(home).toContain("Four agents collect your clients&rsquo; documents, reconcile bank to Tally or Zoho, and draft a");
-    expect(home).toContain("source-traceable MIS. Your team reviews the exceptions, and a partner signs.");
+    expect(home).toContain("closed by AI.");
+    expect(home).toContain("Your team reviews and signs off.");
+    expect(home).toContain("reconcile bank statements, match GST, chase missing documents and draft closing");
   });
 
   it("shows pricing once as a table, and once as a single line that links to it", () => {

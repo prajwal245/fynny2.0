@@ -21,6 +21,8 @@ export interface NarrateTxn {
   balance: number | null;
   row_index: number | null;
   extraction_id: string | null;
+  /** Set by recon when the line was set aside (own-account transfer, reversal). */
+  recon_tag?: string | null;
 }
 
 export interface SourceRow {

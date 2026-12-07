@@ -183,3 +183,16 @@ describe("ContextAssist: the 23 Nov retest", () => {
     expect(screen.getByText("Show me how")).toBeTruthy();
   });
 });
+
+describe("ContextAssist: the Settings switch", () => {
+  it("a change made in Settings is kept, not overwritten by the running assistant", async () => {
+    const { loadPrefs, savePrefs, setAssistEnabled } = await import("../assist/assistStore");
+    render(<ContextAssist facts={{ exceptions: 0, review: 0, chases: 0 }} />);
+    setAssistEnabled(false);
+    // The assistant records something (a dismissal) after the switch was turned off: the switch must still be off.
+    savePrefs({ ...loadPrefs(), lastShownAt: 5 });
+    expect(loadPrefs().enabled).toBe(false);
+    setAssistEnabled(true);
+    expect(loadPrefs().enabled).toBe(true);
+  });
+});

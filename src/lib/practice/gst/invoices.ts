@@ -182,17 +182,32 @@ function mapHeader(cells: string[]): Partial<Record<Field, number>> {
   return out;
 }
 
-/** The header row of an invoice table: the row in the first 40 that names the most of the fields we read. */
+/**
+ * The header of an invoice table: the row in the first 40 that names the most of the fields we read. The portal's own GSTR-2B and
+ * GSTR-1 sheets print the heading over TWO rows ("Invoice details" over "Invoice number"; "Tax Amount" over "Integrated Tax"), so each
+ * row is also tried together with the one under it: a column takes the lower heading when it has one, the upper one otherwise.
+ * `at` is the last heading row; the data starts under it.
+ */
 function findInvoiceHeader(rows: string[][]): { at: number; map: Partial<Record<Field, number>> } | null {
   let best: { at: number; map: Partial<Record<Field, number>>; score: number } | null = null;
-  for (let i = 0; i < Math.min(rows.length, 40); i++) {
-    const row = rows[i]!;
-    if (row.filter((c) => String(c ?? "").trim()).length < 3) continue;
-    const map = mapHeader(row.map((c) => String(c ?? "")));
+  const consider = (at: number, cells: string[]) => {
+    if (cells.filter((c) => String(c ?? "").trim()).length < 3) return;
+    const map = mapHeader(cells.map((c) => String(c ?? "")));
     const score = (["no", "taxable", "igst", "cgst", "sgst", "gstin", "date", "total"] as Field[]).filter((f) => map[f] !== undefined).length + (map.no !== undefined && map.taxable !== undefined ? 3 : 0);
-    if (map.no !== undefined && score >= 3 && (!best || score > best.score)) best = { at: i, map, score };
+    if (map.no !== undefined && score >= 3 && (!best || score > best.score)) best = { at, map, score };
+  };
+  for (let i = 0; i < Math.min(rows.length, 40); i++) {
+    const top = rows[i]!;
+    consider(i, top);
+    const under = rows[i + 1];
+    if (under && under.filter((c) => String(c ?? "").trim()).length >= 3 && top.filter((c) => String(c ?? "").trim()).length >= 3) {
+      const width = Math.max(top.length, under.length);
+      const merged = Array.from({ length: width }, (_, c) => (String(under[c] ?? "").trim() ? String(under[c]) : String(top[c] ?? "")));
+      // It is chosen only when it names more fields than any single row, so an ordinary one-row heading is never merged with its data.
+      consider(i + 1, merged);
+    }
   }
-  return best;
+  return best ? { at: (best as { at: number }).at, map: (best as { map: Partial<Record<Field, number>> }).map } : null;
 }
 
 /* ── tables (Excel and CSV rows) ────────────────────────── */

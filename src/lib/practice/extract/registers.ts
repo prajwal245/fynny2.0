@@ -31,7 +31,11 @@ export type RegisterKind =
   | "tally_party_ledger"
   | "trial_balance"
   | "loan_statement"
-  | "ageing_report";
+  | "ageing_report"
+  | "gst_cash_ledger"
+  | "gst_credit_ledger"
+  | "gst_liability_ledger"
+  | "gstr3b";
 
 export const REGISTER_LABELS: Record<RegisterKind, string> = {
   gst_sales_register: "GST sales register",
@@ -46,6 +50,10 @@ export const REGISTER_LABELS: Record<RegisterKind, string> = {
   tally_party_ledger: "Tally customer or supplier ledger",
   loan_statement: "Loan statement",
   ageing_report: "Debtors or creditors ageing report",
+  gst_cash_ledger: "GST electronic cash ledger",
+  gst_credit_ledger: "GST electronic credit ledger",
+  gst_liability_ledger: "GST electronic liability register",
+  gstr3b: "GSTR-3B",
 };
 
 export interface RegisterSummary {
@@ -124,6 +132,14 @@ export function detectRegister(
   const c = h.cols;
   const name = filename.toLowerCase();
   if (ageingColumns(rows[h.index]!)) return "ageing_report";
+  // The GST portal's own ledgers and the GSTR-3B summary: they say what they are in their title or headings. They are evidence for the
+  // GST checks, never bank or book transactions, so they are recognised before any generic table reading.
+  const top = rows.slice(0, Math.max(h.index + 1, 10)).map((r) => r.join(" ")).join(" ").toLowerCase().replace(/\s+/g, " ");
+  const heads = c.join(" ");
+  if (/electronic cash ledger|cash ledger/.test(top) || (/date of deposit/.test(heads) && /(type of transaction|reporting date|debit entry)/.test(heads))) return "gst_cash_ledger";
+  if (/electronic credit ledger|credit ledger/.test(top)) return "gst_credit_ledger";
+  if (/electronic liability register|liability ledger|liability register/.test(top)) return "gst_liability_ledger";
+  if (/gstr[\s-]?3b|form gstr[\s-]?3b/.test(top) || /gstr[\s-]?3b/.test(name)) return "gstr3b";
   // Bank statements and ledgers carry a running balance or debit/credit pair with a narration.
   const looksLikeBank =
     has(c, "balance", "closing balance") &&
@@ -145,7 +161,8 @@ export function detectRegister(
   if (
     !threeBvs2B &&
     (/gstr ?-?2b/.test(name) ||
-      has(c, "itc availability", "itc available", /^gstr/))
+      /gstr[\s-]?2b/.test(top) ||
+      has(c, "itc availability", "itc available"))
   )
     return "gstr2b";
   if (
@@ -476,6 +493,10 @@ export function summariseRegister(
     if (fee >= 0 && tax >= 0) checks = checkGatewayGst(sum(fee), sum(tax));
     note =
       "Settlement report kept as a reference: the bank already shows each payout once (net). Orders are not added to the bank side, so nothing is counted twice. Book the fees and GST on fees from the totals.";
+  }
+  if (kind === "gst_cash_ledger" || kind === "gst_credit_ledger" || kind === "gst_liability_ledger" || kind === "gstr3b") {
+    const label = REGISTER_LABELS[kind];
+    return { kind, label, entries: data.length, totals, note: `${label} kept as a reference for the GST checks. Its lines are portal entries, not bank or book transactions, so they are not reconciled and do not change the MIS.` };
   }
   if (kind === "ageing_report") {
     const a = ageingColumns(rows[h.index]!)!;

@@ -27,6 +27,7 @@ import {
   looksLikeSpreadsheetBinary,
   parseDelimited,
   rowsFromTable,
+  unidentifiedTableReason,
   isTallyLedger,
 } from "./table";
 import { isTallyXml, readTally } from "./tally";
@@ -757,6 +758,8 @@ export async function runExtract(
     if (reg) return reg;
     if (input.side !== "books" && isTallyLedger(table))
       input = { ...input, side: "books" };
+    const unknownCsv = unidentifiedTableReason(table);
+    if (unknownCsv) return fail(kind, "unknown_file", unknownCsv);
     parsed = rowsFromTable(table, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
   } else if (kind === "xlsx") {
@@ -801,6 +804,8 @@ export async function runExtract(
     if (reg) return reg;
     if (input.side !== "books" && isTallyLedger(rows))
       input = { ...input, side: "books" };
+    const unknownXlsx = unidentifiedTableReason(rows);
+    if (unknownXlsx) return fail(kind, "unknown_file", unknownXlsx);
     parsed = rowsFromTable(rows, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
   } else if (kind === "tally_xml" && isCamt053(decodeText(input.bytes))) {

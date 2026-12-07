@@ -882,7 +882,7 @@ export default function DocumentsPage({
                   ? `All ${active.reviewCount} rows from this file are waiting in the Review Queue.`
                   : active.duplicateCount
                     ? `Every row in this file was already received from an earlier file: ${active.duplicateCount} duplicate${active.duplicateCount === 1 ? "" : "s"} skipped, nothing added twice.`
-                    : "No transactions were extracted from this file."}
+                    : active.error ?? `Read, but no line with a date and an amount was found. Say what this file is (bank statement, books ledger or a report), or upload the statement itself.`}
               </p>
             ) : (
               <>

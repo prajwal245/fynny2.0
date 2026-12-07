@@ -210,6 +210,19 @@ export function mapColumns(rows: string[][]): ColumnMap | null {
   return null;
 }
 
+/**
+ * A table with a date and an amount column but nothing else that a bank statement or a ledger always has (a narration, a reference, a
+ * balance, a party, a voucher type) cannot be told from any other report. It is not guessed into reconciliation: it is held and the
+ * person is asked what it is. Returns the message, or null when the table has enough to be identified.
+ */
+export function unidentifiedTableReason(rows: string[][]): string | null {
+  const m = mapColumns(rows);
+  if (!m) return null;
+  if (m.description >= 0 || m.balance >= 0 || m.reference >= 0 || m.counterparty >= 0 || m.vchType >= 0) return null;
+  const heads = rows[m.headerRow]!.map((h) => String(h ?? "").trim()).filter(Boolean).slice(0, 8).join(" | ");
+  return `We could not tell what this file is. It has a date and an amount, but none of the other columns a bank statement or a ledger has (narration, reference, balance or party). Its headings are: ${heads}. Nothing was added to reconciliation. Upload the bank statement or the books ledger itself, or tell us what this file is.`;
+}
+
 const FOREIGN_CCY = /\b(USD|EUR|GBP|AED|SGD|JPY|AUD|CAD)\b|[$€£¥]/i;
 const SUMMARY_LINE =
   /\b(total|totals|opening balance|closing balance|opening bal|closing bal|balance b\/?f|balance c\/?f|carried forward|brought forward|statement summary|grand total|sub ?total)\b/i;

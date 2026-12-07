@@ -22,3 +22,22 @@ describe("GST portal files are references, never bank or books lines", () => {
     expect(detectRegister([["Date", "Narration", "Withdrawal Amt.", "Deposit Amt.", "Closing Balance"], ["01/04/2024", "NEFT", "", "100", "100"]], "hdfc.xlsx")).toBeNull();
   });
 });
+
+import { unidentifiedTableReason } from "@/lib/practice/extract/table";
+import { assessIntake } from "@/lib/practice/intake/gate";
+
+describe("a file nobody can identify is held, not guessed into reconciliation", () => {
+  it("holds a bare date and amount sheet with a message that shows its headings", () => {
+    const msg = unidentifiedTableReason([["Date", "Amount"], ["01/04/2024", "100"]]);
+    expect(msg).toContain("could not tell what this file is");
+    expect(msg).toContain("Date | Amount");
+  });
+  it("accepts a bank statement and a ledger", () => {
+    expect(unidentifiedTableReason([["Date", "Narration", "Debit", "Credit", "Balance"], ["01/04/2024", "NEFT", "", "100", "100"]])).toBeNull();
+  });
+  it("does not call a read register an empty file", () => {
+    const issues = assessIntake({ filename: "credit_ledger.xlsx", bytes: 9000, kind: "sheet", linesRead: 0, textChars: 800, documentKind: "gst_credit_ledger" });
+    expect(issues.find((i) => i.code === "empty")).toBeUndefined();
+    expect(assessIntake({ filename: "x.xlsx", bytes: 9000, kind: "sheet", linesRead: 0, textChars: 0 }).find((i) => i.code === "empty")).toBeDefined();
+  });
+});

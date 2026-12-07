@@ -600,7 +600,13 @@ async function processExtractionCore(
   if (TAX_REFERENCE_FILE.test(filename) && !looksLikeBankStatement(outcome.rows)) return keepAsReference();
   if (outcome.rows.length === 0)
     return failWith(
-      "No transactions were found in this file. Check that it is the statement or ledger export itself, not a summary or cover page.",
+      (() => {
+        // Say what was seen, so the person knows whether the file is empty or simply not a statement.
+        const seen = Math.max(((firstSheetRows as string[][] | null) ?? []).filter((r) => r.some((c) => String(c ?? "").trim())).length, (outcome.sourceText ?? "").split(/\r?\n/).filter((l) => l.trim()).length);
+        return seen > 0
+          ? `This file has ${seen} non-blank line${seen === 1 ? "" : "s"}, but none could be read as a transaction with a date and an amount. It is probably not the statement or ledger itself (a summary, a cover page, or a report from the GST portal or Tally).${outcome.note ? ` ${outcome.note}` : ""}`
+          : "This file has no content to read. Open it to be sure, then upload the real statement.";
+      })(),
       "empty",
     );
 

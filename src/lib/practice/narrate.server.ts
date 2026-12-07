@@ -27,6 +27,7 @@ import {
 import { practiceLlm, withinAiCap } from "./llm.server";
 import { statutoryDueDates } from "./india";
 import { pairOwnTransfers } from "./recon/ownTransfers";
+import { misConservation } from "./narrate/conservation";
 import { BUCKET_LABELS, cleanParty, gatewayGrossUp, misBucket, relinkAdvanceReturns, returnedChequePairs, settlementsFromRegister, type MisBucket, type OwnAccounts, type Settlement } from "./narrate/flows";
 import { holderName } from "./extract/statementOwner";
 import {
@@ -510,6 +511,10 @@ export async function generateReport(
     });
   }
 
+  // The report's own arithmetic, checked against the bank lines. A failure is shown, not hidden.
+  const integrity = misConservation({ matched, bucketOf, totalReceipts: n.total_receipts.value, totalPayments: n.total_payments.value });
+  for (const v of integrity) warnings.push(`Internal check failed: ${v} Do not rely on these figures until this is resolved.`);
+
   const inputHash = await sha256Hex(
     new TextEncoder().encode(
       matched
@@ -522,6 +527,7 @@ export async function generateReport(
     template,
     period: { label: period.label, start: period.start, end: period.end },
     excluded: unmatched.length,
+    integrity: { ok: integrity.length === 0, failures: integrity },
     revenue: round2(sumRupees(revenueTxns.map((t) => t.amount)) + gatewayCost),
     expenses: round2(sumRupees(expenseTxns.map((t) => t.amount)) + gatewayCost),
     gateway: gateway.matches.length

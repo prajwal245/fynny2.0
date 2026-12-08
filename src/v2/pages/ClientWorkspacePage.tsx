@@ -19,6 +19,7 @@ import ExceptionsPage from "./ExceptionsPage";
 import ReportsPage from "./ReportsPage";
 import ChaserPage from "./ChaserPage";
 import { parsePeriod } from "@/lib/practice/core";
+import { bankCounts } from "../lib/counts";
 import { openExceptionsIn } from "../lib/exceptions";
 import OpeningBalanceCheck from "../components/OpeningBalanceCheck";
 import YearEndReviews from "../components/YearEndReviews";
@@ -108,8 +109,6 @@ export default function ClientWorkspacePage() {
     setMatchTxn(txnId);
     setTab("exceptions");
   };
-  const matchedBank = bankSide.filter((r) => r.matchStatus === "matched").length;
-  const ignoredBank = bankSide.filter((r) => r.matchStatus === "ignored").length;
   const clientRuns = runs.filter((r) => r.target === client.id || r.clientId === client.id);
   const reconRunning = clientRuns.some((r) => r.agent === "recon" && r.status === "running");
   const narrateRunning = clientRuns.some((r) => r.agent === "narrate" && r.status === "running");
@@ -118,7 +117,9 @@ export default function ClientWorkspacePage() {
   const periodEx = cEx.filter((e) => !range || (e.date >= range.start && e.date <= range.end));
   // "Unmatched" counts every bank line without a match; "to decide" counts only what still needs a person. The rest are explained (accepted
   // as timing), set aside, or waiting for the bank statement of another account, so the two numbers must never be shown as if they disagreed.
-  const unmatchedN = bankSide.length - matchedBank - ignoredBank;
+  const counts = bankCounts(bankSide, periodEx.length);
+  const matchedBank = counts.matched;
+  const unmatchedN = counts.unmatched;
   const openN = periodEx.length;
 
   // "All clear" only once this month has documents and nothing is open.
@@ -248,7 +249,7 @@ export default function ClientWorkspacePage() {
             <Stat label="Bank transactions" value={<AnimatedCounter value={bankSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Book transactions" value={<AnimatedCounter value={bookSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Matched" value={<AnimatedCounter value={matchedBank} />} tone="good" hint={result ? `Last run ${formatDate(result.at)}` : matchedBank ? `Matched in ${period}` : "Run recon to match"} />
-            <Stat label="Unmatched" value={<AnimatedCounter value={bankSide.length - matchedBank - ignoredBank} />} tone={bankSide.length - matchedBank - ignoredBank ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
+            <Stat label="Unmatched" value={<AnimatedCounter value={unmatchedN} />} tone={unmatchedN ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
           </div>
           {result?.proof && (
             result.proof.ok ? (
@@ -262,7 +263,7 @@ export default function ClientWorkspacePage() {
           {/* A bare "0 open exceptions" beside unmatched lines would look like nothing is wrong: say what is going on and what to press. */}
           {unmatchedN > 0 && periodEx.length === 0 && !result && !reconRunning && (
             <div role="status" data-testid="unmatched-without-exceptions" style={{ background: "rgba(176,120,30,.10)", border: "1px solid rgba(176,120,30,.35)", borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontSize: 13.5, color: V.body }}>
-              <b>{bankSide.length - matchedBank - ignoredBank} bank line{bankSide.length - matchedBank - ignoredBank === 1 ? " is" : "s are"} not matched yet</b>, and none is listed as an exception. Recon has not looked at them since they arrived or changed.{" "}
+              <b>{unmatchedN} bank line{unmatchedN === 1 ? " is" : "s are"} not matched yet</b>, and none is listed as an exception. Recon has not looked at them since they arrived or changed.{" "}
               <button className="v2-btn v2-btn-quiet" onClick={startRecon}>Run recon now</button>
             </div>
           )}

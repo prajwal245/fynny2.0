@@ -75,7 +75,7 @@ export function assessIntake(f: IntakeFacts, e: IntakeExpectation = {}): IntakeI
 
   // 1. Empty: nothing in it to read.
   const blankPdf = f.kind === "pdf" && !f.hasImages && (f.textChars ?? (f.text ?? "").replace(/\s/g, "").length) < 20 && (f.pages ?? 1) >= 1 && !f.errorCode;
-  if (f.bytes === 0 || f.errorCode === "empty" || blankPdf || (f.kind === "sheet" && f.linesRead === 0 && !f.errorCode)) {
+  if (f.bytes === 0 || f.errorCode === "empty" || blankPdf || (f.kind === "sheet" && f.linesRead === 0 && !f.errorCode && (f.textChars ?? 0) < 20 && !/ledger|register|gstr|reference|tally_|ageing|loan|trial_balance/.test(f.documentKind ?? ""))) {
     add({ code: "empty", severity: "hold", title: "The file is empty", why: f.bytes === 0 ? `${name} has no content (0 bytes).` : `${name} opens but holds no text, figures or transactions.`, fix: "Open it yourself to be sure, then ask the client to send the real statement.", askClient: true, clientAsk: `The file "${name}" you sent is empty. Please download the statement again and send it.` });
     return out; // nothing else can be judged
   }

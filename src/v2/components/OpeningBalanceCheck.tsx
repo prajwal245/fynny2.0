@@ -9,8 +9,9 @@ import { isTallyMastersXml, readTallyMasters, type MasterLedger } from "@/lib/pr
 import { detectLedgerFile } from "@/lib/practice/gst/ledgers";
 import { openingFindings, readLedgerMasters, readTrialBalance, tbAgainstMasters, toMasterLedgers, trialBalanceIntegrity, type MasterRow, type TrialBalance } from "@/lib/practice/review/trialBalance";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
+
+import { rupees as inr } from "@/lib/format";
 const toBase64 = async (f: File) => {
   const bytes = new Uint8Array(await f.arrayBuffer());
   let bin = "";

@@ -29,7 +29,7 @@ describe("is the statement correct and complete", () => {
     expect(c.closing).toBe(1_000_000 + 118000 - 42000 - 7500 + 50300 - 90000 - 17.7 + 842.5);
     expect(c.checks.map((x) => x.label)).toEqual(["Running balance", "Opening and closing balance", "Dates"]);
     expect(c.checks.every((x) => x.ok)).toBe(true);
-    expect(c.headline).toMatch(/Correct and complete: 7 lines from 2026-10-01 to 2026-10-28/);
+    expect(c.headline).toMatch(/Correct and complete: 7 lines from 01 Oct 2026 to 28 Oct 2026/);
   });
 
   it("a missing line is one break, with its line, date and the amount that is missing", () => {
@@ -40,7 +40,7 @@ describe("is the statement correct and complete", () => {
     expect(c.breaks).toHaveLength(1);
     expect(c.breaks[0]).toMatchObject({ line: 5, date: "2026-10-22", difference: -90000 });
     expect(c.breaks[0]!.note).toMatch(/₹90,000\.00 lower.*money out is missing/);
-    expect(c.headline).toMatch(/Line 5 \(2026-10-22\)/);
+    expect(c.headline).toMatch(/Line 5 \(22 Oct 2026\)/);
     expect(c.checks[0]!.ok).toBe(false);
   });
 
@@ -101,7 +101,7 @@ describe("the same lines in two statements of one account", () => {
     ];
     const o = findOverlap(second, apr);
     expect(o).toMatchObject({ count: 3, from: "2026-06-15", to: "2026-06-28", differentBalance: 0 });
-    expect(overlapSentence(o, 4)).toBe("3 of 4 lines (2026-06-15 to 2026-06-28) are already in an earlier statement of this account and are counted once.");
+    expect(overlapSentence(o, 4)).toBe("3 of 4 lines (15 Jun 2026 to 28 Jun 2026) are already in an earlier statement of this account and are counted once.");
   });
   it("two real payments of the same amount on one day are not one repeated line", () => {
     const first = [{ date: "2026-06-15", direction: "out" as const, amount: 500, balance: 9500 }];

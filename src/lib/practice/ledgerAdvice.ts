@@ -13,6 +13,7 @@
 import { applyLearned, type LedgerRule } from "./ledgerLearning";
 import { payeeWords, suggestLedger, type LineForSuggest } from "./tallyLedgerSuggest";
 
+import { rupees as inr } from "@/lib/format";
 /** At or above this a ledger is offered as the answer; below it the line is marked "decide". */
 export const ADVICE_THRESHOLD = 0.8;
 /** Two options closer than this need a person's choice. */
@@ -66,7 +67,7 @@ export interface LedgerAdvice {
   tds: TdsHint | null;
 }
 
-const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function adviseLedger(

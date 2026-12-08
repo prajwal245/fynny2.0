@@ -3,7 +3,8 @@ import { V, SortTh, useSort } from "../ui";
 import type { AgeingReport, AgeingRow } from "@/lib/practice/review/ageingReport";
 import { Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, StatusPill, TableToolbar } from "./kit/Kit";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 type Filter = "all" | "over90" | "onaccount" | "billwise" | "untied";
 const FILTERS: { value: Filter; label: string }[] = [{ value: "all", label: "All parties" }, { value: "over90", label: "Over 90 days" }, { value: "onaccount", label: "With on-account" }, { value: "billwise", label: "Bill-wise in Tally" }, { value: "untied", label: "Does not tie" }];
 

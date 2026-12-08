@@ -6,7 +6,9 @@
 import type { Voucher } from "./dayBook";
 import { suggestLedgerMap, type Family } from "./ledgerMap";
 import type { TbLedger, TrialBalance } from "./trialBalance";
+import { KNOWN_GROUPS } from "./tallyTrialBalance";
 
+import { rupees as inr } from "@/lib/format";
 export type YearCheckStatus = "findings" | "clear" | "blocked";
 export interface YearRow { ref: string; detail: string; amount?: number; date?: string; /** Running total of the difference, for month-by-month checks. */ cumulative?: number; /** The books figure and the return figure behind a difference. */ books?: number; other?: number }
 export interface YearCheck {
@@ -22,7 +24,7 @@ export interface YearCheck {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
 const ym = (d: string) => d.slice(0, 7);
 const TOL = 1;
 
@@ -41,41 +43,62 @@ function familyOf(vouchers: Voucher[], extra: { name: string; group?: string | n
 export interface Gstr1Month { month: string; taxable: number; tax: number }
 
 /** Sales in the books (credit less debit on sales ledgers) and output tax, month by month, against what GSTR-1 reported. */
+const TAX_HEAD = /\b(c|s|i|u)gst\b/i;
+const CHARGES = /loading|unloading|freight|packing|packaging|forwarding|cartage|delivery|insurance|handling|service charge|other charges|transportation/i;
+const NOT_TAXABLE = /tcs|tds|round|discount|advance/i;
+const isSalesVoucher = (t: string) => /^(sales?|sale)\b/i.test(t.trim()) && !/order|return/i.test(t);
+
 export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, ledgers: { name: string; group?: string | null }[] = []): YearCheck {
   const label = "Sales books against GSTR-1";
   if (!vouchers.length) return blocked("sales_vs_gstr1", label, ["the Day Book"]);
   if (!gstr1?.length) return blocked("sales_vs_gstr1", label, ["the GSTR-1 report (Excel from the GST portal)"]);
   const fam = familyOf(vouchers, ledgers);
-  const books = new Map<string, { taxable: number; tax: number }>();
+  const books = new Map<string, { taxable: number; tax: number; charges: number }>();
+  const chargeLedgers = new Set<string>();
   for (const v of vouchers) {
+    const sales = isSalesVoucher(v.type);
     for (const l of v.legs) {
       const f = fam.get(l.ledger);
-      if (f !== "sales" && f !== "output_tax") continue;
-      const m = books.get(ym(v.date)) ?? { taxable: 0, tax: 0 };
-      if (f === "sales") m.taxable += l.credit - l.debit; else m.tax += l.credit - l.debit;
+      const m = books.get(ym(v.date)) ?? { taxable: 0, tax: 0, charges: 0 };
+      if (f === "sales") m.taxable += l.credit - l.debit;
+      else if (f === "output_tax") m.tax += l.credit - l.debit;
+      // A tax ledger named only by its head and rate ("CGST @9%") is output tax when it is credited in a sales voucher: the voucher says which way it runs.
+      else if (sales && TAX_HEAD.test(l.ledger) && f !== "input_tax" && f !== "input_tax_carry_forward" && f !== "rcm_input" && f !== "rcm_liability" && !NOT_TAXABLE.test(l.ledger)) m.tax += l.credit - l.debit;
+      // Loading, freight and other charges billed to the customer in the same sales voucher are part of the value of the supply, so they are in GSTR-1.
+      else if (sales && f !== "round_off" && CHARGES.test(l.ledger) && !NOT_TAXABLE.test(l.ledger) && l.credit > l.debit) { m.taxable += l.credit - l.debit; m.charges += l.credit - l.debit; chargeLedgers.add(l.ledger); }
+      else continue;
       books.set(ym(v.date), m);
     }
   }
-  // Some clients keep all GST in one combined ledger (input and output together). Output tax cannot be isolated there, so tax is not compared.
+  // Output tax cannot be compared only when no tax ledger was credited in a sales voucher at all.
   const booksTax = [...books.values()].reduce((n, m) => n + m.tax, 0);
   const returnTax = gstr1.reduce((n, g) => n + g.tax, 0);
   const compareTax = returnTax > 0 && booksTax > returnTax * 0.05;
   const months = [...new Set([...books.keys(), ...gstr1.map((g) => g.month)])].sort();
+  // A month the books sold in but the GSTR-1 file has no figure for is a month the file does not cover, not a difference.
+  const notInFile = months.filter((m) => (books.get(m)?.taxable ?? 0) > TOL && !((gstr1.find((x) => x.month === m)?.taxable ?? 0) > TOL));
   const rows: YearRow[] = [];
   let cum = 0, anyDiff = false, yb = 0, yg = 0;
   for (const m of months) {
-    const b = books.get(m) ?? { taxable: 0, tax: 0 };
+    const b = books.get(m) ?? { taxable: 0, tax: 0, charges: 0 };
     const g = gstr1.find((x) => x.month === m) ?? { month: m, taxable: 0, tax: 0 };
+    if (notInFile.includes(m)) {
+      rows.push({ ref: m, books: r2(b.taxable), other: 0, amount: 0, cumulative: cum, detail: `Books ${inr(b.taxable)}. This GSTR-1 file has no figure for ${m}, so the month is not compared.` });
+      continue;
+    }
     const dT = r2(b.taxable - g.taxable), dX = compareTax ? r2(b.tax - g.tax) : 0;
     cum = r2(cum + dT); yb += b.taxable; yg += g.taxable;
     if (Math.abs(dT) > TOL || Math.abs(dX) > TOL) anyDiff = true;
-    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(dT)}`}. Running difference ${cum < 0 ? "−" : ""}${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
+    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}${b.charges ? ` (including ${inr(b.charges)} of loading, freight and other charges billed in the sales vouchers)` : ""}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(dT)}`}. Running difference ${cum < 0 ? "−" : ""}${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
   }
-  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the year: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
-  const note = compareTax ? "" : " Output tax is not compared: the books keep GST in a combined ledger, so output cannot be separated from input.";
-  if (!anyDiff) return { id: "sales_vs_gstr1", label, status: "clear", needs: [], summary: `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: [] };
+  const compared = months.length - notInFile.length;
+  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the ${compared} month${compared === 1 ? "" : "s"} compared: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
+  const charged = [...chargeLedgers];
+  const partial = notInFile.length ? ` The GSTR-1 file has figures for only ${months.length - notInFile.length} of ${months.length} months (not in it: ${notInFile.join(", ")}). The file is partial, so those months are not compared and the year is not concluded.` : "";
+  const note = (compareTax ? "" : " Output tax is not compared: no tax ledger is credited in the sales vouchers, so the books' output tax could not be read.") + (charged.length ? ` Sales include charges billed in the vouchers (${charged.slice(0, 4).join(", ")}).` : "");
+  if (!anyDiff) return { id: "sales_vs_gstr1", label, status: notInFile.length ? "findings" : "clear", needs: [], summary: notInFile.length ? `No difference in the ${compared} months the file covers.${partial}${note}` : `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: notInFile.length ? rows : [] };
   const off = rows.slice(0, -1).filter((r) => Math.abs(r.amount ?? 0) > TOL).length;
-  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${months.length} months differ; the year nets to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${note}`, rows };
+  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${compared} compared months differ; those months net to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${partial}${note}`, rows };
 }
 
 /* ── 2. Reverse charge ─────────────────────────────────── */
@@ -299,7 +322,15 @@ export function runYearChecks(i: YearInputs): YearCheck[] {
 /* ── The Day Book against the Trial Balance ────────────── */
 
 export interface TieRow { ledger: string; books: number; tb: number; diff: number }
-export interface DayBookTie { compared: number; agree: number; differ: TieRow[]; cash: { books: number; tb: number } | null; sales: { books: number; tb: number } | null }
+export interface DayBookTie {
+  compared: number; agree: number; differ: TieRow[]; cash: { books: number; tb: number } | null; sales: { books: number; tb: number } | null;
+  /** Trial Balance lines that are a group or a stock figure, not a ledger of the Day Book: not compared, and named. */
+  notLedgers?: string[];
+  /** The Trial Balance is group-level: nothing is compared ledger by ledger. */
+  groupLevel?: boolean;
+}
+/** A collapsed group (Plant and Machinery shown as one line) or a stock figure: the Trial Balance's line is a total or a closing adjustment, not a ledger the vouchers move. */
+const NOT_A_LEDGER = /^(plant\s*(&|and)\s*machiner(y|ies)|furniture(\s*(&|and)\s*fixtures?)?|computers?|vehicles?|land(\s*(&|and)\s*buildings?)?|buildings?|fixed assets|closing stock|opening stock|stock[- ]in[- ](hand|trade)|stock)$/i;
 
 /**
  * Does the Day Book hold what the Trial Balance says? Per ledger, the year's net movement in the vouchers against the Trial Balance's.
@@ -307,13 +338,16 @@ export interface DayBookTie { compared: number; agree: number; differ: TieRow[];
  * show up as ledgers that differ, with cash and sales broken out because those are the figures a reviewer checks first.
  */
 export function dayBookAgainstTrialBalance(vouchers: Voucher[], tb: TrialBalance): DayBookTie {
+  if (tb.groupLevel) return { compared: 0, agree: 0, differ: [], cash: null, sales: null, groupLevel: true };
   const net = new Map<string, number>();
   for (const v of vouchers) for (const l of v.legs) net.set(l.ledger, (net.get(l.ledger) ?? 0) + l.debit - l.credit);
   const differ: TieRow[] = [];
   let agree = 0;
   const key = (n: string) => n.trim().toLowerCase();
   const byName = new Map([...net].map(([k, v]) => [key(k), v]));
+  const notLedgers: string[] = [];
   for (const l of tb.ledgers) {
+    if (!byName.has(key(l.name)) && (NOT_A_LEDGER.test(l.name.trim()) || KNOWN_GROUPS.has(key(l.name)))) { notLedgers.push(l.name); continue; }
     const books = r2(byName.get(key(l.name)) ?? 0);
     const t = r2(l.movementDr - l.movementCr);
     if (Math.abs(books - t) <= TOL) agree++; else differ.push({ ledger: l.name, books, tb: t, diff: r2(books - t) });
@@ -324,7 +358,7 @@ export function dayBookAgainstTrialBalance(vouchers: Voucher[], tb: TrialBalance
   };
   const mine = (n: string) => r2(byName.get(key(n)) ?? 0);
   return {
-    compared: tb.ledgers.length, agree, differ: differ.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)),
+    compared: tb.ledgers.length - notLedgers.length, agree, notLedgers, differ: differ.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)),
     cash: sumFor(/^cash-in-hand$/i, (l) => l.movementDr - l.movementCr, mine),
     sales: sumFor(/^sales accounts$/i, (l) => l.movementDr - l.movementCr, mine),
   };

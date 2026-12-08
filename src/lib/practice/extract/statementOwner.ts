@@ -89,6 +89,25 @@ export interface Ownership {
   hold: boolean;
 }
 
+/**
+ * The part of a statement above its table: the bank's heading, the holder, the account. The lines of the table name the other side of every
+ * payment (a customer, a supplier, another client of the firm), so they say nothing about whose statement it is.
+ */
+export function headerRegion(text: string): string {
+  const lines = text.slice(0, 20_000).split(/\r?\n/);
+  const out: string[] = [];
+  let size = 0;
+  for (const l of lines) {
+    const dated = /^\s*"?\d{1,2}[\/\-.\s][A-Za-z0-9]{1,3}[\/\-.\s]\d{2,4}\b/.test(l);
+    const tableHead = /\b(date|txn date|tran date|value date)\b/i.test(l) && /\b(narration|particulars|description|remarks|details)\b/i.test(l) && /\b(debit|credit|withdrawal|deposit|balance|dr|cr)\b/i.test(l);
+    if (dated || tableHead) break;
+    out.push(l);
+    size += l.length + 1;
+    if (size > 4500) break;
+  }
+  return out.join("\n");
+}
+
 /** Decides whether a statement belongs to the client it was filed under. */
 export function judgeOwnership(input: {
   text: string;
@@ -98,8 +117,9 @@ export function judgeOwnership(input: {
   clients: { id: string; name: string }[];
   bankLedgers: string[] | null;
 }): Ownership {
-  const found = clientFromHeader(input.text, input.clients);
-  const holder = holderName(input.text);
+  const region = headerRegion(input.text);
+  const found = clientFromHeader(region, input.clients);
+  const holder = holderName(region);
   let owner: OwnerCheck;
   let suggested: Ownership["suggested"] = null;
   if (found && found.id === input.clientId) owner = { state: "match", message: `The statement is for ${input.clientName}.`, holder: holder ?? found.name };
@@ -111,4 +131,18 @@ export function judgeOwnership(input: {
   // A statement for another known client, or one whose holder and account both disagree, is not for this client.
   const hold = Boolean(suggested) || (owner.state === "mismatch" && account?.state === "mismatch");
   return { owner, account, suggested, hold };
+}
+
+/**
+ * Whose is a GST file? The GSTIN printed at its top against the client's own. Party names inside the tables (customers, suppliers) say
+ * nothing about it, so they are never used. Another client of the firm with that GSTIN is named, so the file can be moved there.
+ */
+export function gstinOwnership(fileGstin: string | null, clientGstin: string | null, clientName: string, others: { name: string; gstin: string | null }[]): { state: "match" | "mismatch" | "unknown"; message: string; other: string | null } {
+  const f = (fileGstin ?? "").trim().toUpperCase();
+  const c = (clientGstin ?? "").trim().toUpperCase();
+  if (!f) return { state: "unknown", message: "The file does not print a GSTIN at its top, so its owner could not be checked.", other: null };
+  if (!c) return { state: "unknown", message: `The file is for GSTIN ${f}. ${clientName} has no GSTIN on record, so it could not be compared. Add the GSTIN to the client.`, other: null };
+  if (f === c) return { state: "match", message: `The GSTIN at the top of the file (${f}) is ${clientName}'s.`, other: null };
+  const other = others.find((o) => (o.gstin ?? "").trim().toUpperCase() === f)?.name ?? null;
+  return { state: "mismatch", message: `The GSTIN at the top of this file is ${f}${other ? `, which is ${other}'s` : ""}, not ${clientName}'s (${c}).`, other };
 }

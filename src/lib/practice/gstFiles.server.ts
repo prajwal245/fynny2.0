@@ -24,7 +24,7 @@ export async function clientGstFiles(db: Db, ctx: FirmContext, businessId: strin
     .select("id, original_filename, storage_path, extract_status, created_at")
     .eq("ca_firm_id", ctx.firmId)
     .eq("business_id", businessId)
-    .neq("extract_status", "archived")
+    .not("extract_status", "in", "(archived,failed)")
     .order("created_at", { ascending: false })
     .limit(200);
   const docs = ((data ?? []) as { id: string; original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /\.(xlsx|xls)$/i.test(d.original_filename ?? ""));

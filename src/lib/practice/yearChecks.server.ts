@@ -3,7 +3,7 @@
  * and the AIS read text. Nothing is uploaded again. A check whose file is not on the client comes back blocked, naming the file.
  */
 import { sheetRows } from "@/lib/practice/extract/workbook";
-import type { Db, FirmContext } from "./db.server";
+import { clientMeta, type Db, type FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
 import { integrityNotes, loadVouchers } from "./reviewChecks.server";
 import { looksLikeGstr1Software, readGstr1Software } from "./gst/gstr1Software";
@@ -18,7 +18,7 @@ import { dayBookAgainstTrialBalance, entityFromName, readAis, runYearChecks, typ
 export interface YearChecksResult { checks: YearCheck[]; from: Record<string, string>; vouchers: number; notes: string[] }
 
 async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<{ months: Gstr1Month[]; name: string; read?: string } | null> {
-  const { data } = await db.from("ca_document_extractions").select("original_filename, storage_path").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).neq("extract_status", "archived").order("created_at", { ascending: false }).limit(200);
+  const { data } = await db.from("ca_document_extractions").select("original_filename, storage_path").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).not("extract_status", "in", "(archived,failed)").order("created_at", { ascending: false }).limit(200);
   const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /gstr[\s_-]?1|sales/i.test(d.original_filename ?? "") && /\.xlsx?$/i.test(d.original_filename ?? ""));
   const XLSX = await import("xlsx");
   for (const d of docs) {
@@ -54,7 +54,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
     clientGstFiles(db, ctx, businessId, ["trial_balance", "ledger_masters", "gstr3b_annual"]),
     gstr1Months(db, ctx, businessId),
     aisOf(db, ctx, businessId),
-    db.from("ca_clients").select("client_name, entity_type, entity_subtype").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).maybeSingle(),
+    db.from("ca_clients").select("client_name, entity_type, entity_subtype, notes").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).maybeSingle(),
   ]);
   const tb = gst.rows.trial_balance ? readTrialBalance(gst.rows.trial_balance, gst.layout.trial_balance?.indent, gst.layout.trial_balance?.bold) : null;
   const masters = gst.rows.ledger_masters ? readLedgerMasters(gst.rows.ledger_masters) : [];
@@ -62,7 +62,9 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
   const ledgers: { name: string; group?: string | null }[] = tb?.ledgers.length ? tb.ledgers.map((l) => ({ name: l.name, group: l.group })) : masters.length ? masters.map((m) => ({ name: m.name, group: m.group })) : dayNames.map((name) => ({ name }));
   const tdsLedgers = ledgers.filter((l) => /tds.*receivable|receivable.*tds|tcs.*receivable/i.test(l.name) || /tds receivable/i.test(l.group ?? "")).map((l) => l.name);
   const tdsInBooks = vouchers.length && tdsLedgers.length ? booksTds(vouchers, tdsLedgers).total : null;
-  const c = client.data as { client_name?: string; entity_type?: string; entity_subtype?: string | null } | null;
+  const c = client.data as { client_name?: string; entity_type?: string; entity_subtype?: string | null; notes?: string | null } | null;
+  // The app records the entity type in the client's notes; the column kept its default ("Private Limited") for every client saved before it was kept in step.
+  const chosen = (clientMeta(c?.notes ?? null) as { entityType?: string }).entityType;
   // GSTR-3B 3.1(d) for each month of the year the Day Book covers, from the annual 3B report when it is on file.
   const dayDates = vouchers.map((v) => v.date).sort();
   const fyYear = dayDates.length ? (Number(dayDates[0]!.slice(5, 7)) >= 4 ? Number(dayDates[0]!.slice(0, 4)) : Number(dayDates[0]!.slice(0, 4)) - 1) : null;
@@ -73,7 +75,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
   const checks = runYearChecks({
     rcmReturns,
     vouchers, tb: tb?.ledgers.length ? tb : null, ledgers, gstr1: g1?.months ?? null, ais: ais?.ais ?? null, tdsInBooks,
-    entity: entityFromName(c?.client_name, c?.entity_type, c?.entity_subtype),
+    entity: entityFromName(c?.client_name, chosen || c?.entity_type, chosen ? null : c?.entity_subtype),
   });
   const dayBook = bookNames.length ? `Day Book: ${bookNames.join("; ")}` : null;
   const src = (...x: (string | null | undefined)[]) => x.filter((v): v is string => !!v);
@@ -102,8 +104,10 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
   const notes = integrityNotes(integrity);
   if (tb?.ledgers.length && vouchers.length) {
     const tie = dayBookAgainstTrialBalance(vouchers, tb);
+    for (const n of tb.notes.filter((x) => /Trial Balances one below|group-level/.test(x))) notes.push(n);
+    if (tie.groupLevel) return { checks, from, vouchers: vouchers.length, notes };
     const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}${n < 0 ? " Cr" : " Dr"}`;
-    notes.push(`Day Book against the Trial Balance: ${tie.agree} of ${tie.compared} ledgers agree${tie.differ.length ? `; ${tie.differ.length} differ (largest: ${tie.differ.slice(0, 3).map((d) => `${d.ledger} ${inr(d.diff)}`).join(", ")})` : ""}.`);
+    notes.push(`Day Book against the Trial Balance: ${tie.agree} of ${tie.compared} ledgers agree${tie.notLedgers?.length ? `; ${tie.notLedgers.length} line${tie.notLedgers.length === 1 ? " is" : "s are"} a group or stock figure, not a ledger, and not compared (${tie.notLedgers.slice(0, 4).join(", ")})` : ""}${tie.differ.length ? `; ${tie.differ.length} differ (largest: ${tie.differ.slice(0, 3).map((d) => `${d.ledger} ${inr(d.diff)}`).join(", ")})` : ""}.`);
     if (tie.cash) notes.push(`Cash-in-hand movement: Day Book ${inr(tie.cash.books)}, Trial Balance ${inr(tie.cash.tb)}${Math.abs(tie.cash.books - tie.cash.tb) < 1 ? ", agree" : ", DIFFERENT"}.`);
     if (tie.sales) notes.push(`Sales: Day Book ${inr(tie.sales.books)}, Trial Balance ${inr(tie.sales.tb)}${Math.abs(tie.sales.books - tie.sales.tb) < 1 ? ", agree" : ", DIFFERENT"}.`);
   }

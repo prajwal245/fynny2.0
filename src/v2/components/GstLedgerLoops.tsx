@@ -11,7 +11,8 @@ import { readTrialBalance } from "@/lib/practice/review/trialBalance";
 import { readDayBookVouchers } from "@/lib/practice/review/dayBook";
 import { BalanceCard, Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, StatusPill, TableToolbar } from "./kit/Kit";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 const LABEL: Record<LedgerFileKind, string> = {
   itc_report: "ITC: 3B vs 2B", itc_util: "ITC claimed and utilised", challans: "Challans", filing_status: "Return filing status", credit_liability: "Credit and liability statement",
   trial_balance: "Trial Balance", ledger_masters: "Ledger masters", day_book: "Day Book", gstr3b_annual: "GSTR-3B annual",

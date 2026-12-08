@@ -48,3 +48,12 @@ export function readCamt053(xml: string): Camt053 {
   });
   return { holder, account, rows, opening, closing };
 }
+
+/** The company a Tally Excel or CSV export names on its first line ("Sree Ayyappa Sai Enterprises" above "Day Book"), or null when the sheet has no such title. */
+export function titleCompany(text: string): string | null {
+  const lines = text.split(/\r?\n/).map((l) => l.split(",")[0]!.trim()).filter(Boolean).slice(0, 6);
+  if (lines.length < 2) return null;
+  const first = lines[0]!;
+  if (first.length < 3 || first.length > 120 || /^\d|day ?book|ledger|trial balance|date\b|particulars/i.test(first)) return null;
+  return lines.slice(1, 5).some((l) => /\bday ?book\b|\bledger\b|trial balance|\bregister\b|journal|vouchers?\b/i.test(l)) ? first : null;
+}

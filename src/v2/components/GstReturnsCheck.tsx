@@ -7,15 +7,16 @@ import { useV2 } from "../store";
 import { getGstLedgerVouchers, getTallyGstBooks } from "@/lib/practice/practice.functions";
 import type { Voucher } from "@/lib/practice/review/dayBook";
 import { rcmLoop, setOffCheck } from "@/lib/practice/review/setoff";
-import { readGstr2bJson, type ReadInvoices } from "@/lib/practice/gst/invoices";
+import { dominantPeriod, readGstr2bJson, readInvoiceRows, type ReadInvoices } from "@/lib/practice/gst/invoices";
 import { fiscalMonths, yearView } from "@/lib/practice/gst/year";
 import { firstRow, workbookBytes } from "@/lib/practice/review/workpaper";
 import { Download } from "lucide-react";
 import { readGstr3bPayment, detectWorkbook, monthsIn, readGstr3bAnnual, readJournalsGst, readPortalReport, readTallyRegister } from "@/lib/practice/gst/reports";
 import { checkReturns, readGstr1Json, readGstr3bJson, type Check, type Gstr1Read, type Gstr3bRead } from "@/lib/practice/gst/returns";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
+
+import { rupees as inr } from "@/lib/format";
 const TONE: Record<Check["status"], { tone: "good" | "bad" | "neutral"; label: string; icon: ReactNode }> = {
   agree: { tone: "good", label: "Agrees", icon: <CheckCircle2 size={16} color={V.green} /> },
   differs: { tone: "bad", label: "Differs", icon: <AlertTriangle size={16} color={V.maroon} /> },
@@ -27,7 +28,7 @@ const KIND_LABEL: Record<Kind, string> = { sales: "Sales register", purchases: "
 const lastMonthOf = (ms: string[]) => [...ms].sort().pop() ?? "";
 
 /** Reads one file and says what it is. Excel workbooks are recognised by their headings, JSON by its sections. */
-async function identify(file: File): Promise<{ kind: Kind; rows?: string[][]; json?: unknown; months: string[]; sheet?: string }[]> {
+async function identify(file: File): Promise<{ kind: Kind; rows?: string[][]; json?: unknown; invoices?: ReadInvoices; months: string[]; sheet?: string }[]> {
   const name = file.name.toLowerCase();
   if (name.endsWith(".json")) {
     const json = JSON.parse(await file.text()) as Record<string, unknown>;
@@ -44,6 +45,13 @@ async function identify(file: File): Promise<{ kind: Kind; rows?: string[][]; js
   if (d.kind === "gstr3b_annual") return [{ kind: "gstr3b", rows: sheet.rows, months: [] }];
   if (d.kind === "gstr1_report") return [{ kind: "gstr1", rows: sheet.rows, months: monthsIn(sheet.rows) }];
   if (d.kind === "gstr2b_report") return [{ kind: "gstr2b", rows: sheet.rows, months: monthsIn(sheet.rows) }];
+  // The GSTR-2B workbook exactly as the portal gives it: a "B2B" sheet with a two-row heading. Recognised by its own title and table.
+  for (const sh of sheets) {
+    const titled = sheets.some((x) => x.rows.slice(0, 6).some((r) => r.some((c) => /gstr[\s-]?2b/i.test(String(c ?? "")))));
+    if (!titled) break;
+    const read = readInvoiceRows(sh.rows, { sheet: sh.name });
+    if (read.invoices.length) return [{ kind: "gstr2b", invoices: read, months: [dominantPeriod(read.invoices)].filter(Boolean) as string[], sheet: sh.name }];
+  }
   // A Tally export can hold several registers, one per sheet: take each by its own heading.
   const found: { kind: Kind; rows: string[][]; months: string[]; sheet: string }[] = [];
   for (const sh of sheets) {
@@ -60,7 +68,9 @@ async function identify(file: File): Promise<{ kind: Kind; rows?: string[][]; js
 
 /** The return-level GST checks: sales against GSTR-1, GSTR-1 against 3B, ITC available against claimed, and reverse charge. Runs in the browser; nothing is filed. */
 export default function GstReturnsCheck() {
-  const [parts, setParts] = useState<Partial<Record<Kind, { name: string; rows?: string[][]; json?: unknown; months: string[] }>>>({});
+  const [parts, setParts] = useState<Partial<Record<Kind, { name: string; rows?: string[][]; json?: unknown; invoices?: ReadInvoices; months: string[] }>>>({});
+  // Files that could not be recognised stay on screen with the reason, until the next drop. A pop-up alone is easy to miss.
+  const [unrecognised, setUnrecognised] = useState<string[]>([]);
   const [month, setMonth] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,12 +100,13 @@ export default function GstReturnsCheck() {
       try {
         const got = await identify(f);
         if (!got.length) unknown.push(f.name);
-        for (const g of got) { next[g.kind] = { name: g.sheet ? `${f.name} (${g.sheet})` : f.name, rows: g.rows, json: g.json, months: g.months }; months = months.concat(g.months); }
+        for (const g of got) { next[g.kind] = { name: g.sheet ? `${f.name} (${g.sheet})` : f.name, rows: g.rows, json: g.json, invoices: g.invoices, months: g.months }; months = months.concat(g.months); }
       } catch (e) {
         unknown.push(`${f.name} (${e instanceof Error ? e.message : "could not be read"})`);
       }
     }
     setParts(next);
+    setUnrecognised(unknown);
     if (!month) {
       // The registers are for one month; the portal reports cover the year. Start from the latest month the portal reports hold.
       const fromReg = [next.sales, next.purchases].map((x) => (x?.rows ? x.rows.slice(5).map((r) => String(r[0] ?? "")).find((c) => /^\d{2}-\d{2}-\d{4}$/.test(c)) : "")).find(Boolean);
@@ -132,7 +143,7 @@ export default function GstReturnsCheck() {
     const purchases: ReadInvoices | null = base || dn || jr ? { invoices: [...(base?.invoices ?? []), ...(dn?.invoices ?? []), ...(jr?.purchases ?? [])], period: m, ownGstin: null, notes: [] } : null;
     const g1 = parts.gstr1 ? (parts.gstr1.rows ? readPortalReport(parts.gstr1.rows, { kind: "gstr1", month: m }) : readGstr1Json(parts.gstr1.json)) : null;
     const g1x: Gstr1Read | null = g1 ? { ...(g1 as Gstr1Read), b2c: (g1 as Gstr1Read).b2c ?? { taxable: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }, exportsAndNil: (g1 as Gstr1Read).exportsAndNil ?? { taxable: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 } } : null;
-    const g2 = parts.gstr2b ? (parts.gstr2b.rows ? readPortalReport(parts.gstr2b.rows, { kind: "gstr2b", month: m }) : readGstr2bJson(parts.gstr2b.json)) : null;
+    const g2 = parts.gstr2b ? (parts.gstr2b.invoices ?? (parts.gstr2b.rows ? readPortalReport(parts.gstr2b.rows, { kind: "gstr2b", month: m }) : readGstr2bJson(parts.gstr2b.json))) : null;
     const g3 = parts.gstr3b ? (parts.gstr3b.rows ? readGstr3bAnnual(parts.gstr3b.rows, m ?? "") : readGstr3bJson(parts.gstr3b.json)) : null;
     const notes = [sales?.notes, purReg?.notes, dn?.notes, jr?.notes, g1?.notes, g2?.notes, g3?.notes].flatMap((x) => x ?? []).filter(Boolean);
     const checks = checkReturns({ salesBooks: sales, purchaseBooks: purchases, gstr1: g1x, gstr3b: g3, gstr2b: g2, rcmBooks: jr?.rcm ?? null });
@@ -191,9 +202,15 @@ export default function GstReturnsCheck() {
           {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <button className="v2-btn v2-btn-ghost" disabled={!clientId || !month || loading} data-busy={loading || undefined} onClick={() => void loadTally()}>{loading ? "Reading…" : "Fill from Day Book"}</button>
+        {(!clientId || !month) && <span style={{ color: V.muted, fontSize: 12.5 }}>Choose a client and a month to fill from the Day Book.</span>}
         <button className="v2-btn v2-btn-ghost" disabled={!clientId || loadingV} data-busy={loadingV || undefined} onClick={() => void loadVouchers()} title="Reads the GST ledger entries of the Day Book, for the set-off and reverse charge checks against GSTR-3B">{loadingV ? "Reading…" : "Check set-off and RCM"}</button>
       </Card>
 
+      {unrecognised.length > 0 && (
+        <div role="alert" data-testid="gst-unrecognised" style={{ color: V.maroon, fontSize: 13, margin: "0 0 14px" }}>
+          <b>These files were not used, because they could not be recognised:</b> {unrecognised.join(", ")}. Use the Tally sales, purchase or journal register, the GSTR-2B workbook from the portal, or the GSTR-1, 2B or 3B JSON. A Tally Day Book is read from the client: upload it on Documents, then choose the client above and use Fill from Day Book.
+        </div>
+      )}
       {new Set(model.periods).size > 1 && <p role="alert" style={{ color: V.maroon, fontSize: 13, margin: "0 0 14px" }}>These files are for different months ({[...new Set(model.periods)].join(", ")}). Use the same month for every file, or the differences will mean nothing.</p>}
       {model.notes.length > 0 && <ul style={{ margin: "0 0 14px", paddingLeft: 18, fontSize: 12.5, color: V.muted }}>{model.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       <div style={{ display: "grid", gap: 14 }}>

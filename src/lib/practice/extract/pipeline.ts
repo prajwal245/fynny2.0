@@ -27,6 +27,7 @@ import {
   looksLikeSpreadsheetBinary,
   parseDelimited,
   rowsFromTable,
+  unidentifiedTableReason,
   isTallyLedger,
 } from "./table";
 import { isTallyXml, readTally } from "./tally";
@@ -57,6 +58,7 @@ import {
   passwordWrongMessage,
   type ProtectedKind,
 } from "../passwordFile";
+import { identifyWorkbook, summariseWorkbook } from "./identity";
 import {
   REGISTER_LABELS,
   detectRegister,
@@ -757,6 +759,8 @@ export async function runExtract(
     if (reg) return reg;
     if (input.side !== "books" && isTallyLedger(table))
       input = { ...input, side: "books" };
+    const unknownCsv = unidentifiedTableReason(table);
+    if (unknownCsv) return fail(kind, "unknown_file", unknownCsv);
     parsed = rowsFromTable(table, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
   } else if (kind === "xlsx") {
@@ -768,6 +772,23 @@ export async function runExtract(
       );
     let rows: string[][];
     try {
+      // What the file is comes first: a GST portal workbook (many sheets) or a GST report is identified from the whole file, so it can never be
+      // joined into a bank statement or read as one. One identity step serves Documents, the year-end checks and the returns check.
+      const allSheets = deps.sheetsAll ? deps.sheetsAll(input.bytes) : null;
+      const ident = allSheets ? identifyWorkbook(allSheets, input.filename) : null;
+      if (ident && allSheets) {
+        const { register } = summariseWorkbook(ident, allSheets);
+        return {
+          kind,
+          rows: [],
+          duplicateRows: 0,
+          sourceText: ident.sheet.rows.slice(0, 2000).map((r) => r.join(", ")).join("\n").slice(0, 200_000),
+          aiCalls: calls,
+          documentKind: ident.kind,
+          register: { ...register, ...(ident.gstin ? { gstin: ident.gstin } : {}) },
+          error: null,
+        };
+      }
       const chosen = deps.sheetsAll
         ? chooseSheet(deps.sheetsAll(input.bytes), input.clientName, input.side, input.sheetName)
         : null;
@@ -801,6 +822,8 @@ export async function runExtract(
     if (reg) return reg;
     if (input.side !== "books" && isTallyLedger(rows))
       input = { ...input, side: "books" };
+    const unknownXlsx = unidentifiedTableReason(rows);
+    if (unknownXlsx) return fail(kind, "unknown_file", unknownXlsx);
     parsed = rowsFromTable(rows, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
   } else if (kind === "tally_xml" && isCamt053(decodeText(input.bytes))) {
@@ -1209,7 +1232,7 @@ function rememberedLayoutProblem(got: NonNullable<ReturnType<typeof rowsFromPosi
   if (got.rows.length < 3) return "Fewer than 3 lines were read with the remembered layout.";
   const usable = got.rows.filter((r) => r.date && r.amount && r.direction);
   if (usable.length !== got.rows.length) return "Some lines had no date, amount or direction.";
-  const check = checkStatement(usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })));
+  const check = checkStatement(usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null, flagged: r.parse_issues?.find((i) => /both filled/.test(i)) })));
   // A remembered read must be proven, not merely plausible: the running balance has to carry through every line.
   if (!balanceCarries(check)) return `The running balance does not carry through (${check.status}): ${check.headline}`;
   const tie = tieOut(summary, { lines: usable.map((r) => ({ amount: r.amount!, direction: r.direction! })), opening: check.opening, closing: check.closing });

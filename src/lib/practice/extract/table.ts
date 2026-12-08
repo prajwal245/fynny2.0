@@ -210,6 +210,19 @@ export function mapColumns(rows: string[][]): ColumnMap | null {
   return null;
 }
 
+/**
+ * A table with a date and an amount column but nothing else that a bank statement or a ledger always has (a narration, a reference, a
+ * balance, a party, a voucher type) cannot be told from any other report. It is not guessed into reconciliation: it is held and the
+ * person is asked what it is. Returns the message, or null when the table has enough to be identified.
+ */
+export function unidentifiedTableReason(rows: string[][]): string | null {
+  const m = mapColumns(rows);
+  if (!m) return null;
+  if (m.description >= 0 || m.balance >= 0 || m.reference >= 0 || m.counterparty >= 0 || m.vchType >= 0) return null;
+  const heads = rows[m.headerRow]!.map((h) => String(h ?? "").trim()).filter(Boolean).slice(0, 8).join(" | ");
+  return `We could not tell what this file is. It has a date and an amount, but none of the other columns a bank statement or a ledger has (narration, reference, balance or party). Its headings are: ${heads}. Nothing was added to reconciliation. Upload the bank statement or the books ledger itself, or tell us what this file is.`;
+}
+
 const FOREIGN_CCY = /\b(USD|EUR|GBP|AED|SGD|JPY|AUD|CAD)\b|[$€£¥]/i;
 const SUMMARY_LINE =
   /\b(total|totals|opening balance|closing balance|opening bal|closing bal|balance b\/?f|balance c\/?f|carried forward|brought forward|statement summary|grand total|sub ?total)\b/i;
@@ -307,6 +320,7 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       if (n > 0) out.push(row);
     });
   };
+  let skippingVoucher = false;
   for (let r = map.headerRow + 1; r < rows.length; r++) {
     const row = rows[r];
     const rawText = header
@@ -331,6 +345,8 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       const c = num(cell(row, map.credit));
       if (d > 0 || c > 0) voucher.legs.push({ ledger: rawDescription, debit: d, credit: c });
     }
+    // N3: lines under a voucher that is not a bank movement (a sale, a journal) belong to that voucher, not to the bank line above it.
+    if (dayBook && (date || vchTypeCell)) skippingVoucher = NON_BANK_VCH.test(vchTypeCell);
     if (dayBook && NON_BANK_VCH.test(vchTypeCell)) continue;
     let signed = round2(
       normaliseAmount(
@@ -356,7 +372,14 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
     if (!date && signed === 0) {
       // Continuation of a multi-line narration: keep the text, attach it upward.
       const text = row.filter(Boolean).join(" ").trim();
+      if (dayBook && skippingVoucher) continue;
       const prev = out[out.length - 1];
+      // C2: a line with no date that carries a balance figure is a line of its own with the date missing, not a wrapped narration.
+      if (prev && text && cell(row, map.balance) && parseMoneyCell(cell(row, map.balance)).value > 0 && !SUMMARY_LINE.test(text)) {
+        prev.parse_issues.push(`The next line has no date and carries a balance (${text.slice(0, 80)}); it was not merged`);
+        prev.parse_confidence = Math.min(prev.parse_confidence ?? 1, 0.5);
+        continue;
+      }
       if (prev && text && !SUMMARY_LINE.test(text)) {
         prev.description = `${prev.description} ${text}`.trim();
         prev.raw_text = `${prev.raw_text} | ${text}`;
@@ -376,9 +399,15 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       issues.push(`Date "${dateCell}" could not be read`);
       confidence = 0.3;
     }
+    // C5: Debit and Credit both filled is not a negative amount. Say so; do not guess.
+    if (parseMoneyCell(cell(row, map.debit)).value > 0 && parseMoneyCell(cell(row, map.credit)).value > 0) {
+      issues.push("Debit and Credit are both filled on this line; check which is right");
+      confidence = Math.min(confidence, 0.3);
+    }
+    // C4: "85,000 Cr" and "(500)" declare their own direction; only a bare number is an assumption.
     if (
       unsignedSingleColumn &&
-      parseMoneyCell(cell(row, map.amount)).sign !== -1
+      !/\b(dr|cr|debit|credit)\b|^\(.*\)$|^-|-$/i.test(cell(row, map.amount).trim())
     ) {
       issues.push(
         "Statement has one unsigned amount column; money in/out was assumed",

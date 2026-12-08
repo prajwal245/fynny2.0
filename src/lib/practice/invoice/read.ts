@@ -9,6 +9,7 @@
 import { gstinProblem, validGstin } from "../india";
 import { isoDate, money, type GstInvoice } from "../gst/invoices";
 
+import { rupees as inr } from "@/lib/format";
 export interface InvoiceRead {
   supplierName: string | null;
   supplierGstin: string | null;
@@ -110,7 +111,7 @@ export function coerceInvoiceRead(data: unknown): InvoiceRead {
 /* ── the proof ─────────────────────────────────────────── */
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 const SLABS = [0, 0.25, 1.5, 3, 5, 12, 18, 28];
 
 export function proveInvoice(r: InvoiceRead, ctx: { ownGstin?: string | null; today?: string } = {}): InvoiceProof {

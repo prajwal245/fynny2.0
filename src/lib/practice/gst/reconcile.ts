@@ -18,6 +18,8 @@ export interface Pair {
   books: GstInvoice;
   portal: GstInvoice;
   how: MatchHow;
+  /** The differences are rounding only (a few rupees on an invoice): the pair counts as agreed, and the amounts are still shown. */
+  rounding?: boolean;
   /** Per component, books minus portal, only those that differ beyond the tolerance. */
   diffs: { field: "taxable" | "igst" | "cgst" | "sgst" | "cess"; books: number; portal: number }[];
 }
@@ -76,6 +78,10 @@ function diffsOf(b: GstInvoice, p: GstInvoice): Pair["diffs"] {
   return out;
 }
 
+/** A few rupees of rounding on an invoice are not a mismatch: 0.1% of the amount, at most ₹25. */
+const roundingOnly = (b: GstInvoice, p: GstInvoice): boolean =>
+  (["taxable", "igst", "cgst", "sgst", "cess"] as const).every((f) => Math.abs(b[f] - p[f]) <= Math.max(TOL, Math.min(25, Math.abs(p[f]) * 0.001)));
+
 const gap = (a: string | null, b: string | null) => (a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / DAY : Infinity);
 
 /** A debit note raised by the recipient and a credit note reported by the supplier are the same document under s.34 CGST. */
@@ -112,13 +118,15 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   const take = (bi: number, pi: number, how: MatchHow) => {
     booksLeft.delete(bi);
     portalLeft.delete(pi);
-    pairs.push({ books: books[bi]!, portal: portalIn[pi]!, how, diffs: diffsOf(books[bi]!, portalIn[pi]!) });
+    const d = diffsOf(books[bi]!, portalIn[pi]!);
+    pairs.push({ books: books[bi]!, portal: portalIn[pi]!, how, diffs: d, ...(d.length && roundingOnly(books[bi]!, portalIn[pi]!) ? { rounding: true } : {}) });
   };
 
   // Stages 1 and 2: by number.
   for (const stage of ["exact", "loose"] as const) {
     for (const bi of [...booksLeft]) {
       const b = books[bi]!;
+      if (b.voucherNo) continue; // a Tally voucher number is not the supplier's invoice number
       const cands = (byGstin.get(gstinKey(b.gstin)) ?? []).filter((pi) => portalLeft.has(pi) && sameFamily(portalIn[pi]!.docType, b.docType));
       const same = stage === "exact" ? (x: string, y: string) => normInvoiceNo(x) === normInvoiceNo(y) : (x: string, y: string) => looseInvoiceNo(x) === looseInvoiceNo(y);
       const hits = cands.filter((pi) => normInvoiceNo(b.no) !== "" && same(b.no, portalIn[pi]!.no));
@@ -131,7 +139,7 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
   // Stage 2b: no GSTIN to go by on the books side. A number that is on the portal once, with the same amounts, is the same invoice.
   for (const bi of [...booksLeft]) {
     const b = books[bi]!;
-    if (b.gstin || normInvoiceNo(b.no) === "") continue;
+    if (b.voucherNo || b.gstin || normInvoiceNo(b.no) === "") continue;
     const hits = [...portalLeft].filter((pi) => sameFamily(portalIn[pi]!.docType, b.docType) && looseInvoiceNo(portalIn[pi]!.no) === looseInvoiceNo(b.no));
     const agree = hits.filter((pi) => diffsOf(b, portalIn[pi]!).length === 0);
     const pick = agree.length === 1 ? agree[0]! : hits.length === 1 ? hits[0]! : undefined;
@@ -143,13 +151,26 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
     const cands = (byGstin.get(gstinKey(b.gstin)) ?? []).filter((pi) => portalLeft.has(pi) && sameFamily(portalIn[pi]!.docType, b.docType));
     const hit = cands.find((pi) => {
       const p = portalIn[pi]!;
-      return diffsOf(b, p).length === 0 && b.taxable > 0 && gap(b.date, p.date) <= 10;
+      return roundingOnly(b, p) && b.taxable > 0 && gap(b.date, p.date) <= 10;
     });
     if (hit !== undefined) take(bi, hit, "amount");
   }
+  // Stage 4: the Day Book carries Tally voucher numbers, not the supplier's, and often no GSTIN. Same party name, same date and the same
+  // amounts is the same invoice. Only when exactly one portal invoice fits; two that fit are left for a person.
+  for (const bi of [...booksLeft]) {
+    const b = books[bi]!;
+    if (!b.party || b.taxable <= 0) continue;
+    const fits = [...portalLeft].filter((pi) => {
+      const p = portalIn[pi]!;
+      return sameFamily(p.docType, b.docType) && nameScore(b.party, p.party) >= 0.8 && gap(b.date, p.date) <= 3 && roundingOnly(b, p);
+    });
+    if (fits.length === 1) take(bi, fits[0]!, "amount");
+  }
 
-  const matched = pairs.filter((p) => p.diffs.length === 0);
-  const mismatched = pairs.filter((p) => p.diffs.length > 0);
+  const matched = pairs.filter((p) => p.diffs.length === 0 || p.rounding);
+  const mismatched = pairs.filter((p) => p.diffs.length > 0 && !p.rounding);
+  const rounded = pairs.filter((p) => p.rounding).length;
+  if (rounded) notes.push(`${rounded} invoice${rounded === 1 ? " differs" : "s differ"} from the portal by rounding only (a few rupees) and ${rounded === 1 ? "is" : "are"} counted as agreed.`);
   const missingInPortal = [...booksLeft].map((i) => books[i]!);
   const missingInBooks = [...portalLeft].map((i) => portalIn[i]!);
   const itcBlocked = portalIn.filter((p) => p.itc === "N");

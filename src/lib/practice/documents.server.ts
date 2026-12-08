@@ -5,8 +5,9 @@
  * `processExtraction`.
  */
 import { balanceCarries } from "./extract/layoutMemory";
-import { compareOwner, judgeOwnership, statementAccount } from "./extract/statementOwner";
-import { tallyCompanyName } from "./extract/xmlOwner";
+import { compareOwner, gstinOwnership, judgeOwnership, statementAccount } from "./extract/statementOwner";
+import { periodOutsideBooks } from "./extract/registers";
+import { tallyCompanyName, titleCompany } from "./extract/xmlOwner";
 import { tieOut } from "./extract/bankSummary";
 import { checkStatement, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
@@ -557,6 +558,34 @@ async function processExtractionCore(
   if (outcome.register) {
     // A register is summarised, not reconciled: no transactions, nothing to review.
     const reg = outcome.register;
+    // A GST file belongs to the GSTIN printed at its top. One for another taxpayer is held: it must not feed this client's GST checks.
+    if (reg.gstin && !(doc.extracted as { owner_confirmed?: boolean } | null)?.owner_confirmed) {
+      const { data: all } = await db.from("ca_clients").select("client_name, gstin, business_id").eq("ca_firm_id", doc.ca_firm_id).limit(2000);
+      const mineGstin = (clientRow as { gstin?: string | null } | null)?.gstin ?? null;
+      const g = gstinOwnership(reg.gstin, mineGstin, String((clientRow as { client_name?: string } | null)?.client_name ?? "this client"), ((all ?? []) as { client_name: string; gstin: string | null; business_id: string | null }[]).filter((c) => c.business_id !== doc.business_id).map((c) => ({ name: c.client_name, gstin: c.gstin })));
+      if (g.state === "mismatch") {
+        await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
+        await db.from("ca_document_extractions").update({
+          extract_status: "needs_review", review_state: "needs_review", side: null, classification: reg.kind, file_kind: outcome.kind,
+          row_count: reg.entries, txn_count: 0, review_count: 0, duplicate_count: 0,
+          error_message: `${g.message} It is held and not used for any GST check until you move it to the right client or confirm it belongs here.`,
+          extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, register: reg, company_hold: g.message, text_preview: outcome.sourceText.slice(0, 20_000), ...sheetInfo },
+          extract_finished_at: new Date().toISOString(),
+        }).eq("id", doc.id);
+        await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} was held: ${g.message}`.slice(0, 1900));
+        await finishRun(db, runId, runStarted, { summary: `${filename}: held, GSTIN is another taxpayer's.`, detail: { held: true } });
+        return { status: "needs_review", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
+      }
+    }
+    // A GST file for a month outside the years this client's books cover is compared with the wrong months: say so on the file.
+    if (reg.period && doc.business_id) {
+      const [lo, hi] = await Promise.all([
+        db.from("ca_txns").select("txn_date").eq("business_id", doc.business_id).order("txn_date", { ascending: true }).limit(1),
+        db.from("ca_txns").select("txn_date").eq("business_id", doc.business_id).order("txn_date", { ascending: false }).limit(1),
+      ]);
+      const out = periodOutsideBooks(reg.period, (lo.data as { txn_date: string }[] | null)?.[0]?.txn_date ?? null, (hi.data as { txn_date: string }[] | null)?.[0]?.txn_date ?? null);
+      if (out) reg.checks = [...(reg.checks ?? []), { ok: false, label: "Period", detail: out }];
+    }
     const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
     const headline = `${reg.label}: ${reg.entries} entr${reg.entries === 1 ? "y" : "ies"}${reg.totals.length ? `, ${reg.totals.map((t) => `${t.label.toLowerCase()} ${money(t.amount)}`).join(", ")}` : ""}.`;
     await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
@@ -600,7 +629,13 @@ async function processExtractionCore(
   if (TAX_REFERENCE_FILE.test(filename) && !looksLikeBankStatement(outcome.rows)) return keepAsReference();
   if (outcome.rows.length === 0)
     return failWith(
-      "No transactions were found in this file. Check that it is the statement or ledger export itself, not a summary or cover page.",
+      (() => {
+        // Say what was seen, so the person knows whether the file is empty or simply not a statement.
+        const seen = Math.max(((firstSheetRows as string[][] | null) ?? []).filter((r) => r.some((c) => String(c ?? "").trim())).length, (outcome.sourceText ?? "").split(/\r?\n/).filter((l) => l.trim()).length);
+        return seen > 0
+          ? `This file has ${seen} non-blank line${seen === 1 ? "" : "s"}, but none could be read as a transaction with a date and an amount. It is probably not the statement or ledger itself (a summary, a cover page, or a report from the GST portal or Tally).${outcome.note ? ` ${outcome.note}` : ""}`
+          : "This file has no content to read. Open it to be sure, then upload the real statement.";
+      })(),
       "empty",
     );
 
@@ -616,7 +651,8 @@ async function processExtractionCore(
 
   // Is the statement correct and complete? Checked from its own running balance, and against earlier statements of the account.
   let statementReport: (StatementCheck & { overlap: Overlap | null; bankTie?: { tied: boolean | null; source: string }; hold?: { reason: string; suggested: { id: string; name: string } | null } }) | null = null;
-  if (side === "bank" && outcome.documentKind !== "invoice" && outcome.documentKind !== "loan_statement" && rows.length) {
+  // A ledger, Day Book or GST file is not a bank statement: its party names say nothing about whose it is.
+  if (side === "bank" && outcome.documentKind !== "invoice" && outcome.documentKind !== "loan_statement" && !/ledger|tally|register|gstr|day_?book|trial|reference/i.test(outcome.documentKind ?? "") && rows.length) {
     const usable = rows.filter((r) => r.date && r.amount && r.direction);
     const check = checkStatement(
       usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
@@ -711,8 +747,9 @@ async function processExtractionCore(
   // can reach this client's reconciliation or an approval.
   // The same for a Tally export: it names the company it came from. Another company's books must not be filed under this client.
   let companyHold: string | null = null;
-  if (side === "books" && outcome.kind === "tally_xml" && !(doc.extracted as { owner_confirmed?: boolean } | null)?.owner_confirmed && !syncSource) {
-    const company = tallyCompanyName(outcome.sourceText ?? "");
+  const tallyExcel = (outcome.kind === "xlsx" || outcome.kind === "csv") && /ledger_export|tally/.test(outcome.documentKind ?? "");
+  if (side === "books" && (outcome.kind === "tally_xml" || tallyExcel) && !(doc.extracted as { owner_confirmed?: boolean } | null)?.owner_confirmed && !syncSource) {
+    const company = outcome.kind === "tally_xml" ? tallyCompanyName(outcome.sourceText ?? "") : titleCompany(outcome.sourceText ?? "");
     if (company) {
       const { data: me } = await db.from("ca_clients").select("client_name").eq("ca_firm_id", doc.ca_firm_id).eq("business_id", doc.business_id).limit(1);
       const clientName = String((me ?? [])[0]?.client_name ?? "");

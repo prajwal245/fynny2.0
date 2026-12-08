@@ -43,6 +43,8 @@ export interface GstInvoice {
   lines: number;
   /** How many of those rows were exact copies of an earlier row of the same invoice (a line entered twice, or genuinely identical items). */
   repeats: number;
+  /** The number is a Tally voucher number (from the Day Book), not the supplier's invoice number: it must never be matched to a portal invoice number. */
+  voucherNo?: boolean;
 }
 
 export interface ReadInvoices {
@@ -238,12 +240,13 @@ export function readInvoiceRows(rowsIn: string[][], opts: { sheet?: string; date
   const totalsSeen = new Map<string, number[]>();
   const prints = new Map<string, Set<string>>();
   const order: string[] = [];
-  let sourceRows = 0;
+  let sourceRows = 0, rowsSeen = 0;
   for (let k = head.at + 1; k < rows.length; k++) {
     const r = rows[k]!;
     if (!r.some((x) => String(x ?? "").trim())) continue;
     const first = String(r[0] ?? "");
     if (/^\s*(grand\s*)?total\b/i.test(first) || r.some((x) => /^\s*(grand\s*)?total\s*$/i.test(String(x ?? "")))) continue;
+    rowsSeen++;
     const no = String(cell(r, "no") ?? "").trim();
     const taxable = money(cell(r, "taxable"));
     const igst = money(cell(r, "igst")) ?? 0;
@@ -306,6 +309,8 @@ export function readInvoiceRows(rowsIn: string[][], opts: { sheet?: string; date
     if (inv) inv.total = round2(vals.every((v) => v === vals[0]) ? vals[0]! : vals.reduce((a, b) => a + b, 0));
   }
   const invoices = order.map((k) => byKey.get(k)!);
+  // Say so when much of the table was not read: a layout the reader did not follow must not pass as a small file.
+  if (rowsSeen - sourceRows >= Math.max(5, Math.round(rowsSeen * 0.1))) notes.push(`Only ${sourceRows} of ${rowsSeen} filled rows were read as invoices; the other ${rowsSeen - sourceRows} had no invoice number and no amount. If the file has more invoices than that, its layout was not followed: check it before relying on this.`);
   if (sourceRows > invoices.length) notes.push(`${sourceRows} rows added up into ${invoices.length} invoices (one row per tax rate is normal).`);
   return { invoices, period: dominantPeriod(invoices), ownGstin: null, notes };
 }

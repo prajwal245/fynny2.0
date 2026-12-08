@@ -84,6 +84,8 @@ export async function createPracticeClient(
       client_phone: phone,
       gstin,
       client_status: "active",
+      // The column the year checks and the deductions tab read: keep it equal to what the person chose.
+      ...(input.entityType ? { entity_type: input.entityType } : {}),
       onboarded_at: new Date().toISOString(),
       last_activity_at: new Date().toISOString(),
       do_not_disturb: Boolean(input.doNotDisturb),
@@ -153,6 +155,7 @@ export async function updatePracticeClient(
     }),
     last_activity_at: new Date().toISOString(),
   };
+  if (patch.entityType !== undefined && patch.entityType.trim()) update.entity_type = patch.entityType.trim();
   if (patch.name !== undefined)
     update.client_name = patch.name.trim().slice(0, 200);
   if (patch.email !== undefined) update.client_email = email;

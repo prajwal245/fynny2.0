@@ -18,6 +18,25 @@ function readAs<T>(file: Blob, how: "text" | "buffer"): Promise<T> {
   });
 }
 
+/** The invoice sheets of a workbook: the portal's B2B then credit notes (one sheet each), else the first sheet that reads as an invoice table. */
+export function readInvoicesFromSheets(sheets: { name: string; rows: string[][] }[]): ReadInvoices {
+  const order = [...sheets].sort((a, b) => rank(a.name) - rank(b.name));
+  const all: ReadInvoices = { invoices: [], period: null, ownGstin: null, notes: [] };
+  for (const sh of order) {
+    // Once the invoice sheets have been read, a summary or read-me sheet adds nothing: reading it would add its lines as invoices.
+    if (all.invoices.length && !/b2b|cdn/i.test(sh.name)) break;
+    const r = readInvoiceRows(sh.rows, { sheet: sheets.length > 1 ? sh.name : undefined });
+    if (!r.invoices.length) continue;
+    all.invoices.push(...r.invoices);
+    all.period = all.period ?? r.period;
+    all.ownGstin = all.ownGstin ?? r.ownGstin;
+    all.notes.push(...r.notes);
+    // A plain register has one table. The portal workbook has B2B and credit notes: keep reading those two, not the summary or exempt sheets.
+    if (!/b2b|cdn/i.test(sh.name)) break;
+  }
+  return all;
+}
+
 const empty = (note: string): ReadInvoices => ({ invoices: [], period: null, ownGstin: null, notes: [note] });
 
 export async function readGstFile(file: File): Promise<ReadInvoices> {
@@ -28,19 +47,8 @@ export async function readGstFile(file: File): Promise<ReadInvoices> {
     const XLSX = await import("xlsx");
     const wb = XLSX.read(await readAs<ArrayBuffer>(file, "buffer"), { type: "array", cellDates: true, raw: false });
     // The portal's GSTR-2B workbook has one sheet per section: take the invoice sheets (B2B, then credit notes), else the first sheet that reads.
-    const order = [...wb.SheetNames].sort((a, b) => rank(a) - rank(b));
-    const all: ReadInvoices = { invoices: [], period: null, ownGstin: null, notes: [] };
-    for (const sheet of order) {
-      const rows = sheetRows(XLSX as never, wb.Sheets[sheet]!);
-      const r = readInvoiceRows(rows, { sheet: wb.SheetNames.length > 1 ? sheet : undefined });
-      if (!r.invoices.length) continue;
-      all.invoices.push(...r.invoices);
-      all.period = all.period ?? r.period;
-      all.ownGstin = all.ownGstin ?? r.ownGstin;
-      all.notes.push(...r.notes);
-      // A plain register has one table. The portal workbook has B2B and credit notes: keep reading those two, not the summary or exempt sheets.
-      if (!/b2b|cdn/i.test(sheet)) break;
-    }
+    const sheets = wb.SheetNames.map((n) => ({ name: n, rows: sheetRows(XLSX as never, wb.Sheets[n]!) }));
+    const all = readInvoicesFromSheets(sheets);
     if (!all.invoices.length) {
       // C14: a Day Book lists vouchers, not invoices. Say so and say where it is read, instead of "no invoice table".
       const top = wb.SheetNames.flatMap((n) => sheetRows(XLSX as never, wb.Sheets[n]!).slice(0, 12).map((r) => r.join(" "))).join(" ");

@@ -48,7 +48,7 @@ export function purchaseInvoicesFromVouchers(vouchers: Voucher[], gstinOf: (part
       gstin: gstinOf(party.ledger), party: party.ledger, no: v.no, date: v.date, pos: "",
       taxable: r2(sign * taxable), igst: r2(sign * tax.igst), cgst: r2(sign * tax.cgst), sgst: r2(sign * tax.sgst), cess: r2(sign * tax.cess),
       total: null, rate: null, hsn: "", irn: "", reverseCharge: rcm, itc: null, docType: debitNote ? "debit_note" : "invoice",
-      filedIn: null, bookedOn: v.date, row: v.row, lines: v.legs.length, repeats: 0,
+      filedIn: null, bookedOn: v.date, row: v.row, lines: v.legs.length, repeats: 0, voucherNo: true,
     });
   }
   const notes = [`${invoices.length} purchase vouchers read from the Day Book. The numbers are Tally voucher numbers, so invoices are matched on the supplier, the date and the amounts.`];

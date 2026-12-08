@@ -29,7 +29,7 @@ export function signedDrCr(raw: unknown): number | null {
 }
 
 /** Group names Tally ships with, plus the usual ones a firm adds. Used only to settle a group that holds a single ledger. */
-const KNOWN_GROUPS = new Set([
+export const KNOWN_GROUPS = new Set([
   "capital account", "reserves & surplus", "reserves and surplus", "loans (liability)", "bank accounts", "bank od a/c", "bank occ a/c", "branch / divisions", "current assets", "current liabilities",
   "direct expenses", "direct incomes", "indirect expenses", "indirect incomes", "fixed assets", "investments", "loans & advances (asset)", "misc. expenses (asset)", "provisions",
   "purchase accounts", "sales accounts", "secured loans", "unsecured loans", "stock-in-hand", "sundry creditors", "sundry debtors", "suspense a/c", "cash-in-hand", "deposits (asset)",

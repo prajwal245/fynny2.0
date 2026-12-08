@@ -58,6 +58,7 @@ import {
   passwordWrongMessage,
   type ProtectedKind,
 } from "../passwordFile";
+import { identifyWorkbook, summariseWorkbook } from "./identity";
 import {
   REGISTER_LABELS,
   detectRegister,
@@ -771,6 +772,23 @@ export async function runExtract(
       );
     let rows: string[][];
     try {
+      // What the file is comes first: a GST portal workbook (many sheets) or a GST report is identified from the whole file, so it can never be
+      // joined into a bank statement or read as one. One identity step serves Documents, the year-end checks and the returns check.
+      const allSheets = deps.sheetsAll ? deps.sheetsAll(input.bytes) : null;
+      const ident = allSheets ? identifyWorkbook(allSheets, input.filename) : null;
+      if (ident && allSheets) {
+        const { register } = summariseWorkbook(ident, allSheets);
+        return {
+          kind,
+          rows: [],
+          duplicateRows: 0,
+          sourceText: ident.sheet.rows.slice(0, 2000).map((r) => r.join(", ")).join("\n").slice(0, 200_000),
+          aiCalls: calls,
+          documentKind: ident.kind,
+          register: { ...register, ...(ident.gstin ? { gstin: ident.gstin } : {}) },
+          error: null,
+        };
+      }
       const chosen = deps.sheetsAll
         ? chooseSheet(deps.sheetsAll(input.bytes), input.clientName, input.side, input.sheetName)
         : null;

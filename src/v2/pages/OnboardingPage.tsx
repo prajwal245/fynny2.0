@@ -127,7 +127,7 @@ export default function OnboardingPage() {
   });
   const [firmForm, setFirmForm] = useState({ name: firm?.name ?? (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("firm")?.trim().slice(0, 120) ?? ""), city: firm?.city ?? "", frn: firm?.frn ?? "", phone: firm?.phone ?? session?.phone ?? "", ref: getReferralCode() ?? "" });
   const [gstinErr, setGstinErr] = useState<string | null>(null);
-  const [client, setClient] = useState({ name: "", entityType: ENTITY_TYPES[0], gstin: "", contactName: "", email: "", phone: "" });
+  const [client, setClient] = useState({ name: "", entityType: "", gstin: "", contactName: "", email: "", phone: "" });
   const [clientId, setClientId] = useState<string | null>(null);
   const [kind, setKind] = useState<PracticeKind>("ca");
   // Sign-up is three short pages (you, your details, password); the account is created once, on the last.
@@ -299,6 +299,7 @@ export default function OnboardingPage() {
     const gp = client.gstin.trim() ? gstinProblem(client.gstin) : null;
     setGstinErr(gp);
     if (gp) return;
+    if (!client.entityType) { toast.info("Choose the entity type. The year-end checks depend on it."); return; }
     const created = addClient({ ...client, gstin: client.gstin.trim().toUpperCase() });
     setClientId(created.id);
     track("onboarding_step_completed", { step: "client", result: "added", kind });

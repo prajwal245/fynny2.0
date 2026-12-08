@@ -120,6 +120,7 @@ export function FirstClientStep({
             <Field label="Contact person" optional><input className="v2-input" value={client.contactName} onChange={(e) => setClient({ ...client, contactName: e.target.value })} placeholder="Ramesh Sundar" /></Field>
             <Field label="Entity type">
               <select className="v2-input" value={client.entityType} onChange={(e) => setClient({ ...client, entityType: e.target.value })}>
+                <option value="" disabled>Choose the entity type</option>
                 {ENTITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </Field>

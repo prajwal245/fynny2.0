@@ -12,7 +12,7 @@
  */
 import { money } from "../gst/invoices";
 import type { MasterLedger } from "../extract/tallyMasters";
-import { readTallyTrialBalance } from "./tallyTrialBalance";
+import { KNOWN_GROUPS, readTallyTrialBalance } from "./tallyTrialBalance";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const cell = (v: unknown) => String(v ?? "").trim();
@@ -26,9 +26,32 @@ export interface TbLedger {
   movementDr: number; movementCr: number;
   row: number;
 }
-export interface TrialBalance { ledgers: TbLedger[]; statedOpeningDiff: number | null; closingStated: boolean; notes: string[] }
+export interface TrialBalance {
+  ledgers: TbLedger[]; statedOpeningDiff: number | null; closingStated: boolean; notes: string[];
+  /** The sheet held several Trial Balances one below the other; only the first block was read. */
+  blocks?: number;
+  /** Most lines are Tally groups, not ledgers: ledger-by-ledger comparison with the Day Book is not possible. */
+  groupLevel?: boolean;
+}
 
+/**
+ * A sheet can hold several Trial Balances one below the other (each ending in its own "Grand Total": a year, a branch, a comparison).
+ * Added together they are nothing, so the first block is read and the rest are named.
+ */
 export function readTrialBalance(rows: string[][], indent?: number[], bold?: boolean[]): TrialBalance {
+  const totals = rows.map((r, i) => (/^\s*grand\s*total\b/i.test(cell(r[0])) || /^\s*grand\s*total\b/i.test(cell(r[1])) ? i : -1)).filter((i) => i >= 0);
+  const withData = totals.filter((t, k) => rows.slice(k === 0 ? 0 : totals[k - 1]! + 1, t).some((r) => r.some((c) => /\d/.test(cell(c)))));
+  const base = readOneTrialBalance(withData.length >= 2 ? rows.slice(0, withData[0]! + 1) : rows, indent, bold);
+  const names = base.ledgers.map((l) => l.name.trim().toLowerCase());
+  const groups = names.filter((n) => KNOWN_GROUPS.has(n)).length;
+  const groupLevel = base.ledgers.length > 0 && (groups >= 5 || groups / base.ledgers.length >= 0.25);
+  const notes = [...base.notes];
+  if (withData.length >= 2) notes.unshift(`This sheet holds ${withData.length} Trial Balances one below the other (${withData.length} "Grand Total" rows). Only the first block, up to row ${withData[0]! + 1}, was read; check that it is the year you want. Export one Trial Balance per file to be certain.`);
+  if (groupLevel) notes.push("This is a group-level Trial Balance: most of its lines are Tally groups (Sales Accounts, Sundry Debtors …), not ledgers. It cannot be compared ledger by ledger with the Day Book. Export the ledger-wise Trial Balance (Display more reports, Trial Balance, expand all levels).");
+  return { ...base, notes, ...(withData.length >= 2 ? { blocks: withData.length } : {}), ...(groupLevel ? { groupLevel: true } : {}) };
+}
+
+function readOneTrialBalance(rows: string[][], indent?: number[], bold?: boolean[]): TrialBalance {
   const hi = rows.findIndex((r) => norm(r[0]) === "ledger" && /opening/.test(norm(r[3])) && /closing/.test(norm(r[7])));
   if (hi < 0) {
     // Not the prepared layout: read it as Tally exports it.

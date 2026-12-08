@@ -8,6 +8,7 @@
  */
 import { detectLedgerFile } from "../gst/ledgers";
 import { detectWorkbook } from "../gst/reports";
+import { looksLikeGstr1Software, readGstr1Software } from "../gst/gstr1Software";
 import { readInvoicesFromSheets } from "../gst/files";
 import type { ReadInvoices } from "../gst/invoices";
 import { detectRegister, REGISTER_LABELS, summariseRegister, type RegisterKind, type RegisterSummary } from "./registers";
@@ -57,6 +58,9 @@ export function identifyWorkbook(sheets: Sheet[], filename: string): WorkbookIde
   const titleHas = (re: RegExp) => sheets.some((s) => re.test(topText(s)));
   const threeBvs2B = /3b[\s_-]*(vs\.?|v\/s|and|&)?[\s_-]*2b/.test(fname);
 
+  // GSTR-1 as billing software exports it: one sheet per table, the month spelled out. Read by its own adapter, never as a bank statement.
+  if (looksLikeGstr1Software(sheets)) return { kind: "gst_sales_register", sheet: sheets.find((x) => /b2b/i.test(x.name)) ?? sheets[0]!, why: "it is a GSTR-1 export with one sheet per table", gstin };
+
   // The GST portal's own workbooks: sheets named by section.
   const twoB = names.filter((n) => TWOB_SHEETS.test(n)).length;
   const oneB = names.filter((n) => ONEB_SHEETS.test(n)).length;
@@ -92,6 +96,13 @@ export function summariseWorkbook(id: WorkbookIdentity, sheets: Sheet[]): { regi
   const invoiceKinds: RegisterKind[] = ["gstr2b", "gst_sales_register", "gst_purchase_register", "invoice_register"];
   let base: RegisterSummary;
   try { base = summariseRegister(id.kind, id.sheet.rows); } catch { base = { kind: id.kind, label: REGISTER_LABELS[id.kind], entries: 0, totals: [], note: "" }; }
+  if (id.kind === "gst_sales_register" && looksLikeGstr1Software(sheets)) {
+    const sw = readGstr1Software(sheets);
+    if (sw?.months.length) {
+      const taxable = round2(sw.months.reduce((n, m) => n + m.taxable, 0)), tax = round2(sw.months.reduce((n, m) => n + m.tax, 0));
+      return { read: null, register: { kind: id.kind, label: REGISTER_LABELS[id.kind], entries: sw.tables.reduce((n, t) => n + t.rows, 0), totals: [{ label: "Taxable value", amount: taxable }, { label: "Tax", amount: tax }], note: `GSTR-1 export read table by table (${sw.tables.map((t) => `${t.sheet}: ${t.rows} rows`).join(", ")}); ${sw.months.length} month${sw.months.length === 1 ? "" : "s"} with figures. ${sw.notes.join(" ")}`.trim() } };
+    }
+  }
   if (!invoiceKinds.includes(id.kind)) return { register: base, read: null };
   // The invoice reader follows two-row headings and every invoice sheet; the generic register reader reads one heading row of one sheet.
   const read = readInvoicesFromSheets(sheets);

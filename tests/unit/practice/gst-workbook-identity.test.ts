@@ -80,3 +80,18 @@ describe("item 11: a GST file for a month outside the client's books is called o
     expect(periodOutsideBooks("2026-04", null, null)).toBeNull();
   });
 });
+
+describe("item 8: a GSTR-1 export from billing software is a sales register, with its entries counted", () => {
+  const sheet = (name: string, title: string, rows: string[][]) => ({ name, rows: [["", "", "Trade Name::", "X"], ["", "", "Year::", "2025 - 2026"], ["", "", "Report Name", title], ...rows] });
+  const sheets = [
+    sheet("B2B Invoices", "GSTR-1 - B2B Invoices", [["Month", "GSTIN", "Taxable Value", "IGST", "CGST", "SGST", "Cess"], ["April", "g", "1000", "0", "90", "90", "0"], ["May", "g", "500", "90", "0", "0", "0"]]),
+    sheet("HSN", "GSTR-1 - HSN", [["Month", "Taxable Value", "IGST", "CGST", "SGST", "Cess"], ["April", "1500", "0", "0", "0", "0"]]),
+  ];
+  it("is identified and summarised, not read as zero entries", () => {
+    const id = identifyWorkbook(sheets, "GSTR1 2025-26.xlsx")!;
+    expect(id.kind).toBe("gst_sales_register");
+    const s = summariseWorkbook(id, sheets).register;
+    expect(s.entries).toBe(2);
+    expect(s.totals[0]).toEqual({ label: "Taxable value", amount: 1500 });
+  });
+});

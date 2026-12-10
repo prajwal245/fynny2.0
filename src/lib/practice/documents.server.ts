@@ -6,7 +6,7 @@
  */
 import { judgeOwnership, statementAccount } from "./extract/statementOwner";
 import { tieOut } from "./extract/bankSummary";
-import { checkStatement, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
+import { checkStatement, printedOpeningFromText, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
   PracticeError,
   dedupeKey,
@@ -153,7 +153,7 @@ export async function registerDocument(
       storage_path: input.storage_path,
       classification: side === "bank" ? "bank_statement" : "document",
       confidence: 0,
-      extracted: { source: input.channel },
+      extracted: { source: input.channel, ...(input.side ? { side_by: "person" } : {}) },
       review_state: "pending",
       source_type:
         input.channel === "Manual" ? "upload" : input.channel.toLowerCase(),
@@ -475,6 +475,7 @@ async function processExtractionCore(
       businessId: doc.business_id,
       clientName: clientRow?.client_name ?? null,
       clientGstin: (clientRow as { gstin?: string | null } | null)?.gstin ?? null,
+      sideLocked: (doc.extracted as { side_by?: string } | null)?.side_by === "person",
     },
     {
       // Returns, challans, registers and tax records hold no bank lines: they are never worth a 50-second AI read that can run into the server limit.
@@ -538,7 +539,15 @@ async function processExtractionCore(
     // The content decides: a Tally ledger is the books even when its name says "bank".
     side = outcome.side;
     await db.from("ca_document_extractions").update({ side, classification: "document" }).eq("id", doc.id);
-    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} has Tally voucher columns, so it was filed as Books.`);
+    await logActivity(
+      db,
+      doc.ca_firm_id,
+      doc.business_id,
+      "extract",
+      side === "bank"
+        ? `${filename} is a bank statement (its running balance follows line by line), so it was filed as Bank.`
+        : `${filename} has Tally voucher columns, so it was filed as Books.`,
+    );
   }
   if (outcome.register) {
     // A register is summarised, not reconciled: no transactions, nothing to review.
@@ -604,6 +613,7 @@ async function processExtractionCore(
     const usable = rows.filter((r) => r.date && r.amount && r.direction);
     const check = checkStatement(
       usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
+      { printedOpening: printedOpeningFromText(outcome.sourceText) },
     );
     let overlap: Overlap | null = null;
     if (check.first && check.last) {
@@ -1212,31 +1222,35 @@ export async function assignDocument(
 ) {
   const { data: doc } = await db
     .from("ca_document_extractions")
-    .select("id, business_id, source_type, gmail_sender_email, gmail_match_method")
+    .select("id, business_id, side, extracted, source_type, gmail_sender_email, gmail_match_method")
     .eq("id", extractionId)
     .eq("ca_firm_id", ctx.firmId)
     .maybeSingle();
   if (!doc) throw new PracticeError("not_found", "Document not found.");
+  const clientChanged = doc.business_id !== businessId;
+  const sideChanged = Boolean(side) && side !== doc.side;
   const { count: matched } = await db
     .from("ca_txns")
     .select("id", { count: "exact", head: true })
     .eq("extraction_id", extractionId)
     .neq("match_status", "unmatched");
-  if (matched && doc.business_id !== businessId)
+  if (matched && (clientChanged || sideChanged))
     throw new PracticeError(
       "conflict",
-      "This document already has reconciled transactions. Reverse those matches before moving it.",
+      `This document already has reconciled transactions. Reverse those matches before moving it ${clientChanged ? "to another client" : "to the other side"}.`,
     );
-  // Confirmed review rows carry the old client; re-extraction recreates them under the new one.
-  if (doc.business_id !== businessId) {
+  // Rows read under the old client or the old side belong to neither any more. They are removed so the re-read starts clean: left in
+  // place they are counted as "duplicates skipped" against themselves, and the file would stay exactly where it was.
+  if (clientChanged || sideChanged) {
     await db.from("ca_txns").delete().eq("extraction_id", extractionId);
     await db.from("ca_review_items").delete().eq("extraction_id", extractionId);
   }
+  const extracted = { ...((doc.extracted as Record<string, unknown> | null) ?? {}), ...(side ? { side_by: "person" } : {}) };
   await db
     .from("ca_document_extractions")
     .update({
       business_id: businessId,
-      ...(side ? { side } : {}),
+      ...(side ? { side, classification: side === "bank" ? "bank_statement" : "document", extracted } : {}),
       extract_status: "queued",
       extract_attempts: 0,
       extract_next_attempt_at: null,

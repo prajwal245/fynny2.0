@@ -139,6 +139,8 @@ export interface ExtractInput {
   clientGstin?: string | null;
   /** The sheet a person chose for an Excel file with several sheets; wins over the automatic choice. */
   sheetName?: string | null;
+  /** A person chose the side (bank or books) for this file: the content never overrides it. */
+  sideLocked?: boolean;
 }
 
 export interface ExtractOutcome {
@@ -228,9 +230,11 @@ export function inferSide(filename: string, kind: FileKind): Side {
   const n = filename.toLowerCase();
   if (kind === "tally_xml") return "books";
   if (
-    /(statement|stmt|bank|passbook|account|a\/c|hdfc|icici|sbi|axis|kotak)/.test(
+    /(statement|stmt|bank|passbook|account|a\/c|credit card|debit card|hdfc|icici|sbi|axis|kotak|kvb|karur|vysya|union|indian bank|canara|pnb|punjab national|bob\b|baroda|idfc|yes bank|indusind|federal|rbl|bandhan|ubi\b|iob\b|uco\b|south indian|city union|tmb|dbs|hsbc|citi|sc bank|standard chartered)/.test(
       n,
-    )
+    ) ||
+    // An account number in the name ("KVB CA 4850135000000866", "0366", "SB 727702010000394"): 9 to 18 digits, or CA/SB/OD/CC beside digits.
+    /\b(?:ca|sb|od|cc)[\s_-]*\d{4,}\b|\b\d{9,18}\b/.test(n)
   )
     return "bank";
   if (
@@ -946,13 +950,20 @@ export async function runExtract(
           : positionedOk && positioned && !preferText
             ? positioned
             : byText;
+      // A statement whose lines follow their own running balance IS a bank statement, whatever the file is called. A person's own choice
+      // of side is kept; otherwise the content decides (a PDF named "KVB CA 4850...pdf" must not be filed as books).
+      const provedBank = () => {
+        if (!input.sideLocked && input.side !== "bank") input = { ...input, side: "bank" };
+      };
       if (statement === positioned && positioned) {
         parsed = positioned.rows;
         documentKind = "bank_statement";
+        provedBank();
         if (positioned.notes.length) note = positioned.notes.join(" ");
       } else if (statement.rows.length >= 3 && statement.verifiedShare >= 0.7) {
         parsed = statement.rows;
         documentKind = "bank_statement";
+        provedBank();
       } else {
         // The whole text (not the stored preview) goes to the model, in parts when it is long.
         const read = await aiReadText(deps, calls, "extract_read_text", text);

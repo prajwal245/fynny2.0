@@ -24,9 +24,13 @@ const FOOTER =
 const FOOTER_TAIL = /\s*[\/|-]?\s*(this is an? [a-z ]{0,30}statement|computer[- ]generated|system[- ]generated)[^]*$/i;
 const SKIP =
   /\b(opening balance|closing balance|balance b\/?f|brought forward|carried forward|total)\b/i;
+/** A carried-forward row: what a line's text is when the bank prints "B/F" or "C/F" (alone or with "balance") where a narration would be. */
+const CARRY_ROW = /^(?:balance\s+)?(?:b\/?f|c\/?f|b\/?fwd|c\/?fwd|brought\s+forward|carried\s+forward|opening\s+balance|closing\s+balance)\b/i;
 
 export interface TextStatementResult {
   rows: ExtractedRow[];
+  /** The balance the bank prints as brought forward before the first line, when there is one. A check, never a transaction. */
+  printedOpening?: number | null;
   /** Share of rows whose amount was confirmed by the running balance. */
   verifiedShare: number;
 }
@@ -38,6 +42,7 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     .filter(Boolean);
   const rows: ExtractedRow[] = [];
   let prevBalance: number | null = null;
+  let printedOpening: number | null = null;
   let verified = 0;
 
   // Opening balance line, when printed, seeds the balance chain.
@@ -72,6 +77,20 @@ export function rowsFromStatementText(text: string): TextStatementResult {
       }
       return;
     }
+    const afterDate = line.slice(dm[0].length).trim();
+    if (CARRY_ROW.test(afterDate)) {
+      // "01-08-2025 B/F 1,14,705.31 Cr": the balance brought forward. It starts the chain; it is not a transaction.
+      const m = afterDate.match(MONEY);
+      if (m?.length) {
+        const p = parseMoneyCell(m[m.length - 1]);
+        const v = p.sign === -1 ? -p.value : /\bDr\b/i.test(m[m.length - 1]!) ? -p.value : p.value;
+        if (prevBalance === null && rows.length === 0) {
+          prevBalance = v;
+          printedOpening = v;
+        } else if (prevBalance === null) prevBalance = v;
+      }
+      return;
+    }
     if (SKIP.test(line)) return;
     const date = parseDate(dm[1]);
     const monies = line.match(MONEY) ?? [];
@@ -82,9 +101,17 @@ export function rowsFromStatementText(text: string): TextStatementResult {
       return p.sign === -1 ? -p.value : p.value;
     });
     let balance = monies.length >= 2 ? values[values.length - 1] : null;
-    const amount = Math.abs(
-      monies.length >= 2 ? values[values.length - 2] : values[0],
-    );
+    // Amount columns before the balance. A bank prints "0.00" in the column a line does not use (ICICI: "0.00 10,00,000.00 11,14,705.31"
+    // for a deposit, "7,85,458.00 0.00 3,29,247.31" for a withdrawal), so the amount is the one that is not zero, and where more than
+    // one is, the one the running balance moved by.
+    const cols = monies.length >= 2 ? values.slice(0, -1) : [values[0]!];
+    const nonZero = cols.filter((v) => v !== 0);
+    let picked = nonZero.length === 1 ? nonZero[0]! : (cols.at(-1) ?? 0);
+    if (nonZero.length > 1 && balance !== null && prevBalance !== null) {
+      const hit = nonZero.find((v) => Math.abs(toPaise(balance as number) - toPaise(prevBalance as number)) === toPaise(Math.abs(v)));
+      if (hit !== undefined) picked = hit;
+    }
+    const amount = Math.abs(picked);
     if (!amount) return;
     // An overdrawn balance is sometimes printed without its sign (a savings account with a sweep-in FD: "4,48,711.00" after
     // 51,289.00 less 5,00,000.00). When the printed balance only follows from the last one with its sign flipped, that is what it is.
@@ -184,7 +211,7 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     }
   }
 
-  return { rows, verifiedShare: rows.length ? verified / rows.length : 0 };
+  return { rows, verifiedShare: rows.length ? verified / rows.length : 0, printedOpening };
 }
 
 /* ── Overdraft and cash-credit layout with split cells ─────────────────────────────────────────────────────────────────────────

@@ -62,7 +62,37 @@ const signed = (r: CheckRow) => (r.direction === "in" ? 1 : -1) * toPaise(r.amou
 /** Quiet stretches longer than this are listed so a missing page is noticed even without balances. */
 export const GAP_DAYS = 10;
 
-export function checkStatement(rowsIn: CheckRow[]): StatementCheck {
+/**
+ * The balance a statement prints as brought forward before its first line ("01-08-2025 B/F 1,14,705.31 Cr", "Opening Balance 52,000.00").
+ * Found in the statement's text whichever reader read the lines, so the check below compares the lines to what the bank PRINTED
+ * instead of to an opening balance worked out from the lines themselves (which can never disagree with them).
+ */
+export function printedOpeningFromText(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const MONEY = /\(?-?[\d,]+\.\d{2}\)?(?:\s?(?:Cr|Dr))?/gi;
+  const DATE = /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4}|\d{4}-\d{2}-\d{2}/;
+  const CARRY = /^(?:balance\s+)?(?:b\/?f|b\/?fwd|brought\s+forward|opening\s+balance)\b/i;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    const body = line.replace(new RegExp(`^(?:\\d{1,5}\\s+)?(?:${DATE.source})\\s*(?:(?:${DATE.source})\\s*)?`), "").trim();
+    if (CARRY.test(body) || /^opening balance\b/i.test(line)) {
+      const m = (CARRY.test(body) ? body : line).match(MONEY);
+      if (!m?.length) continue;
+      const tok = m[m.length - 1]!;
+      const n = Number(tok.replace(/[^\d.]/g, ""));
+      if (!Number.isFinite(n)) continue;
+      return /^\(|^-|\bDr\b/i.test(tok) ? -n : n;
+    }
+    // A dated line with an amount before any carried-forward line means there is none to find.
+    if (DATE.test(line.slice(0, 14)) && (line.match(MONEY)?.length ?? 0) >= 2) {
+      break;
+    }
+  }
+  return null;
+}
+
+export function checkStatement(rowsIn: CheckRow[], opts: { printedOpening?: number | null } = {}): StatementCheck {
   const rows = [...rowsIn].sort((a, b) => a.index - b.index);
   const base: StatementCheck = {
     status: "unknown",
@@ -160,11 +190,25 @@ export function checkStatement(rowsIn: CheckRow[]): StatementCheck {
     const ties = toPaise(implied) === toPaise(closing);
     checks.push({ ok: ties, label: "Opening and closing balance", detail: ties ? `Opening ${inr(opening / 100)} plus money in ${inr(totals.in)} less money out ${inr(totals.out)} gives the closing balance ${inr(closing)}.` : `Opening ${inr(opening / 100)} plus money in less money out is ${inr(implied)}, but the statement closes at ${inr(closing)}: ${inr(Math.abs(closing - implied))} is unaccounted for.` });
   }
+  // The opening balance the bank PRINTED against the one the first line implies. Without this, a first line read with the wrong amount
+  // moves the "opening" with it and the statement still passes.
+  let openingMismatch = false;
+  if (opts.printedOpening !== null && opts.printedOpening !== undefined && opening !== null && !newestFirst) {
+    openingMismatch = toPaise(opts.printedOpening) !== opening;
+    checks.push(
+      openingMismatch
+        ? { ok: false, label: "Opening balance as printed", detail: `The statement prints ${inr(opts.printedOpening)} brought forward, but its first line implies ${inr(opening / 100)}. The first line was probably read with the wrong amount, or a line is missing before it.` }
+        : { ok: true, label: "Opening balance as printed", detail: `The statement prints ${inr(opts.printedOpening)} brought forward, and the first line follows from it.` },
+    );
+  }
   checks.push({ ok: gaps.length === 0 && emptyMonths.length === 0, label: "Dates", detail: emptyMonths.length ? `No lines at all in ${emptyMonths.join(", ")}. A month or a page may be missing.` : gaps.length ? `${gaps.length} stretch${gaps.length === 1 ? "" : "es"} of more than ${GAP_DAYS} days with no line, the longest ${Math.max(...gaps.map((g) => g.days))} days (${[...gaps].sort((a, b) => b.days - a.days)[0]!.from} to ${[...gaps].sort((a, b) => b.days - a.days)[0]!.to}). Quiet accounts have these; a missing page looks the same.` : `Lines on every stretch of ${GAP_DAYS} days between ${dates[0]} and ${dates[dates.length - 1]}.` });
 
   let status: StatementCheck["status"];
   let headline: string;
-  if (breaks.length) {
+  if (openingMismatch && !breaks.length) {
+    status = "fail";
+    headline = checks.find((c) => c.label === "Opening balance as printed")!.detail;
+  } else if (breaks.length) {
     status = "fail";
     headline = `The balance does not follow at ${breaks.length} place${breaks.length === 1 ? "" : "s"}. Line ${breaks[0]!.line} (${breaks[0]!.date}): expected ${inr(breaks[0]!.expected)}, the statement shows ${inr(breaks[0]!.printed)}.`;
   } else if (!enough) {

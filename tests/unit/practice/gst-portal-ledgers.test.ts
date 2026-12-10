@@ -1,82 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { cashLedgerLoop, creditLedgerLoop, detectLedgerFile, proveItcReport, readPortalLedger, type ItcReport, type ItcUtil } from "@/lib/practice/gst/ledgers";
+import { detectRegister, summariseRegister } from "@/lib/practice/extract/registers";
 
-const H = (igst = 0, cgst = 0, sgst = 0, cess = 0) => ({ igst, cgst, sgst, cess });
-const month = (m: string, claimed: number, twoB: number, diff = claimed - twoB) => ({ month: m, claimed: H(claimed), twoB: H(twoB), diff: H(diff), claimedNet: H(claimed), diffNet: H(diff) });
+const cash = [["Electronic Cash Ledger"], [], ["Sr. No.", "Date of deposit", "Time of deposit", "Reporting date (by bank)", "Reference no.", "Tax period, if any", "Type of transaction", "Description", "IGST", "CGST", "SGST", "CESS", "Total"],
+  ["1", "05/04/2024", "11:02:15", "05/04/2024", "KBIB2404", "", "Deposit", "Deposit", "0", "5000", "5000", "0", "10000"],
+  ["2", "20/04/2024", "09:10:00", "20/04/2024", "KBIB2405", "", "Deposit", "Deposit", "0", "300", "300", "0", "600"]];
+const credit = [["Electronic Credit Ledger"], [], ["Sr. No.", "Date", "Reference no.", "Tax period", "Description", "IGST", "CGST", "SGST", "Cess", "Total"], ["1", "05/04/2024", "AB1", "042024", "ITC credited", "0", "100", "100", "0", "200"]];
+const g3b = [["Form GSTR-3B"], ["Year", "2024-25"], [], ["Description", "Integrated Tax", "Central Tax", "State/UT Tax", "Cess"], ["3.1 (a) Outward taxable supplies", "0", "5000", "5000", "0"]];
 
-describe("ITC vs 2B verdict", () => {
-  it("cannot judge when the 2B column is nil in every month", () => {
-    const rep: ItcReport = { months: [month("2025-04", 1000, 0), month("2025-05", 2000, 0)], total: null, notes: [] };
-    const p = proveItcReport(rep);
-    expect(p.reliable).toBe(false);
-    expect(p.reason).toMatch(/GSTR-2B column is nil/);
+describe("GST portal files are references, never bank or books lines", () => {
+  it("knows the cash ledger, the credit ledger and the GSTR-3B summary", () => {
+    expect(detectRegister(cash, "ledger.xlsx")).toBe("gst_cash_ledger");
+    expect(detectRegister(credit, "x.xlsx")).toBe("gst_credit_ledger");
+    expect(detectRegister(g3b, "x.xlsx")).toBe("gstr3b");
+    expect(summariseRegister("gst_cash_ledger", cash).entries).toBe(2);
+    expect(summariseRegister("gst_credit_ledger", credit).entries).toBe(1);
   });
-  it("is reliable when 2B is present and the arithmetic holds", () => {
-    const p = proveItcReport({ months: [month("2025-04", 1000, 1000), month("2025-05", 2000, 1900)], total: null, notes: [] });
-    expect(p.reliable).toBe(true);
+  it("a GSTR-3B summary is not called GSTR-2B", () => {
+    expect(detectRegister(g3b, "GSTR3B_summary.xlsx")).not.toBe("gstr2b");
   });
-});
-
-const portalCredit = [
-  ["Electronic Credit Ledger"], ["2025 - 2026"],
-  ["Date", "Description", "Tax Period", "IGST", "", "", "CGST", "", "", "SGST", "", ""],
-  ["", "", "", "Credit", "Debit", "Balance", "Credit", "Debit", "Balance", "Credit", "Debit", "Balance"],
-  ["", "Opening Balance", "", "", "", "100", "", "", "50", "", "", "50"],
-  ["17-04-2025", "ITC for March return", "March 2025", "1971160", "0", "2071260", "0", "0", "50", "0", "0", "50"],
-  ["20-05-2025", "Set off", "April 2025", "0", "1000", "2070260", "0", "10", "40", "0", "10", "40"],
-  ["", "Closing Balance", "", "", "", "2070260", "", "", "40", "", "", "40"],
-];
-
-describe("portal credit ledger", () => {
-  it("is recognised and read with opening, credits, debits and closing", () => {
-    expect(detectLedgerFile([{ name: "S", rows: portalCredit }])[0]?.kind).toBe("credit_ledger");
-    const l = readPortalLedger(portalCredit)!;
-    expect(l.kind).toBe("credit");
-    expect(l.opening.igst).toBe(100);
-    expect(l.credits.igst).toBe(1971160);
-    expect(l.debits.igst).toBe(1000);
-    expect(l.closing.igst).toBe(2070260);
-    expect(l.priorYearCredits.igst).toBe(1971160);
-  });
-  it("uses the portal figures for the credit loop instead of Tally's opening", () => {
-    const l = readPortalLedger(portalCredit)!;
-    const util: ItcUtil = { months: [], claimed: H(), utilised: H(), notes: [] };
-    const loop = creditLedgerLoop(util, [{ name: "Input IGST", head: "igst", opening: 0, closing: 2070260 }], 1, l);
-    expect(loop.derivedClosing.igst).toBe(2070260);
-    expect(loop.notes.join(" ")).not.toMatch(/not on file/);
-  });
-  it("says so when Tally carries the same amount on the other side", () => {
-    const util: ItcUtil = { months: [], claimed: H(954270.19), utilised: H(), notes: [] };
-    const loop = creditLedgerLoop(util, [{ name: "Input IGST", head: "igst", opening: 0, closing: -954270.19 }]);
-    expect(loop.ok).toBe(false);
-    expect(loop.notes.join(" ")).toMatch(/opposite side/);
+  it("a bank statement with deposit columns is still a bank statement", () => {
+    expect(detectRegister([["Date", "Narration", "Withdrawal Amt.", "Deposit Amt.", "Closing Balance"], ["01/04/2024", "NEFT", "", "100", "100"]], "hdfc.xlsx")).toBeNull();
   });
 });
 
-describe("cash ledger with the portal's own ledger", () => {
-  const cashRows = [
-    ["Electronic Cash Ledger"], ["2025 - 2026"],
-    ["Date", "Description", "IGST", "", "", "CGST", "", ""],
-    ["", "", "Credit", "Debit", "Balance", "Credit", "Debit", "Balance"],
-    ["", "Opening Balance", "", "", "0", "", "", "0"],
-    ["10-05-2025", "Deposit", "0", "0", "0", "100000", "0", "100000"],
-    ["20-05-2025", "Return", "0", "0", "0", "0", "83301", "16699"],
-    ["21-05-2025", "Interest", "0", "0", "0", "0", "268", "16431"],
-    ["", "Closing Balance", "", "", "0", "", "", "0"],
-  ];
-  it("reads debits and counts interest as used", () => {
-    expect(detectLedgerFile([{ name: "S", rows: cashRows }])[0]?.kind).toBe("cash_ledger");
-    const l = readPortalLedger(cashRows)!;
-    expect(l.debits.cgst).toBe(83569);
-    const loop = cashLedgerLoop([], [], [], 0, { ...l, closing: H() });
-    expect(loop.derivedBalance).toBe(0);
-  });
-});
+import { unidentifiedTableReason } from "@/lib/practice/extract/table";
+import { assessIntake } from "@/lib/practice/intake/gate";
 
-import { loadWorkspaceWithRetry, WorkspaceUnavailable } from "@/v2/lib/workspaceLoad";
-describe("workspace load never hangs", () => {
-  it("gives up with a retry screen when every attempt hangs", async () => {
-    const never = () => new Promise<never>(() => {});
-    await expect(loadWorkspaceWithRetry(never, async () => {}, 5)).rejects.toBeInstanceOf(WorkspaceUnavailable);
+describe("a file nobody can identify is held, not guessed into reconciliation", () => {
+  it("holds a bare date and amount sheet with a message that shows its headings", () => {
+    const msg = unidentifiedTableReason([["Date", "Amount"], ["01/04/2024", "100"]]);
+    expect(msg).toContain("could not tell what this file is");
+    expect(msg).toContain("Date | Amount");
+  });
+  it("accepts a bank statement and a ledger", () => {
+    expect(unidentifiedTableReason([["Date", "Narration", "Debit", "Credit", "Balance"], ["01/04/2024", "NEFT", "", "100", "100"]])).toBeNull();
+  });
+  it("does not call a read register an empty file", () => {
+    const issues = assessIntake({ filename: "credit_ledger.xlsx", bytes: 9000, kind: "sheet", linesRead: 0, textChars: 800, documentKind: "gst_credit_ledger" });
+    expect(issues.find((i) => i.code === "empty")).toBeUndefined();
+    expect(assessIntake({ filename: "x.xlsx", bytes: 9000, kind: "sheet", linesRead: 0, textChars: 0 }).find((i) => i.code === "empty")).toBeDefined();
   });
 });

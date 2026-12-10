@@ -2,6 +2,7 @@
  * The GST reports a client already has on file, read from the same stored documents every other screen uses, so the GST page shows
  * what was uploaded anywhere (Documents, Data needed, the Close tab) instead of asking for the files again.
  */
+import { sheetRows } from "@/lib/practice/extract/workbook";
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
 import { detectLedgerFile, type LedgerFileKind } from "./gst/ledgers";
@@ -10,6 +11,8 @@ export interface ClientGstFiles {
   rows: Partial<Record<LedgerFileKind, string[][]>>;
   /** Which stored file supplied each report, for the "from the client's files" line. */
   from: Partial<Record<LedgerFileKind, { id: string; name: string }>>;
+  /** Indent and bold of the first column of a stored Trial Balance: Tally draws the group tree with them. */
+  layout: { trial_balance?: { indent: number[]; bold: boolean[] } };
 }
 
 /** Large sheets (a full-year Day Book) are not sent whole to the browser; the challan match then waits for the file to be dropped. */
@@ -21,11 +24,11 @@ export async function clientGstFiles(db: Db, ctx: FirmContext, businessId: strin
     .select("id, original_filename, storage_path, extract_status, created_at")
     .eq("ca_firm_id", ctx.firmId)
     .eq("business_id", businessId)
-    .neq("extract_status", "archived")
+    .not("extract_status", "in", "(archived,failed)")
     .order("created_at", { ascending: false })
     .limit(200);
   const docs = ((data ?? []) as { id: string; original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /\.(xlsx|xls)$/i.test(d.original_filename ?? ""));
-  const out: ClientGstFiles = { rows: {}, from: {} };
+  const out: ClientGstFiles = { rows: {}, from: {}, layout: {} };
   const XLSX = await import("xlsx");
   for (const d of docs) {
     // Cheap names first: a Day Book or a ledger extract is not a GST report, and reading it whole would only cost time.
@@ -35,16 +38,17 @@ export async function clientGstFiles(db: Db, ctx: FirmContext, businessId: strin
       const bytes = new Uint8Array(await dl.data.arrayBuffer());
       // Decide what the file is from its first rows only: a year of Day Book vouchers is not parsed to learn that it is one.
       const head = XLSX.read(bytes, { type: "array", raw: false, sheetRows: 16 });
-      const peek = detectLedgerFile(head.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(head.Sheets[name]!, { header: 1, raw: false, defval: "" }) })));
+      const peek = detectLedgerFile(head.SheetNames.map((name) => ({ name, rows: sheetRows(XLSX as never, head.Sheets[name]!) })));
       const wanted = peek.filter((f) => !out.rows[f.kind] && (!only || only.includes(f.kind)));
       if (!wanted.length) continue;
-      const wb = XLSX.read(bytes, { type: "array", raw: false });
-      const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
+      const { readWorkbook } = await import("./extract/workbook");
+      const sheets = await readWorkbook(bytes);
       for (const f of detectLedgerFile(sheets)) {
         if (out.rows[f.kind] || (only && !only.includes(f.kind))) continue; // the newest file for each report wins
         const rows = sheets.find((s) => s.name === f.sheet)!.rows;
         if (rows.length > MAX_ROWS) continue;
         out.rows[f.kind] = rows;
+        if (f.kind === "trial_balance") { const sh = sheets.find((x) => x.name === f.sheet)!; out.layout.trial_balance = { indent: sh.indent, bold: sh.bold }; }
         out.from[f.kind] = { id: d.id, name: d.original_filename ?? "file" };
       }
     } catch {

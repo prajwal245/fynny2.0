@@ -23,6 +23,7 @@ import {
   pairingHash,
   validMonth,
   voucherCount,
+  updateOffer,
 } from "./tallyConnector";
 
 export const MAX_LEDGER_BYTES = 25 * 1024 * 1024;
@@ -109,6 +110,7 @@ export async function hello(
   const extra = ((asked as { sync_months?: string[] | null } | null)?.sync_months ?? []).filter(validMonth);
   if (extra.length) await db.from("ca_tally_connectors").update({ sync_months: null }).eq("id", c.id);
   return {
+    ...updateOffer(process.env),
     syncNow: Boolean(c.sync_requested_at) || extra.length > 0,
     intervalMinutes: SYNC_INTERVAL_MINUTES,
     companies: (rows ?? []).map((r) => ({

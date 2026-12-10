@@ -8,7 +8,8 @@ import type { ReviewChecks as Result } from "@/lib/practice/reviewChecks.server"
 import { workbookBytes, type SheetSpec } from "@/lib/practice/review/workpaper";
 import { adjustmentSheet, ADJ_FLAG_LABEL, cashSheet, ledgerMapSheet } from "@/lib/practice/review/workpapers";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 const FLAG = ADJ_FLAG_LABEL;
 
 const save = (name: string, bytes: Uint8Array) => {
@@ -99,6 +100,14 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
                     <table className="v2-table"><thead><tr><th>Date</th><th style={{ textAlign: "right" }}>Opening</th><th style={{ textAlign: "right" }}>Receipts</th><th style={{ textAlign: "right" }}>Payments</th><th style={{ textAlign: "right" }}>Closing</th></tr></thead>
                       <tbody>{r.cash.days.map((d) => <tr key={d.date}><td>{d.date}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.opening)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.receipts)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.payments)}</td><td className="num" style={{ textAlign: "right", fontWeight: 600, color: d.flag === "negative" ? V.maroon : undefined }}>{inr(d.closing)}</td></tr>)}</tbody></table>
                   </div>
+                  {r.cash.receiptsOverLimit.length > 0 && (
+                    <div style={{ marginTop: 10, fontSize: 13 }} data-testid="cash-269st-list">
+                      <b>Cash receipts at or above the 269ST limit (one party, one day), {r.cash.receiptsOverLimit.length}:</b>
+                      <table className="v2-table" style={{ marginTop: 6 }}><thead><tr><th>Date</th><th>Party</th><th style={{ textAlign: "right" }}>Cash received</th><th>Vouchers</th></tr></thead>
+                        <tbody>{r.cash.receiptsOverLimit.map((b) => <tr key={`${b.date}|${b.party}`}><td>{b.date}</td><td>{b.party}</td><td className="num" style={{ textAlign: "right" }}>{inr(b.amount)}</td><td>{b.vouchers.slice(0, 6).join(", ")}{b.vouchers.length > 6 ? ` and ${b.vouchers.length - 6} more` : ""}</td></tr>)}</tbody></table>
+                      {r.cash.unnamedReceiptDays.length > 0 && <div style={{ color: V.muted, marginTop: 4 }}>{r.cash.unnamedReceiptDays.length} further day{r.cash.unnamedReceiptDays.length === 1 ? "" : "s"} had cash sales of 2,00,000 or more with no named payer, so they are not counted as a party.</div>}
+                    </div>
+                  )}
                   {r.cash.paymentsOverLimit.length > 0 && (
                     <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one party, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => b.payeeKnown ? `${b.date} ${b.party} ${inr(b.amount)}` : `${b.date} ${b.vouchers.join(", ")} ${inr(b.amount)} across ${(b.legs ?? []).map((l) => `${l.ledger} ${inr(l.amount)}`).join(", ")} (payee not named in the voucher: read it from the narration)`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
                   )}

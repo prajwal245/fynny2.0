@@ -1,3 +1,4 @@
+import { ReadByNote } from "../components/ReadByNote";
 import { txnType, txnDirection } from "@/lib/practice/txnType";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -37,6 +38,7 @@ import { IntakePanel } from "../components/IntakePanel";
 import { BooksPanel } from "../components/BooksPanel";
 import { StatementCheckCard } from "../components/StatementCheckCard";
 import { UnlockFile } from "../components/UnlockFile";
+import { IntakeBanner } from "../components/IntakeBanner";
 import { isPasswordMessage } from "@/lib/practice/passwordFile";
 import { SourceIcon } from "../components/BrandIcons";
 import { Doc, Txn, useV2 } from "../store";
@@ -157,6 +159,14 @@ function DocStatus({ d }: { d: Doc }) {
     );
   // A statement whose figures do not tie is held until a partner accepts it: say "Held", the word the check card uses.
   if (d.status === "Needs review" && d.statementCheck?.hold) return <Badge tone="bad">Held</Badge>;
+  // A statement whose balance does not follow is red in the list, not a quiet "Parsed": a missing line is the first thing a CA looks for.
+  if (d.statementCheck?.status === "fail")
+    return (
+      <span title={d.statementCheck.headline}>
+        <Badge tone="bad">Balance gap</Badge>
+        <div style={{ fontSize: 11.5, color: V.maroon, marginTop: 3 }}>{d.status === "Parsed" ? "Parsed, " : ""}check the statement</div>
+      </span>
+    );
   return <Badge tone={TONE[d.status]}>{d.status}</Badge>;
 }
 const SOURCES = ["All sources", "Manual", "Gmail", "WhatsApp", "Zoho Books"] as const;
@@ -183,6 +193,7 @@ export default function DocumentsPage({
     period,
     refresh,
     canSignOff,
+    ensureDocRows,
   } = useV2();
   const [tab, setTab] = useState("All");
   const [holdBusy, setHoldBusy] = useState(false);
@@ -209,6 +220,12 @@ export default function DocumentsPage({
     : docs;
   const unassigned = scopedClient ? [] : docs.filter((d) => !d.clientId);
   const active = docs.find((d) => d.id === open) ?? null;
+  // The start-up read carries only the month on screen: opening a file reads all of its lines.
+  const needsRows = Boolean(active?.rowsPartial);
+  useEffect(() => {
+    if (open && needsRows) void ensureDocRows(open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, needsRows]);
   const rowKey = (r: { id?: string }, i: number) => r.id ?? `row-${i}`;
   const sel = useSelection(active?.rows.map(rowKey) ?? []);
   const [exportRows, setExportRows] = useState<BooksSystem | null>(null);
@@ -672,6 +689,8 @@ export default function DocumentsPage({
               </div>
             )}
 
+            {active.intake && active.intake.length > 0 && <IntakeBanner docId={active.id} issues={active.intake} canAsk={canSignOff} />}
+
             {active.passwordSaved && <SavedPassword id={active.id} allowed={canSignOff} />}
 
             {active.status === "Queued" && (
@@ -795,6 +814,7 @@ export default function DocumentsPage({
                 }}
               />
             )}
+            {active.statementCheck && active.side === "bank" && active.status !== "Processing" && active.status !== "Uploading" && <ReadByNote readBy={active.readBy} />}
             {active.statementCheck && active.side === "bank" && active.status !== "Processing" && active.status !== "Uploading" && <StatementCheckCard
                 report={active.statementCheck}
                 lineCount={active.rows.length || active.txnCount || 0}
@@ -813,6 +833,14 @@ export default function DocumentsPage({
                 }}
                 onConfirm={() => { setHoldBusy(true); void confirmStatementOwner({ data: { id: active.id } }).then(() => reprocessDoc(active.id)).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Could not confirm.")).finally(() => setHoldBusy(false)); }}
               />}
+            {active.status === "Needs review" && active.error && /^This Tally file is for/.test(active.error) && (
+              <div data-testid="company-hold" style={{ background: "rgba(169,56,56,.09)", color: "#a93838", borderRadius: 12, padding: 12, fontSize: 13.5 }}>
+                <b>On hold: another company's file.</b> {active.error}
+                <div style={{ marginTop: 8 }}>
+                  <button className="v2-btn" disabled={holdBusy} onClick={() => { setHoldBusy(true); void confirmStatementOwner({ data: { id: active.id } }).then(() => reprocessDoc(active.id)).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Could not confirm.")).finally(() => setHoldBusy(false)); }}>It does belong to this client</button>
+                </div>
+              </div>
+            )}
             {active.status === "Processing" || active.status === "Uploading" ? (
               <RowSkeleton rows={4} />
             ) : active.register ? (
@@ -854,7 +882,7 @@ export default function DocumentsPage({
                   ? `All ${active.reviewCount} rows from this file are waiting in the Review Queue.`
                   : active.duplicateCount
                     ? `Every row in this file was already received from an earlier file: ${active.duplicateCount} duplicate${active.duplicateCount === 1 ? "" : "s"} skipped, nothing added twice.`
-                    : "No transactions were extracted from this file."}
+                    : active.error ?? `Read, but no line with a date and an amount was found. Say what this file is (bank statement, books ledger or a report), or upload the statement itself.`}
               </p>
             ) : (
               <>

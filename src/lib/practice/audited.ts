@@ -11,6 +11,7 @@
  */
 import type { MasterLedger } from "./extract/tallyMasters";
 
+import { rupees as inr } from "@/lib/format";
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface StatementLine {
@@ -149,7 +150,7 @@ function settleSingleFigures(lines: StatementLine[], totals: Record<string, numb
 export type AuditCheck = { label: string; ok: boolean; detail: string };
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
 
 const LIAB = ["share_capital", "reserves", "lt_borrowings", "deferred_tax_liability", "other_lt_liabilities", "lt_provisions", "st_borrowings", "trade_payables", "other_current_liabilities", "st_provisions"];
 const ASSET = ["ppe", "nc_investments", "deferred_tax_asset", "lt_loans_advances", "other_nc_assets", "current_investments", "inventories", "trade_receivables", "cash", "st_loans_advances", "other_current_assets"];

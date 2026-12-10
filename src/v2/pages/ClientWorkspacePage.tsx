@@ -1,5 +1,6 @@
 import { CloseChecklist, CloseOverviewLine } from "../components/CloseChecklist";
 import { reconCounters } from "../lib/reconCounts";
+import { StatusPageSwitch } from "../components/StatusPageSwitch";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -19,9 +20,12 @@ import ExceptionsPage from "./ExceptionsPage";
 import ReportsPage from "./ReportsPage";
 import ChaserPage from "./ChaserPage";
 import { parsePeriod } from "@/lib/practice/core";
+import { bankCounts } from "../lib/counts";
 import { openExceptionsIn } from "../lib/exceptions";
 import OpeningBalanceCheck from "../components/OpeningBalanceCheck";
 import YearEndReviews from "../components/YearEndReviews";
+import { ValueCard } from "../components/ValueCard";
+import PrecisionAudit from "../components/PrecisionAudit";
 import DataNeeded from "../components/readiness/DataNeeded";
 import ReadinessBanner from "../components/readiness/ReadinessBanner";
 import ReviewChecks from "../components/ReviewChecks";
@@ -42,7 +46,7 @@ export default function ClientWorkspacePage() {
   const [matchTxn, setMatchTxn] = useState<string | null>(null);
   const [onlyOpen, setOnlyOpen] = useState(true);
   const navigate = useNavigate();
-  const { canSignOff, role, archiveClient, clients, docs, exceptions, reports, chases, review, runs, recon, runRecon, generateReport, period, closeStateFor, activityFor, agentRunsFor, isReadyForMis } = useV2();
+  const { canSignOff, role, archiveClient, clients, docs, exceptions, reports, chases, review, runs, recon, runRecon, generateReport, period, closeStateFor, activityFor, agentRunsFor, isReadyForMis, refresh } = useV2();
   const client = clients.find((c) => c.id === clientId);
   // Deep links from Today ("Resolve exceptions") open the right tab: /v2/clients/:id?tab=exceptions
   const [dataMissing, setDataMissing] = useState(0);
@@ -106,8 +110,6 @@ export default function ClientWorkspacePage() {
     setMatchTxn(txnId);
     setTab("exceptions");
   };
-  const matchedBank = bankSide.filter((r) => r.matchStatus === "matched").length;
-  const ignoredBank = bankSide.filter((r) => r.matchStatus === "ignored").length;
   const clientRuns = runs.filter((r) => r.target === client.id || r.clientId === client.id);
   const reconRunning = clientRuns.some((r) => r.agent === "recon" && r.status === "running");
   const narrateRunning = clientRuns.some((r) => r.agent === "narrate" && r.status === "running");
@@ -116,7 +118,9 @@ export default function ClientWorkspacePage() {
   const periodEx = cEx.filter((e) => !range || (e.date >= range.start && e.date <= range.end));
   // "Unmatched" counts every bank line without a match; "to decide" counts only what still needs a person. The rest are explained (accepted
   // as timing), set aside, or waiting for the bank statement of another account, so the two numbers must never be shown as if they disagreed.
-  const unmatchedN = bankSide.length - matchedBank - ignoredBank;
+  const counts = bankCounts(bankSide, periodEx.length);
+  const matchedBank = counts.matched;
+  const unmatchedN = counts.unmatched;
   const openN = periodEx.length;
   const counters = reconCounters(bankSide, bookSide, openN);
 
@@ -185,6 +189,8 @@ export default function ClientWorkspacePage() {
       {tab === "overview" && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
           <ReconGuide clientId={client.id} onUpload={() => setTab("documents")} onTab={setTab} />
+          <ValueCard period={period} businessId={client.id} />
+          {canSignOff && role === "Partner" && <StatusPageSwitch clientId={client.id} off={Boolean(client.statusPageOff)} onChanged={() => void refresh()} />}
           {isReadyForMis(client.id, period) && cEx.length === 0 && cReview.length === 0 && !cReports.some((r) => r.period === period) && (
             <Card style={{ marginBottom: 18, background: "rgba(31,90,70,0.07)", borderColor: "rgba(31,90,70,0.25)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -245,7 +251,7 @@ export default function ClientWorkspacePage() {
             <Stat label="Bank transactions" value={<AnimatedCounter value={bankSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Book transactions" value={<AnimatedCounter value={bookSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Matched" value={<AnimatedCounter value={matchedBank} />} tone="good" hint={result ? `Last run ${formatDate(result.at)}` : matchedBank ? `Matched in ${period}` : "Run recon to match"} />
-            <Stat label="Bank lines left" value={<AnimatedCounter value={bankSide.length - matchedBank - ignoredBank} />} tone={bankSide.length - matchedBank - ignoredBank ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
+            <Stat label="Bank lines left" value={<AnimatedCounter value={counters.bank.left} />} tone={counters.bank.left ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
           </div>
           <p data-testid="recon-counters" style={{ margin: "0 0 14px", fontSize: 13, color: V.body }}>{counters.sentence}</p>
           {result?.proof && (
@@ -260,7 +266,7 @@ export default function ClientWorkspacePage() {
           {/* A bare "0 open exceptions" beside unmatched lines would look like nothing is wrong: say what is going on and what to press. */}
           {unmatchedN > 0 && periodEx.length === 0 && !result && !reconRunning && (
             <div role="status" data-testid="unmatched-without-exceptions" style={{ background: "rgba(176,120,30,.10)", border: "1px solid rgba(176,120,30,.35)", borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontSize: 13.5, color: V.body }}>
-              <b>{bankSide.length - matchedBank - ignoredBank} bank line{bankSide.length - matchedBank - ignoredBank === 1 ? " is" : "s are"} not matched yet</b>, and none is listed as an exception. Recon has not looked at them since they arrived or changed.{" "}
+              <b>{unmatchedN} bank line{unmatchedN === 1 ? " is" : "s are"} not matched yet</b>, and none is listed as an exception. Recon has not looked at them since they arrived or changed.{" "}
               <button className="v2-btn v2-btn-quiet" onClick={startRecon}>Run recon now</button>
             </div>
           )}
@@ -274,6 +280,7 @@ export default function ClientWorkspacePage() {
               {reconRunning ? <><AgentGlyph agent="recon" state="running" size={20} /><ShimmerText text="Recon agent is working" tone="light" /></> : `Run recon for ${period}`}
             </button>
             <button className="v2-btn v2-btn-ghost" onClick={() => setTab("exceptions")}>View exceptions</button>
+            <PrecisionAudit clientId={client.id} period={period} partner={canSignOff && role === "Partner"} onChanged={() => void refresh()} />
             {bankSide.length > 0 && bookSide.length > 0 && (
               <button
                 className="v2-btn v2-btn-ghost"

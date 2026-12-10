@@ -10,11 +10,13 @@ import type { ReadInvoices } from "@/lib/practice/gst/invoices";
 import { reconcileGstr2b, vendorMessage, type Gstr2bRecon } from "@/lib/practice/gst/reconcile";
 import { runValidations, type ValidationRun } from "@/lib/practice/gst/validations";
 import GstReturnsCheck from "../components/GstReturnsCheck";
+import { InvoiceReader } from "../components/InvoiceReader";
 import GstLedgerLoops from "../components/GstLedgerLoops";
 import { getPracticeDayBookPurchases, getPracticeGstFiles } from "@/lib/practice/practice.functions";
 import { getPracticeDocumentUrl, saveGstResult } from "@/lib/practice/practice.functions";
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 type Loaded = { name: string; read: ReadInvoices } | null;
 
 function Drop({ title, hint, accept, loaded, busy, onFile, onClear }: { title: string; hint: string; accept: string; loaded: Loaded; busy: boolean; onFile: (f: File) => void; onClear: () => void }) {
@@ -193,6 +195,7 @@ export default function GstPage() {
         <GstLedgerLoops
           key={clientId || "none"}
           preload={clientGst?.rows}
+          preloadLayout={clientGst?.layout}
           sources={clientGst?.from}
           clientName={clients.find((c) => c.id === clientId)?.name}
           onSaveFiles={clientId ? (fs) => { fs.forEach((f) => addDoc(f.name, clientId, "Manual", f)); toast.success(`${fs.length === 1 ? fs[0]!.name : `${fs.length} files`} saved to ${clients.find((c) => c.id === clientId)?.name ?? "the client"}. Every screen sees them now.`); } : undefined}
@@ -225,6 +228,18 @@ export default function GstPage() {
       <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", marginBottom: 20 }}>
         <Drop title="Purchase register (your books)" hint="Drop an Excel or CSV purchase register, from Tally, Zoho, Busy or your own sheet." accept=".xlsx,.xls,.csv" loaded={books} busy={busy === "books"} onFile={(f) => load("books", f)} onClear={() => { setBooks(null); setFiles((f) => ({ ...f, books: null })); }} />
         <Drop title="GSTR-2B (from the portal)" hint="Drop the GSTR-2B JSON (Returns → GSTR-2B → Download) or its Excel." accept=".json,.xlsx,.xls,.csv" loaded={portal} busy={busy === "portal"} onFile={(f) => load("portal", f)} onClear={() => { setPortal(null); setFiles((f) => ({ ...f, portal: null })); }} />
+      </div>
+
+      <div style={{ marginBottom: 20 }}>
+        <InvoiceReader
+          businessId={clientId || undefined}
+          onInclude={(invoices) =>
+            setBooks((cur) => ({
+              name: cur ? `${cur.name} + ${invoices.length} read from files` : `${invoices.length} purchase invoice${invoices.length === 1 ? "" : "s"} read from files`,
+              read: { invoices: [...(cur?.read.invoices ?? []), ...invoices], period: cur?.read.period ?? null, ownGstin: cur?.read.ownGstin ?? null, notes: [...(cur?.read.notes ?? []), `${invoices.length} invoice${invoices.length === 1 ? "" : "s"} read from PDF or photo and checked.`] },
+            }))
+          }
+        />
       </div>
 
       {!books && !portal && (

@@ -13,6 +13,7 @@ import { checkPdfPassword, unlockWorkbook } from "./files.server";
 import { PdfPasswordError } from "./extract/pipeline";
 import { cleanPassword, passwordNeededMessage, passwordWrongMessage } from "./passwordFile";
 import { PracticeError } from "./core";
+import { clientStatus, type ClientStatus } from "./clientStatus.server";
 
 export const LINK_DAYS = 14;
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -87,7 +88,7 @@ async function findLink(db: Db, token: string): Promise<LinkRow | null> {
 }
 
 export type LinkInfo =
-  | { ok: true; firmName: string; clientName: string | null; items: string[]; filesLeft: number; expiresAt: string; resolved: boolean }
+  | { ok: true; firmName: string; clientName: string | null; items: string[]; filesLeft: number; expiresAt: string; resolved: boolean; status: ClientStatus | null }
   | { ok: false; reason: "invalid" | "expired" | "full" };
 
 /** What the page shows: who is asking, for what, and whether the link still works. Nothing else about the firm. */
@@ -113,6 +114,8 @@ export async function linkInfo(db: Db, token: string, now: Date = new Date()): P
     filesLeft,
     expiresAt: link.expires_at,
     resolved: items.length === 0,
+    // The same Close data the firm sees; null when the partner turned it off or there is no client.
+    status: link.business_id ? await clientStatus(db, link.ca_firm_id, link.business_id, link.request_id, now).catch(() => null) : null,
   };
 }
 

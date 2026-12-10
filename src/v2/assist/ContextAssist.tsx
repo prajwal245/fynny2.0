@@ -13,10 +13,9 @@ import {
   type Reason,
 } from "./assistEngine";
 import { guideFor, hasOpenWork, type Guide, type GuideFacts } from "./guides";
-import { loadConfig, loadPrefs, savePrefs } from "./assistStore";
+import { ASSIST_EVENT, ASSIST_SHOW_EVENT, loadConfig, loadPrefs, savePrefs } from "./assistStore";
 import { askAssistant } from "@/lib/practice/practice.functions";
 import { toast } from "sonner";
-import { ASSIST_SHOW_EVENT } from "./assistStore";
 
 const TICK_MS = 5_000;
 
@@ -56,6 +55,12 @@ export function ContextAssist({ facts }: { facts: GuideFacts }) {
   const cfgRef = useRef<AssistConfig>(loadConfig());
   const prefsRef = useRef<AssistPrefs>(loadPrefs());
   const det = useRef(new StuckDetector(cfgRef.current));
+  // The switch in Settings can change while this is mounted: follow it, and never write an old value of it back.
+  useEffect(() => {
+    const sync = () => { prefsRef.current = { ...prefsRef.current, enabled: loadPrefs().enabled }; };
+    window.addEventListener(ASSIST_EVENT, sync);
+    return () => window.removeEventListener(ASSIST_EVENT, sync);
+  }, []);
   const factsRef = useRef(facts);
   factsRef.current = facts;
   const modeRef = useRef(mode);
@@ -131,6 +136,7 @@ export function ContextAssist({ facts }: { facts: GuideFacts }) {
       );
       const busy = typing || modal;
       const now = Date.now();
+      prefsRef.current = { ...prefsRef.current, enabled: loadPrefs().enabled };
       const reason = det.current.evaluate(
         now,
         {
@@ -168,6 +174,7 @@ export function ContextAssist({ facts }: { facts: GuideFacts }) {
   const close = useCallback(
     (how: "dismiss" | "accept") => {
       const now = Date.now();
+      prefsRef.current = { ...prefsRef.current, enabled: loadPrefs().enabled };
       prefsRef.current =
         how === "dismiss"
           ? recordDismissal(prefsRef.current, screen, now, cfgRef.current)

@@ -36,3 +36,9 @@ Review the change in `tests/real-gate-expected.json` before committing it. Never
 ## Proof it can fail
 
 On 18 Nov 2026 the loan rule was switched off on purpose: the gate failed four tests (three loan statements and the Satkaarika count). The rule was restored. The demo pack has its own always-on tests in `tests/unit/practice/demo-pack.test.ts`; they need no real files and run in CI.
+
+## Re-verified, 5 Dec 2026 (tracker Day 1)
+- On the current code with the real folder: 15 of 15 pass (Satkaarika 43 / 42 / 1, with the CC and loans 112 / 106 / 4, SSSL May 882 / 799 / 11 with 4 pairable, Kotak 31 lines tied, the three loan statements recognised, the CC not mistaken for a loan).
+- Proof it can fail, again: the loan rule was switched off on purpose (`if (false && ...)` in `extract/pipeline.ts`) and the gate failed four tests (the three loan statements and the Satkaarika with-loans count). The change was reverted; `git status` clean.
+- Demo pack (26 lines, 3 decisions): its tests run without any real file, in CI.
+- Who runs it: `REAL_STATEMENTS=<folder> npm run real:gate`. The folder is never committed; the expected file holds counts only.

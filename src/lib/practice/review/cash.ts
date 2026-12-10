@@ -35,6 +35,8 @@ export interface CashReview {
   paymentsOverLimit: CashBreach[];
   receiptsOverLimit: CashBreach[];
   openingAssumed: boolean;
+  /** Cash receipts with no named payer (cash sales), by day, at or above the 269ST limit in a day: listed so they can be looked at, not counted as a person. */
+  unnamedReceiptDays: CashBreach[];
   notes: string[];
 }
 
@@ -52,25 +54,31 @@ export function reviewCash(vouchers: Voucher[], opts: { opening?: number | null;
     const d = byDay.get(v.date) ?? { r: 0, p: 0 };
     for (const c of cash) { d.r += c.debit; d.p += c.credit; }
     byDay.set(v.date, d);
-    // The payee is the one non-cash ledger of the voucher. A voucher that touches several (rent, salary, repairs... in one payment) does not say
-    // which is the payee, and the whole amount must not be given to the biggest head: it is listed as one voucher with its split, and a person
-    // reads the payee from the narration. A cash-to-cash transfer or a cash deposit to the bank is not a payment to a person.
-    const others = v.legs.filter((l) => !isCashLedger(l.ledger) && (l.debit > 0 || l.credit > 0)).sort((a, b) => Math.max(b.debit, b.credit) - Math.max(a.debit, a.credit));
-    const single = others.length === 1;
-    const party = single ? others[0]!.ledger : others.length ? `${others.length} ledgers in one voucher` : "(no other ledger)";
-    const legs = single ? undefined : others.map((l) => ({ ledger: l.ledger, amount: r2(Math.max(l.debit, l.credit)) }));
-    // One voucher is one payment: several ledgers must not merge with another voucher of the same label on the same day.
-    const keyParty = single ? party : `${party}#${v.type} ${v.no}`;
+    // The party is the largest non-cash leg. A cash-to-cash transfer or a cash deposit to the bank is not a payment to a person.
+    // Sales, tax, round-off and income ledgers are the goods and the charges, not the person who paid: a cash sale credited to "Sales" and "CGST" has no
+    // named payer, and adding every cash sale of the day under the sales ledger would invent a payer who paid the whole day's takings.
+    const NOT_A_PERSON = /\bsales?\b|\b(c|s|i|u)gst\b|\bgst\b|\btax\b|\bcess\b|round(ing)?[\s-]*off|discount|income|interest|commission|freight|loading|charges?\b/i;
+    const others = v.legs.filter((l) => !isCashLedger(l.ledger)).sort((a, b) => Math.max(b.debit, b.credit) - Math.max(a.debit, a.credit));
+    const persons = others.filter((l) => !NOT_A_PERSON.test(l.ledger));
+    const party = others[0]?.ledger ?? "(no other ledger)";
+    const payer = persons[0]?.ledger ?? "(no named party)";
+    // A payment that touches several ledgers (rent, salary, repairs... in one voucher) does not say which is the payee, and the whole amount must not be given to the
+    // biggest head: it is one voucher with its split, and a person reads the payee from the narration.
+    const real = others.filter((l) => l.debit > 0 || l.credit > 0);
+    const single = real.length <= 1;
+    const payParty = single ? party : `${real.length} ledgers in one voucher`;
+    const legs = single ? undefined : real.map((l) => ({ ledger: l.ledger, amount: r2(Math.max(l.debit, l.credit)) }));
+    const keyParty = single ? party : `${payParty}#${v.type} ${v.no}`;
     if (/^contra$/i.test(v.type)) continue;
     for (const c of cash) {
       if (c.credit) {
         const k = `${v.date}|${keyParty}`;
-        const b = pay.get(k) ?? { date: v.date, party, amount: 0, vouchers: [], kind: "payment" as const, payeeKnown: single, legs };
+        const b = pay.get(k) ?? { date: v.date, party: payParty, amount: 0, vouchers: [], kind: "payment" as const, payeeKnown: single, legs };
         b.amount = r2(b.amount + c.credit); b.vouchers.push(`${v.type} ${v.no}`); pay.set(k, b);
       }
       if (c.debit) {
-        const k = `${v.date}|${keyParty}`;
-        const b = rec.get(k) ?? { date: v.date, party, amount: 0, vouchers: [], kind: "receipt" as const, payeeKnown: single, legs };
+        const k = `${v.date}|${payer}`;
+        const b = rec.get(k) ?? { date: v.date, party: payer, amount: 0, vouchers: [], kind: "receipt" as const, payeeKnown: true };
         b.amount = r2(b.amount + c.debit); b.vouchers.push(`${v.type} ${v.no}`); rec.set(k, b);
       }
     }
@@ -91,8 +99,9 @@ export function reviewCash(vouchers: Voucher[], opts: { opening?: number | null;
     negativeDays: neg.length,
     lowest: lowest ? { date: lowest.date, closing: lowest.closing } : null,
     paymentsOverLimit: [...pay.values()].filter((b) => b.amount > payLimit).sort((a, b) => b.amount - a.amount),
-    receiptsOverLimit: [...rec.values()].filter((b) => b.amount >= recLimit).sort((a, b) => b.amount - a.amount),
+    receiptsOverLimit: [...rec.values()].filter((b) => b.amount >= recLimit && b.party !== "(no named party)").sort((a, b) => b.amount - a.amount),
     openingAssumed: opts.opening == null,
+    unnamedReceiptDays: [...rec.values()].filter((b) => b.amount >= recLimit && b.party === "(no named party)").sort((a, b) => b.amount - a.amount),
     notes: [
       opts.opening == null ? "The opening cash balance was not supplied, so days are counted from nil. A negative day may only mean the real opening was positive: enter it to settle that." : "",
       `Cash payments to one party in one day above ${payLimit.toLocaleString("en-IN")} (section 40A(3); the limit is higher for goods transport) and cash receipts of ${recLimit.toLocaleString("en-IN")} or more from one party (section 269ST) are listed for the CA to judge.`,

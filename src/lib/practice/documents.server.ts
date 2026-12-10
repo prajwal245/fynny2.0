@@ -4,7 +4,10 @@
  * queue decisions. Every document, whatever its channel, goes through
  * `processExtraction`.
  */
-import { judgeOwnership, statementAccount } from "./extract/statementOwner";
+import { balanceCarries } from "./extract/layoutMemory";
+import { compareOwner, gstinOwnership, judgeOwnership, statementAccount } from "./extract/statementOwner";
+import { periodOutsideBooks } from "./extract/registers";
+import { tallyCompanyName, titleCompany } from "./extract/xmlOwner";
 import { tieOut } from "./extract/bankSummary";
 import { checkStatement, printedOpeningFromText, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
@@ -323,6 +326,8 @@ async function processExtractionCore(
 
   // A temporary failure (AI provider down, storage hiccup) is retried with
   // backoff by the schedule; a permanent one (password, unsupported file) is not.
+  // The file's bytes once downloaded, so a failure can record what was wrong with the file (counts and codes only).
+  let intakeBytes: Uint8Array | null = null;
   const failWith = async (message: string, code?: string, adminNote?: string) => {
     const retryAt = isRetryable({ code, message })
       ? nextAttemptAt(attempt)
@@ -335,6 +340,7 @@ async function processExtractionCore(
         error_message: message,
         extract_finished_at: new Date().toISOString(),
         extract_next_attempt_at: retryAt?.toISOString() ?? null,
+        extracted: { ...(doc.extracted ?? {}), intake_facts: await (await import("./intake/readFacts.server")).factsFromRead(intakeBytes, filename, { errorCode: code ?? null }).catch(() => null) },
       })
       .eq("id", doc.id);
     await logActivity(
@@ -364,6 +370,7 @@ async function processExtractionCore(
   let bytes: Uint8Array;
   try {
     bytes = await download(db, doc.storage_path);
+    intakeBytes = bytes;
   } catch (e) {
     return failWith((e as Error).message);
   }
@@ -435,14 +442,19 @@ async function processExtractionCore(
     const found = detectLedgerFile(allSheets);
     // A file named as a Trial Balance is tried sheet by sheet even when its heading rows look unusual.
     if (!found.some((f) => f.kind === "trial_balance") && /trial[\s_-]*balance/i.test(filename)) {
-      const hit = allSheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0);
+      const hit = allSheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0) ?? null;
       if (hit) found.push({ kind: "trial_balance", sheet: hit.name });
     }
     const tbSheet = found.find((f) => f.kind === "trial_balance");
     const mastersSheet = found.find((f) => f.kind === "ledger_masters");
     if ((tbSheet || mastersSheet) && !found.some((f) => f.kind === "day_book")) {
-      const rowsOf = (n: string) => allSheets!.find((x) => x.name === n)!.rows;
-      const tb = tbSheet ? readTrialBalance(rowsOf(tbSheet.sheet)) : null;
+      // Dr and Cr and the group tree are in the formatted text and the indent, not in the bare numbers, so the file is read again as shown.
+      const { readWorkbook } = await import("./extract/workbook");
+      const shown = await readWorkbook(readBytes);
+      const sheetOf = (n: string) => shown.find((x) => x.name === n) ?? allSheets!.find((x) => x.name === n)!;
+      const rowsOf = (n: string) => sheetOf(n).rows;
+      const tbData = tbSheet ? (sheetOf(tbSheet.sheet) as { rows: string[][]; indent?: number[]; bold?: boolean[] }) : null;
+      const tb = tbData ? readTrialBalance(tbData.rows, tbData.indent, tbData.bold) : null;
       const masters = mastersSheet ? readLedgerMasters(rowsOf(mastersSheet.sheet)) : [];
       const ledgers = tb?.ledgers.length ?? 0;
       const rowCount = ledgers + masters.length;
@@ -453,7 +465,8 @@ async function processExtractionCore(
         await db.from("ca_document_extractions").update({
           extract_status: "parsed", review_state: "auto_accepted", classification: "reference", file_kind: "xlsx", confidence: 1,
           row_count: rowCount, txn_count: 0, review_count: 0, duplicate_count: 0, error_message: null,
-          extracted: { ...(doc.extracted ?? {}), kind: "xlsx", reference: true, reference_kind: "tb_opening", trial_balance: { ledgers, masters: masters.length, notes: tb?.notes ?? [] }, text_preview: note, ...(sheetNames ? { sheet_names: sheetNames } : {}) },
+          extracted: { ...(doc.extracted ?? {}), kind: "xlsx", reference: true, reference_kind: "tb_opening", trial_balance: { ledgers, masters: masters.length, notes: tb?.notes ?? [] }, text_preview: note,
+            ...(tb && ledgers ? { register: tbRegister(tb) } : {}), ...(sheetNames ? { sheet_names: sheetNames } : {}) },
           extract_finished_at: new Date().toISOString(),
         }).eq("id", doc.id);
         await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} read as a Tally Trial Balance: ${note}. It is kept for the opening-balance and year-end checks, not reconciled.`);
@@ -483,6 +496,7 @@ async function processExtractionCore(
       ocr: practiceOcr(),
       pdfText: (b) => pdfText(b, password),
       pdfItems: (b) => pdfItems(b, password),
+      layouts: { find: async (fp) => (await import("./layoutStore.server")).findLayout(db, doc.ca_firm_id, fp) },
       sheetRows: kind === "xlsx" ? await capturingSheetReader(await loadSheetReader(), (r) => (firstSheetRows = r)) : undefined,
       sheetsAll: kind === "xlsx" ? await loadSheetsReader() : undefined,
     },
@@ -516,6 +530,7 @@ async function processExtractionCore(
       .update({
         extract_status: nothingRead ? "needs_review" : "parsed",
         review_state: "auto_accepted",
+        side: null,
         classification: "reference",
         file_kind: outcome.kind,
         confidence: 1,
@@ -552,6 +567,34 @@ async function processExtractionCore(
   if (outcome.register) {
     // A register is summarised, not reconciled: no transactions, nothing to review.
     const reg = outcome.register;
+    // A GST file belongs to the GSTIN printed at its top. One for another taxpayer is held: it must not feed this client's GST checks.
+    if (reg.gstin && !(doc.extracted as { owner_confirmed?: boolean } | null)?.owner_confirmed) {
+      const { data: all } = await db.from("ca_clients").select("client_name, gstin, business_id").eq("ca_firm_id", doc.ca_firm_id).limit(2000);
+      const mineGstin = (clientRow as { gstin?: string | null } | null)?.gstin ?? null;
+      const g = gstinOwnership(reg.gstin, mineGstin, String((clientRow as { client_name?: string } | null)?.client_name ?? "this client"), ((all ?? []) as { client_name: string; gstin: string | null; business_id: string | null }[]).filter((c) => c.business_id !== doc.business_id).map((c) => ({ name: c.client_name, gstin: c.gstin })));
+      if (g.state === "mismatch") {
+        await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
+        await db.from("ca_document_extractions").update({
+          extract_status: "needs_review", review_state: "needs_review", side: null, classification: reg.kind, file_kind: outcome.kind,
+          row_count: reg.entries, txn_count: 0, review_count: 0, duplicate_count: 0,
+          error_message: `${g.message} It is held and not used for any GST check until you move it to the right client or confirm it belongs here.`,
+          extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, register: reg, company_hold: g.message, text_preview: outcome.sourceText.slice(0, 20_000), ...sheetInfo },
+          extract_finished_at: new Date().toISOString(),
+        }).eq("id", doc.id);
+        await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} was held: ${g.message}`.slice(0, 1900));
+        await finishRun(db, runId, runStarted, { summary: `${filename}: held, GSTIN is another taxpayer's.`, detail: { held: true } });
+        return { status: "needs_review", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
+      }
+    }
+    // A GST file for a month outside the years this client's books cover is compared with the wrong months: say so on the file.
+    if (reg.period && doc.business_id) {
+      const [lo, hi] = await Promise.all([
+        db.from("ca_txns").select("txn_date").eq("business_id", doc.business_id).order("txn_date", { ascending: true }).limit(1),
+        db.from("ca_txns").select("txn_date").eq("business_id", doc.business_id).order("txn_date", { ascending: false }).limit(1),
+      ]);
+      const out = periodOutsideBooks(reg.period, (lo.data as { txn_date: string }[] | null)?.[0]?.txn_date ?? null, (hi.data as { txn_date: string }[] | null)?.[0]?.txn_date ?? null);
+      if (out) reg.checks = [...(reg.checks ?? []), { ok: false, label: "Period", detail: out }];
+    }
     const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
     const headline = `${reg.label}: ${reg.entries} entr${reg.entries === 1 ? "y" : "ies"}${reg.totals.length ? `, ${reg.totals.map((t) => `${t.label.toLowerCase()} ${money(t.amount)}`).join(", ")}` : ""}.`;
     await db.from("ca_txns").delete().eq("extraction_id", doc.id).neq("match_status", "matched");
@@ -561,6 +604,8 @@ async function processExtractionCore(
       .update({
         extract_status: "parsed",
         review_state: "auto_accepted",
+        // A register is neither bank nor books: it must not be filed on either side, whatever its file name suggested.
+        side: null,
         classification: reg.kind,
         file_kind: outcome.kind,
         confidence: 1,
@@ -593,7 +638,13 @@ async function processExtractionCore(
   if (TAX_REFERENCE_FILE.test(filename) && !looksLikeBankStatement(outcome.rows)) return keepAsReference();
   if (outcome.rows.length === 0)
     return failWith(
-      "No transactions were found in this file. Check that it is the statement or ledger export itself, not a summary or cover page.",
+      (() => {
+        // Say what was seen, so the person knows whether the file is empty or simply not a statement.
+        const seen = Math.max(((firstSheetRows as string[][] | null) ?? []).filter((r) => r.some((c) => String(c ?? "").trim())).length, (outcome.sourceText ?? "").split(/\r?\n/).filter((l) => l.trim()).length);
+        return seen > 0
+          ? `This file has ${seen} non-blank line${seen === 1 ? "" : "s"}, but none could be read as a transaction with a date and an amount. It is probably not the statement or ledger itself (a summary, a cover page, or a report from the GST portal or Tally).${outcome.note ? ` ${outcome.note}` : ""}`
+          : "This file has no content to read. Open it to be sure, then upload the real statement.";
+      })(),
       "empty",
     );
 
@@ -609,7 +660,8 @@ async function processExtractionCore(
 
   // Is the statement correct and complete? Checked from its own running balance, and against earlier statements of the account.
   let statementReport: (StatementCheck & { overlap: Overlap | null; bankTie?: { tied: boolean | null; source: string }; hold?: { reason: string; suggested: { id: string; name: string } | null } }) | null = null;
-  if (side === "bank" && outcome.documentKind !== "invoice" && outcome.documentKind !== "loan_statement" && rows.length) {
+  // A ledger, Day Book or GST file is not a bank statement: its party names say nothing about whose it is.
+  if (side === "bank" && outcome.documentKind !== "invoice" && outcome.documentKind !== "loan_statement" && !/ledger|tally|register|gstr|day_?book|trial|reference/i.test(outcome.documentKind ?? "") && rows.length) {
     const usable = rows.filter((r) => r.date && r.amount && r.direction);
     const check = checkStatement(
       usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
@@ -696,9 +748,30 @@ async function processExtractionCore(
   }
 
 
+  // Layout memory: a layout the AI read that passed the statement's own checks is remembered; one that stops tying is counted and, after
+  // two in a row, dropped. Counts and column positions only. A statement held for another client's name is not evidence about a layout.
+  if (side === "bank" && statementReport && (outcome.layoutCandidate || outcome.layoutMiss)) {
+    const passed = balanceCarries(statementReport) && statementReport.bankTie?.tied !== false && !statementReport.hold;
+    await (await import("./layoutStore.server")).recordLayoutUse(db, doc.ca_firm_id, outcome, passed);
+    if (outcome.layoutMiss) await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `A remembered statement layout did not hold for ${filename}; it was read by the AI instead.`);
+  }
+
   // Another client's statement: nothing is filed. A person moves it to the right client or says it is right. Until then no line of it
   // can reach this client's reconciliation or an approval.
-  if (statementReport?.hold) {
+  // The same for a Tally export: it names the company it came from. Another company's books must not be filed under this client.
+  let companyHold: string | null = null;
+  const tallyExcel = (outcome.kind === "xlsx" || outcome.kind === "csv") && /ledger_export|tally/.test(outcome.documentKind ?? "");
+  if (side === "books" && (outcome.kind === "tally_xml" || tallyExcel) && !(doc.extracted as { owner_confirmed?: boolean } | null)?.owner_confirmed && !syncSource) {
+    const company = outcome.kind === "tally_xml" ? tallyCompanyName(outcome.sourceText ?? "") : titleCompany(outcome.sourceText ?? "");
+    if (company) {
+      const { data: me } = await db.from("ca_clients").select("client_name").eq("ca_firm_id", doc.ca_firm_id).eq("business_id", doc.business_id).limit(1);
+      const clientName = String((me ?? [])[0]?.client_name ?? "");
+      const c = clientName ? compareOwner(company, clientName) : null;
+      if (c?.state === "mismatch") companyHold = `This Tally file is for "${company}", not ${clientName}.`;
+    }
+  }
+  if (statementReport?.hold || companyHold) {
+    const holdReason = companyHold ?? statementReport!.hold!.reason;
     await db.from("ca_txns").delete().eq("extraction_id", doc.id).eq("match_status", "unmatched").eq("created_via", "extract");
     await db.from("ca_review_items").delete().eq("extraction_id", doc.id).eq("status", "open");
     await db
@@ -713,12 +786,12 @@ async function processExtractionCore(
         txn_count: 0,
         review_count: 0,
         duplicate_count: 0,
-        error_message: "This statement looks like it belongs to another client. Its lines are held.",
-        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, text_preview: outcome.sourceText.slice(0, 20_000), statement_check: statementReport, ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
+        error_message: companyHold ? `${companyHold} Its entries are held.` : "This statement looks like it belongs to another client. Its lines are held.",
+        extracted: { ...(doc.extracted ?? {}), source: (doc.extracted as { source?: string } | null)?.source ?? "Manual", kind: outcome.kind, read_by: outcome.readBy ?? null, text_preview: outcome.sourceText.slice(0, 20_000), ...(statementReport ? { statement_check: statementReport } : { company_hold: companyHold }), ...(outcome.fallback?.record ? { parser_fallback: outcome.fallback.record, parser_fallback_pending: undefined, parser_fallback_result: undefined } : {}), ...sheetInfo },
         extract_finished_at: new Date().toISOString(),
       })
       .eq("id", doc.id);
-    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} was held: ${statementReport.hold.reason} Nothing was filed. Move it to the right client or confirm it belongs here.`.slice(0, 1900));
+    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} was held: ${holdReason} Nothing was filed. Move it to the right client or confirm it belongs here.`.slice(0, 1900));
     await finishRun(db, runId, runStarted, { summary: `${filename}: held, may belong to another client.`, detail: { held: true } });
     return { status: "needs_review", txns: 0, review: 0, duplicates: 0, pipeline: [] as { period: string; status: string }[] };
   }
@@ -901,6 +974,10 @@ async function processExtractionCore(
     .eq("extraction_id", doc.id)
     .eq("status", "open");
 
+  // The lines this file holds NOW, not just the ones this read added: a re-read that finds everything already stored inserts nothing, and
+  // recording 0 would hide every stored line of the file from Recon and the MIS.
+  const { count: storedTxns } = await db.from("ca_txns").select("id", { count: "exact", head: true }).eq("extraction_id", doc.id);
+
   const confidences = rows.map((r) => r.confidence);
   const avg = confidences.length
     ? round2(confidences.reduce((s, c) => s + c, 0) / confidences.length)
@@ -921,7 +998,7 @@ async function processExtractionCore(
       side,
       confidence: avg,
       row_count: rows.length,
-      txn_count: inserted,
+      txn_count: Math.max(inserted, storedTxns ?? 0),
       review_count: openReview ?? 0,
       duplicate_count: outcome.duplicateRows + crossDocDuplicates + reReadSkipped,
       error_message:
@@ -935,10 +1012,14 @@ async function processExtractionCore(
         source:
           (doc.extracted as { source?: string } | null)?.source ?? "Manual",
         kind: outcome.kind,
+        // Who read the lines: the rules, the rules using a remembered layout, or the AI. Shown on the document.
+        read_by: outcome.readBy ?? null,
         text_preview: outcome.sourceText.slice(0, 20_000),
         // The account this statement is for, so a later statement of another account is never taken for a repeat of this one.
         ...(side === "bank" ? { account_no: statementAccount(outcome.sourceText ?? "", filename).accountNo } : {}),
         ...(statementReport ? { statement_check: statementReport } : {}),
+        // What the intake gate needs to judge the file later (counts and codes only; see intake/gate.ts).
+        intake_facts: await (await import("./intake/readFacts.server")).factsFromRead(bytes, filename, { text: outcome.sourceText ?? "", linesRead: rows.length, documentKind: outcome.documentKind ?? null }).catch(() => null),
         // What the file covers (the dates of its own lines) and, for a Tally export, whether it is a Day Book or one ledger's extract.
         // Every screen that asks "has the client sent it?" reads these, not the upload date.
         date_range: dateRangeOf(rows),
@@ -1560,4 +1641,19 @@ export async function discardOpenReviewForDocument(db: Db, ctx: FirmContext, ext
     .eq("id", extractionId);
   await logActivity(db, ctx.firmId, doc.business_id as string | null, "extract", `${done?.length ?? 0} review line${done?.length === 1 ? "" : "s"} from ${doc.original_filename ?? "a document"} discarded.`);
   return { discarded: done?.length ?? 0, remaining: left };
+}
+
+
+/** What a stored Trial Balance shows in Documents: the ledgers read, and the totals they add up to. */
+function tbRegister(tb: { ledgers: { closing: number; group: string; primary: string }[]; notes: string[] }) {
+  const dr = tb.ledgers.filter((l) => l.closing > 0).reduce((n, l) => n + l.closing, 0);
+  const cr = -tb.ledgers.filter((l) => l.closing < 0).reduce((n, l) => n + l.closing, 0);
+  const groups = new Map<string, { amount: number; count: number }>();
+  for (const l of tb.ledgers) { const g = groups.get(l.primary) ?? { amount: 0, count: 0 }; g.amount += l.closing; g.count++; groups.set(l.primary, g); }
+  return {
+    kind: "trial_balance", label: "Tally Trial Balance", entries: tb.ledgers.length,
+    totals: [{ label: "Closing debit balances", amount: Math.round(dr * 100) / 100 }, { label: "Closing credit balances", amount: Math.round(cr * 100) / 100 }],
+    groups: [...groups].map(([key, g]) => ({ key, amount: Math.round(g.amount * 100) / 100, count: g.count })).slice(0, 30),
+    note: tb.notes.join(" "),
+  };
 }

@@ -1,0 +1,82 @@
+FynHelp evidence pack
+Client,Sunrise Traders Private Limited
+Period,2026-09-01 to 2026-09-30
+Prepared for,Demo CA Firm
+Content hash (SHA-256),1c03008ed618cf0a7039bee7f4f4435799df3c6e2f23f38bbfc584eb3c483112
+Made at,2026-12-06T10:00:00.000Z
+Bank lines,32
+Debits,17 lines,2410133.21
+Credits,15 lines,2123832
+Matched,26
+Set aside,4
+Decided by a person,0
+Still open,2
+NOT ACCOUNTED FOR,0
+Every bank line accounted for,Yes
+Lines read,01_HDFC_Current_Sep2026.pdf,14 debits,2224779.21,12 credits,1350832
+Lines read,02_ICICI_Current_Sep2026.pdf,3 debits,185354,3 credits,773000
+Statement,01_HDFC_Current_Sep2026.pdf,A/c ...5678,26 lines,passed,
+Statement,02_ICICI_Current_Sep2026.pdf,A/c ...4411,6 lines,passed,
+Statement check,01_HDFC_Current_Sep2026.pdf,Running balance,ok,All 26 lines move the balance by exactly their amount.
+Statement check,01_HDFC_Current_Sep2026.pdf,Opening and closing balance,ok,"Opening ₹12,50,000.00 plus money in ₹13,50,832.00 less money out ₹22,24,779.21 gives the closing balance ₹3,76,052.79."
+Statement check,01_HDFC_Current_Sep2026.pdf,Dates,ok,Lines on every stretch of 10 days between 2026-09-01 and 2026-09-30.
+Statement check,01_HDFC_Current_Sep2026.pdf,The bank's own count,ok,The bank prints 14 debits and 12 credits. We read 14 and 12: every line is accounted for.
+Statement check,01_HDFC_Current_Sep2026.pdf,The bank's own totals,ok,"debits ₹22,24,779.21 tie; credits ₹13,50,832.00 tie."
+Statement check,01_HDFC_Current_Sep2026.pdf,The bank's own balances,ok,"Opening ₹12,50,000.00 and closing ₹3,76,052.79 tie."
+Statement check,01_HDFC_Current_Sep2026.pdf,Account holder,ok,The statement is for Sunrise Traders Private Limited.
+Statement check,02_ICICI_Current_Sep2026.pdf,Running balance,ok,All 6 lines move the balance by exactly their amount.
+Statement check,02_ICICI_Current_Sep2026.pdf,Opening and closing balance,ok,"Opening ₹4,00,000.00 plus money in ₹7,73,000.00 less money out ₹1,85,354.00 gives the closing balance ₹9,87,646.00."
+Statement check,02_ICICI_Current_Sep2026.pdf,Dates,ok,Lines on every stretch of 10 days between 2026-09-12 and 2026-09-27.
+Statement check,02_ICICI_Current_Sep2026.pdf,The bank's own count,ok,The bank prints 3 debits and 3 credits. We read 3 and 3: every line is accounted for.
+Statement check,02_ICICI_Current_Sep2026.pdf,The bank's own totals,ok,"debits ₹1,85,354.00 tie; credits ₹7,73,000.00 tie."
+Statement check,02_ICICI_Current_Sep2026.pdf,The bank's own balances,ok,"Opening ₹4,00,000.00 and closing ₹9,87,646.00 tie."
+Statement check,02_ICICI_Current_Sep2026.pdf,Account holder,ok,The statement is for Sunrise Traders Private Limited.
+
+Line,Date,Statement,Description,Direction,Amount,Disposition,Stage,Score,Reason,Book entries,Exception,Owner,Decision
+1,2026-09-01,01_HDFC_Current_Sep2026.pdf,SHARMA STEELS — NEFT CR-SHARMA STEELS-INV 2201 N260901000123 01/09/26,Credit,350000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-01 Sharma Steels 350000.00,,,
+2,2026-09-02,01_HDFC_Current_Sep2026.pdf,RAVI TRADERS — UPI-RAVI TRADERS-PAYMENT 261412345001 02/09/26,Credit,48500,Matched,exact,1,Only entry with this amount within 2 days,2026-09-02 Ravi Traders 48500.00,,,
+3,2026-09-03,01_HDFC_Current_Sep2026.pdf,SUNON MODULAR INDIA N260903000456 03 — NEFT DR-SUNON MODULAR INDIA N260903000456 03/09/26,Debit,800029.21,Matched,exact,1,Only entry with this amount within 2 days,2026-09-03 Sunon Modular India Private Limited 800029.21,,,
+4,2026-09-05,01_HDFC_Current_Sep2026.pdf,AXIS LOAN 8801 EMI ECS88010926 05 — ECS-AXIS LOAN 8801 EMI ECS88010926 05/09/26,Debit,42500,Matched,exact,1,"One of 3 identical entries (same amount and direction within two days). Paired by party, then by date: any pairing gives the same total.",2026-09-05 Axis Bank Loan A/c 8801 42500.00,,,
+5,2026-09-05,01_HDFC_Current_Sep2026.pdf,AXIS LOAN 8802 EMI ECS88020926 05 — ECS-AXIS LOAN 8802 EMI ECS88020926 05/09/26,Debit,42500,Matched,exact,1,"One of 3 identical entries (same amount and direction within two days). Paired by party, then by date: any pairing gives the same total.",2026-09-05 Axis Bank Loan A/c 8802 42500.00,,,
+6,2026-09-05,01_HDFC_Current_Sep2026.pdf,AXIS LOAN 8803 EMI ECS88030926 05 — ECS-AXIS LOAN 8803 EMI ECS88030926 05/09/26,Debit,42500,Matched,exact,1,"One of 3 identical entries (same amount and direction within two days). Paired by party, then by date: any pairing gives the same total.",2026-09-05 Axis Bank Loan A/c 8803 42500.00,,,
+7,2026-09-07,01_HDFC_Current_Sep2026.pdf,DEP — CHQ DEP-KAVERI FASHIONS CHQ004871 07/09/26,Credit,100000,Still open,,,CHQ DEP-KAVERI FASHIONS CHQ004871 07/09/26,,amount_mismatch,,
+8,2026-09-08,01_HDFC_Current_Sep2026.pdf,MANOHAR CIVIL — UPI-MANOHAR CIVIL-PAYMENT 261412345002 08/09/26,Debit,235000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-08 Manohar Civil Structures 235000.00,,,
+9,2026-09-09,01_HDFC_Current_Sep2026.pdf,SALARY SEP BATCH N260909000789 09 — NEFT DR-SALARY SEP BATCH N260909000789 09/09/26,Debit,310000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-09 Salaries 310000.00,,,
+10,2026-09-10,01_HDFC_Current_Sep2026.pdf,GREENFIELD AGRO — UPI-GREENFIELD AGRO-PAYMENT 261412345003 10/09/26,Debit,29490,Set aside,,,Payment and its reversal,,,,
+11,2026-09-10,01_HDFC_Current_Sep2026.pdf,UPI/RVSL261412345003-GREENFIELD 261412345903 10/09/26,Credit,29490,Set aside,,,Payment and its reversal,,,,
+12,2026-09-12,01_HDFC_Current_Sep2026.pdf,SUNRISE ICICI 4411 HDFCN52609120123 12 — NEFT DR-SUNRISE ICICI 4411 HDFCN52609120123 12/09/26,Debit,500000,Set aside,,,Transfer between the client's own accounts,,,,
+13,2026-09-12,02_ICICI_Current_Sep2026.pdf,NEFT CR-SUNRISE HDFC 5678 HDFCN52609120123 HDFCN52609120123,Credit,500000,Set aside,,,Transfer between the client's own accounts,,,,
+14,2026-09-14,01_HDFC_Current_Sep2026.pdf,KIRAN LOGISTICS — UPI-KIRAN LOGISTICS-PAYMENT 261412345004 14/09/26,Credit,75000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-14 Kiran Logistics 75000.00,,,
+15,2026-09-14,02_ICICI_Current_Sep2026.pdf,GOPI MACHINERY — UPI-GOPI MACHINERY-PAYMENT 261412999001,Debit,125000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-14 Gopi Machinery 125000.00,,,
+16,2026-09-15,01_HDFC_Current_Sep2026.pdf,ASHA TRADERS — UPI-ASHA TRADERS-PAYMENT 261412345005 15/09/26,Credit,50000,Matched,exact,1,"One of 2 identical entries (same amount and direction within two days). Paired by party, then by date: any pairing gives the same total.",2026-09-15 Asha Traders 50000.00,,,
+17,2026-09-15,01_HDFC_Current_Sep2026.pdf,SUMIT ENTERPRISES — UPI-SUMIT ENTERPRISES-PAYMENT 261412345006 15/09/26,Credit,50000,Matched,exact,1,"One of 2 identical entries (same amount and direction within two days). Paired by party, then by date: any pairing gives the same total.",2026-09-15 Sumit Enterprises 50000.00,,,
+18,2026-09-16,01_HDFC_Current_Sep2026.pdf,CASH DEP CDM VISAKHAPATNAM CDM160926 16 — CASH DEP CDM VISAKHAPATNAM CDM160926 16/09/26,Credit,120000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-16 HDFC Bank 50200012345678 (HDFC Bank 50200012345678) 120000.00,,,
+19,2026-09-17,02_ICICI_Current_Sep2026.pdf,RAJU CONSTRUCTIONS N260917001122 — NEFT CR-RAJU CONSTRUCTIONS N260917001122,Credit,240000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-17 Raju Constructions 240000.00,,,
+20,2026-09-18,01_HDFC_Current_Sep2026.pdf,VASUDEVA — NEFT DR-VASUDEVA-RENT SEP N260918000321 18/09/26,Debit,86100,Matched,exact,1,Only entry with this amount within 2 days,2026-09-18 Rent 86100.00,,,
+21,2026-09-19,01_HDFC_Current_Sep2026.pdf,LAKSHMI SUPPLIERS — UPI-LAKSHMI SUPPLIERS-PAYMENT 261412345007 19/09/26,Debit,64250,Matched,exact,1,Only entry with this amount within 2 days,2026-09-19 Lakshmi Suppliers 64250.00,,,
+22,2026-09-20,01_HDFC_Current_Sep2026.pdf,UNKNOWN REMITTER N260920000555 20 — NEFT CR-UNKNOWN REMITTER N260920000555 20/09/26,Credit,25000,Still open,,,NEFT CR-UNKNOWN REMITTER N260920000555 20/09/26,,no_candidate,,
+23,2026-09-21,02_ICICI_Current_Sep2026.pdf,ECS CHARGES-CMS CHG2109,Debit,354,Matched,exact,1,Only entry with this amount within 2 days,2026-09-21 Bank Charges (ICICI Bank 110805504411) 354.00,,,
+24,2026-09-22,01_HDFC_Current_Sep2026.pdf,BILLDESK — BILLDESK-APEPDCL ELECTRICITY BD220926 22/09/26,Debit,38420,Matched,exact,1,Only entry with this amount within 2 days,2026-09-22 Electricity Charges (HDFC Bank 50200012345678) 38420.00,,,
+25,2026-09-23,01_HDFC_Current_Sep2026.pdf,RAVI AGENCIES — UPI-RAVI AGENCIES-PAYMENT 261412345008 23/09/26,Credit,91000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-23 Ravi Agencies 91000.00,,,
+26,2026-09-24,02_ICICI_Current_Sep2026.pdf,CHQ 009811 PAID 009811,Debit,60000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-24 Vasudeva Builders 60000.00,,,
+27,2026-09-25,01_HDFC_Current_Sep2026.pdf,KIRAN LOGISTICS — UPI-KIRAN LOGISTICS-REFUND 261412345009 25/09/26,Debit,15000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-25 Kiran Logistics 15000.00,,,
+28,2026-09-26,01_HDFC_Current_Sep2026.pdf,TDS CHALLAN 281 CH260926 26 — TDS PAYMENT CHALLAN 281 CH260926 26/09/26,Debit,18400,Matched,exact,1,Only entry with this amount within 2 days,2026-09-26 TDS Payable (HDFC Bank 50200012345678) 18400.00,,,
+29,2026-09-27,02_ICICI_Current_Sep2026.pdf,VENKAT AND CO — UPI-VENKAT AND CO-PAYMENT 261412999002,Credit,33000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-27 Venkat and Co 33000.00,,,
+30,2026-09-28,01_HDFC_Current_Sep2026.pdf,SMS AND SERVICE CHARGES SEP CHG0926 28 — SMS AND SERVICE CHARGES SEP CHG0926 28/09/26,Debit,590,Matched,exact,1,Only entry with this amount within 2 days,2026-09-28 Bank Charges (HDFC Bank 50200012345678) 590.00,,,
+31,2026-09-29,01_HDFC_Current_Sep2026.pdf,SHARMA STEELS — NEFT CR-SHARMA STEELS-INV 2214 N260929000987 29/09/26,Credit,410000,Matched,exact,1,Only entry with this amount within 2 days,2026-09-29 Sharma Steels 410000.00,,,
+32,2026-09-30,01_HDFC_Current_Sep2026.pdf,INT PD 01 — INT PD 01-09-26 TO 30-09-26 INT0926 30/09/26 STATEMENT SUMMARY :-,Credit,1842,Matched,exact,1,Only entry with this amount within 2 days,2026-09-30 Interest Received (HDFC Bank 50200012345678) 1842.00,,,
+
+Exception history,Exception,When,Who,What,From,To,Note
+
+Close step,Status,Who,When,Detail
+All expected bank statements received,done,,,"2 statements received for the month. No expected accounts are set up, so a missing account cannot be flagged. Add the expected accounts to be told."
+Bank statement verification passed,done,,,2 statements verified.
+Bank reconciliation completed,done,,,Reconciliation has been run.
+Open exceptions resolved or explained,pending,,,3 exceptions still need a decision.
+GST filed and reconciled,pending,,,Waiting for a partner or manager to confirm.
+TDS paid and reconciled,pending,,,Waiting for a partner or manager to confirm.
+Provisions and adjustments posted,pending,,,Waiting for a partner or manager to confirm.
+MIS prepared,pending,,,No report has been generated for this month.
+MIS reviewed,pending,,,Waiting for a team member to review the MIS.
+Partner sign-off,pending,,,Waiting for the partner's sign-off on the report.
+Close history,Step,Action,Who,When,Note

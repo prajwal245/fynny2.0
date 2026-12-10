@@ -23,6 +23,10 @@ import {
   Bell,
   Download,
   Filter,
+  Landmark,
+  Receipt,
+  FileQuestion,
+  BookOpenCheck,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import FynLogo from "@/components/FynLogo";
@@ -89,6 +93,34 @@ ${LIQUID_BUTTON_CSS}
 .fh-capture input { flex:1; background:transparent; border:none; outline:none; color:${C.ink}; font-size:16px; min-width:0; }
 .fh-capture input::placeholder { color:${C.muted}; }
 .fh-hero-note { margin-top:14px; font-size:13.5px; color:${C.muted}; }
+
+.fh-hero h1 .ital { white-space:nowrap; }
+.fh-hero-cta { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:28px; }
+.fh-proof { margin-top:16px; font-size:13.5px; color:${C.muted}; }
+.fh-stage { position:relative; }
+.fh-fc, .fh-fl { display:none; }
+.fh-chips { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
+.fh-chip { display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:500; padding:7px 12px; border-radius:999px; background:#fff; border:1px solid ${C.line}; color:${C.ink}; box-shadow:0 6px 16px -12px rgba(23,18,8,.4); }
+.fh-chip svg { color:${C.coral}; }
+@media (min-width:1120px){
+  .fh-chips { display:none; }
+  .fh-fl { display:block; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; overflow:visible; }
+  .fh-fl path { fill:none; stroke:rgba(23,18,8,.22); stroke-width:1; stroke-dasharray:3 4; vector-effect:non-scaling-stroke; }
+  .fh-fc { display:block; position:absolute; z-index:1; width:212px; text-align:left; background:#fff; border:1px solid ${C.line}; border-radius:16px; padding:13px 14px; box-shadow:0 22px 40px -26px rgba(23,18,8,.45), 0 4px 10px -6px rgba(23,18,8,.12); animation:fh-float 7s ease-in-out infinite; }
+  .fh-fc .top { display:flex; align-items:center; gap:10px; }
+  .fh-fc .ic { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; flex:0 0 auto; background:linear-gradient(160deg,#fff,var(--t) 220%); color:var(--c); box-shadow:inset 0 0 0 1px rgba(23,18,8,.08), 0 1px 2px rgba(23,18,8,.06); }
+  .fh-fc b { display:block; font-size:14px; letter-spacing:-.01em; color:${C.ink}; }
+  .fh-fc small { display:block; font-size:12px; color:${C.muted}; margin-top:1px; }
+  .fh-fc .st { display:inline-flex; align-items:center; gap:5px; margin-top:10px; font-size:11.5px; font-weight:600; padding:4px 9px; border-radius:999px; }
+  .fh-fc .st.ok { background:rgba(46,122,94,.12); color:#2E7A5E; }
+  .fh-fc .st.wait { background:rgba(226,103,63,.13); color:#B8401F; }
+  .fh-fc.a { left:0; top:6px; }
+  .fh-fc.b { left:34px; top:176px; animation-delay:-2.4s; }
+  .fh-fc.c { right:0; top:20px; animation-delay:-1.2s; }
+  .fh-fc.d { right:30px; top:184px; animation-delay:-3.6s; }
+}
+@keyframes fh-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-9px); } }
+@media (prefers-reduced-motion:reduce){ .fh-fc { animation:none !important; } }
 
 /* ── SHOWCASE BAND ── */
 .fh-band-wrap { padding:0 22px; }
@@ -520,39 +552,59 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
       <section className="fh-hero">
         <div className="fh-wrap" style={{ position: "relative", zIndex: 2 }}>
           <Reveal>
-            <div className="fh-pills">
-              <span className="fh-pill a">Built for CA firms</span>
-              <span className="fh-pill">Exception-first</span>
-              <span className="fh-pill">Reads Tally &amp; Zoho exports</span>
-            </div>
-            <h1>
-              Month-end close for CA firms, <span className="ital">without the scramble</span>
-            </h1>
-            <p className="sub">
-              Four agents collect your clients&rsquo; documents, reconcile bank to Tally or Zoho, and draft a
-              source-traceable MIS. Your team reviews the exceptions, and a partner signs.
-            </p>
+            <div className="fh-stage">
+              <svg className="fh-fl" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M212 50 C 270 50, 290 80, 318 112" />
+                <path d="M246 220 C 290 220, 300 190, 322 172" />
+                <path d="M788 64 C 730 64, 710 90, 682 116" />
+                <path d="M754 228 C 710 228, 700 196, 678 176" />
+              </svg>
+              <div className="fh-fc a" aria-hidden="true">
+                <div className="top"><span className="ic" style={{ "--c": C.maroon, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><Landmark size={18} strokeWidth={1.6} /></span><span><b>Bank statement</b><small>Checked against its own totals</small></span></div>
+                <span className="st ok"><Check size={12} /> Ties to the bank</span>
+              </div>
+              <div className="fh-fc b" aria-hidden="true">
+                <div className="top"><span className="ic" style={{ "--c": C.ink, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><Receipt size={18} strokeWidth={1.6} /></span><span><b>GST match</b><small>Books against GSTR-2B</small></span></div>
+                <span className="st wait">Differences listed for you</span>
+              </div>
+              <div className="fh-fc c" aria-hidden="true">
+                <div className="top"><span className="ic" style={{ "--c": C.coral, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><FileQuestion size={18} strokeWidth={1.6} /></span><span><b>Missing document</b><small>Held and named, then chased</small></span></div>
+                <span className="st wait">Waiting on the client</span>
+              </div>
+              <div className="fh-fc d" aria-hidden="true">
+                <div className="top"><span className="ic" style={{ "--c": C.green, "--t": "rgba(0,0,0,.14)" } as React.CSSProperties}><BookOpenCheck size={18} strokeWidth={1.6} /></span><span><b>Closing entry</b><small>Drafted, not posted</small></span></div>
+                <span className="st ok"><Check size={12} /> Ready for your sign-off</span>
+              </div>
 
-            <form
-              className="fh-capture"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const email = String(new FormData(e.currentTarget).get("email") ?? "");
-                trackCta("start", "home-hero");
-                // The email they typed is already filled in on the next screen.
-                window.location.href = signupUrl(email);
-              }}
-            >
-              <input type="email" name="email" placeholder="Enter your work email" aria-label="Work email" autoComplete="email" required />
-              <button type="submit" className="fh-btn fh-btn-primary">
-                {CTA_START} <ArrowRight size={15} />
-              </button>
-            </form>
-            <div className="fh-hero-note">
-              {CTA_NOTE} ·{" "}
-              <DemoLink location="home-hero" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}>
-                or book a demo
-              </DemoLink>
+              <div className="fh-pills">
+                <span className="fh-pill a">AI agents for CA &amp; accounting firms</span>
+              </div>
+              <h1>
+                Your clients&rsquo; books, <span className="ital">closed by AI.</span>
+              </h1>
+              <p className="sub">
+                FynHelp&rsquo;s agents reconcile bank statements, match GST, chase missing documents and draft closing
+                entries for every client. Your team reviews and signs off.
+              </p>
+              <div className="fh-hero-cta">
+                <a
+                  href={SIGNUP_URL}
+                  className="fh-btn fh-btn-primary"
+                  onClick={() => trackCta("start", "home-hero")}
+                >
+                  Start free trial <ArrowRight size={15} />
+                </a>
+                <DemoLink location="home-hero" className="fh-btn fh-btn-ghost">
+                  Book a demo
+                </DemoLink>
+              </div>
+              <div className="fh-chips" aria-label="Agents">
+                <span className="fh-chip"><Landmark size={14} strokeWidth={1.7} /> Bank reconciliation</span>
+                <span className="fh-chip"><Receipt size={14} strokeWidth={1.7} /> GST match</span>
+                <span className="fh-chip"><FileQuestion size={14} strokeWidth={1.7} /> Document chasing</span>
+                <span className="fh-chip"><BookOpenCheck size={14} strokeWidth={1.7} /> Closing entries</span>
+              </div>
+              <div className="fh-proof">Built with practising CAs · Works with Tally and Zoho Books</div>
             </div>
           </Reveal>
           <Reveal delay={140}>

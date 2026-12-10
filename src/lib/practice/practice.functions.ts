@@ -34,12 +34,24 @@ const side = z.enum(["bank", "books"]);
 
 /* ── workspace ─────────────────────────────────────────── */
 
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** The workspace. With a window (the month on screen), only that month's lines come with it: the rest is read by getPracticeRows. */
 export const getPracticeWorkspace = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) =>
+  .inputValidator((d) => z.object({ start: dateStr, end: dateStr }).partial().optional().parse(d))
+  .handler(async ({ context, data }) =>
     withFirm(context.userId, async (db, ctx) =>
-      (await import("./workspace.server")).loadWorkspace(db, ctx),
+      (await import("./workspace.server")).loadWorkspace(db, ctx, data?.start && data?.end ? { window: { start: data.start, end: data.end } } : {}),
     ),
+  );
+
+/** Lines outside a window (the rest of the year, read in the background), or one document in full when the drawer opens it. */
+export const getPracticeRows = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ start: dateStr.optional(), end: dateStr.optional(), docId: z.string().uuid().optional() }).parse(d))
+  .handler(async ({ context, data }) =>
+    withFirm(context.userId, async (db, ctx) => (await import("./workspace.server")).loadRowsOutside(db, ctx, data)),
   );
 
 /** Like withFirm, for actions that start new work: paused once the trial or plan has ended. */
@@ -491,6 +503,81 @@ export const retryDuePracticeDocuments = createServerFn({ method: "POST" })
       }
       return { retried: done };
     }),
+  );
+
+/** One tap on a held file: the exact reason, in plain words, as a chase to the client. */
+export const askPracticeClientToResend = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ document_id: uuid }).parse(d))
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => (await import("./intake/resend.server")).askClientToResend(db, ctx, data.document_id)),
+  );
+
+/** Partner only: show or hide the client's view of their month on their upload link. */
+export const setPracticeClientStatusPage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid, on: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => (await import("./clientStatus.server")).setClientStatusPage(db, ctx, data.business_id, data.on)),
+  );
+
+/** Purchase invoices as PDF or photo: read, then proved by code. Nothing is stored; the bytes are read in memory and the result comes back. */
+export const readPracticeInvoices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({
+      business_id: uuid.optional(),
+      files: z.array(z.object({ name: z.string().min(1).max(200), mime: z.string().max(100), base64: z.string().max(11_500_000) })).min(1).max(12),
+    }).refine((v) => v.files.reduce((n, f) => n + f.base64.length, 0) <= 24_000_000, "Send fewer or smaller files at a time.").parse(d),
+  )
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => {
+      const { readInvoiceFile } = await import("./invoice/readFile.server");
+      const { practiceLlm, withinAiCap } = await import("./llm.server");
+      let ownGstin: string | null = null;
+      if (data.business_id) {
+        const { data: c } = await db.from("ca_clients").select("gstin").eq("ca_firm_id", ctx.firmId).eq("business_id", data.business_id).maybeSingle();
+        ownGstin = (c as { gstin?: string | null } | null)?.gstin ?? null;
+      }
+      const llm = (await withinAiCap(db, ctx.firmId)) ? practiceLlm({ timeoutMs: 40_000, budgetMs: 50_000 }) : null;
+      const results = [];
+      for (const f of data.files) results.push(await readInvoiceFile(new Uint8Array(Buffer.from(f.base64, "base64")), f.name, f.mime, { llm, ownGstin }));
+      return { results };
+    }),
+  );
+
+/* ── Precision audit: a partner checks a sample of what Recon matched on its own ── */
+
+export const startPracticePrecisionSample = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid, period }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./precision.server")).startSample(db, ctx, data.business_id, data.period);
+    }),
+  );
+
+export const markPracticePrecisionAudit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ audit_id: uuid, verdict: z.enum(["right", "wrong"]), note: z.string().max(500).optional() }).parse(d))
+  .handler(async ({ data, context }) =>
+    withWork(context.userId, async (db, ctx) => (await import("./precision.server")).markAudit(db, ctx, data.audit_id, data.verdict, data.note)),
+  );
+
+export const getPracticePrecisionSample = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ sample_id: uuid }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => (await import("./precision.server")).getSample(db, ctx, data.sample_id)),
+  );
+
+export const getPracticePrecision = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid.optional(), period: period.optional() }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => (await import("./precision.server")).precisionSummary(db, ctx, { businessId: data.business_id ?? null, period: data.period })),
   );
 
 /** What FynHelp handled in a month: percent matched automatically, decisions left, estimated hours saved. Firm-wide or one client. */
@@ -1302,6 +1389,7 @@ export const updatePracticePipelineSettings = createServerFn({
       .object({
         auto_recon: z.boolean().optional(),
         auto_chase_day: z.number().int().min(1).max(28).nullable().optional(),
+        hand_seconds_per_line: z.number().int().min(5).max(600).optional(),
       })
       .parse(d),
   )
@@ -1880,6 +1968,21 @@ export const getPracticeClientClose = createServerFn({ method: "POST" })
       const close = await import("./close/close.server");
       const [summary, history] = await Promise.all([close.clientClose(db, ctx, data.business_id, data.period), close.closeHistory(db, ctx, data.business_id, data.period)]);
       return { summary, history, role: ctx.role };
+    }),
+  );
+
+/** One client-month as an audit pack: a PDF and a CSV with the same content hash. Read-only; the log records the hash and counts only. */
+export const exportPracticeEvidencePack = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ business_id: uuid, period: closePeriod }).parse(d))
+  .handler(async ({ data, context }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { makeEvidencePack } = await import("./evidence/evidence.server");
+      const { evidencePdf } = await import("./evidence/pdf");
+      const pack = await makeEvidencePack(db, ctx, data.business_id, data.period);
+      const pdf = Buffer.from(evidencePdf(pack.model, pack.hash, pack.madeAt)).toString("base64");
+      const t = pack.model.totals;
+      return { pdfBase64: pdf, csv: pack.csv, hash: pack.hash, madeAt: pack.madeAt, filenameBase: pack.filenameBase, bankLines: t.bankLines, allAccountedFor: t.allAccountedFor, notAccounted: t.byDisposition.not_accounted, open: t.byDisposition.open };
     }),
   );
 

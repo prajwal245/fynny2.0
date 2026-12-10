@@ -21,7 +21,9 @@ function dedupeParticulars(p: string): string {
 
 export default function ReportDetailPage() {
   const { reportId } = useParams({ from: "/app/reports/$reportId" });
-  const { reports, clientName, firm, session, signOffReport, requestCorrection, markCorrected, generateReport, partnerView, exceptions, review, docs } = useV2();
+  const { reports, clientName, firm, session, signOffReport, requestCorrection, markCorrected, generateReport, partnerView, exceptions, review, docs, ensureAllRows } = useV2();
+  // Screens that look across months wait on the background read of the rest of the year (usually already done).
+  useEffect(() => { void ensureAllRows(); }, [ensureAllRows]);
   const billing = useBilling();
   const report = reports.find((r) => r.id === reportId);
   const [source, setSource] = useState<{ label: string; rows: Txn[] } | null>(null);

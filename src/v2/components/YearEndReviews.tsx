@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { readWorkbook } from "@/lib/practice/extract/workbook";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Upload } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -13,7 +14,8 @@ import { ageingReport } from "@/lib/practice/review/ageingReport";
 import { buildPartyMaster } from "@/lib/practice/review/partyMaster";
 import { booksTds, compareTds, matchDeductors, type As26, type As26Check } from "@/lib/practice/tax/tds";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 const toBase64 = async (f: File) => {
   const bytes = new Uint8Array(await f.arrayBuffer());
   let bin = "";
@@ -49,15 +51,15 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
           setAs26({ as26: r.as26 as As26, checks: r.checks as As26Check[] });
           continue;
         }
-        const XLSX = await import("xlsx");
-        const wb = XLSX.read(await f.arrayBuffer(), { type: "array", raw: false });
-        const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
+        const sheets = await readWorkbook(new Uint8Array(await f.arrayBuffer()));
         const found = detectLedgerFile(sheets);
         const rowsOf = (kind: string) => sheets.find((s) => s.name === found.find((d) => d.kind === kind)?.sheet)?.rows;
-        let t = rowsOf("trial_balance");
+        const sheetOfKind = (kind: string) => sheets.find((s) => s.name === found.find((d) => d.kind === kind)?.sheet);
+        let tSheet = sheetOfKind("trial_balance");
+        let t = tSheet?.rows;
         const m = rowsOf("ledger_masters"), d = rowsOf("day_book");
         // A sheet that reads as a Trial Balance counts even when its headings are unusual.
-        if (!t && !d) t = sheets.find((sh) => readTrialBalance(sh.rows).ledgers.length > 0)?.rows;
+        if (!t && !d) { tSheet = sheets.find((sh) => readTrialBalance(sh.rows, sh.indent, sh.bold).ledgers.length > 0); t = tSheet?.rows; }
         if (!t && !d && !m) {
           const head = sheets.flatMap((sh) => sh.rows.slice(0, 15)).map((r) => r.map((c) => String(c ?? "").trim()).filter(Boolean)).find((r) => r.length >= 2);
           toast.error(`${f.name}: not recognised as a Trial Balance, Day Book or ledger masters. Sheets: ${sheets.map((sh) => sh.name).join(", ")}. First heading row: ${head ? head.slice(0, 6).join(" | ") : "none found"}. Please send this file to FynHelp support so its layout can be added.`, { duration: 14000 });
@@ -65,7 +67,7 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
         }
         let recognised = false;
         if (t) {
-          const read = readTrialBalance(t);
+          const read = readTrialBalance(t, tSheet?.indent, tSheet?.bold);
           if (read.ledgers.length) { setTb(read); recognised = true; toast.success(`${f.name}: ${read.ledgers.length} ledgers read.`); }
           else toast.error(`${f.name}: ${read.notes[0] ?? "no ledgers could be read from this Trial Balance."}`);
         }

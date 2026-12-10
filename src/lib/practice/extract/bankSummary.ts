@@ -11,6 +11,7 @@
  */
 import type { PosItem } from "./pdfTable";
 
+import { rupees as inr } from "@/lib/format";
 export interface BankSummary {
   /** Which printed layout the figures came from, for the person reading the check. */
   source: "summary_row" | "page_counts" | "total_row" | "serials";
@@ -210,7 +211,7 @@ export function readBankSummary(pagesIn: PosItem[][]): BankSummary | null {
   return source ? ({ source, ...found } as BankSummary) : null;
 }
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 const n0 = (n: number) => n.toLocaleString("en-IN");
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;

@@ -8,6 +8,7 @@ import { motion, AnimatePresence, useIsPresent } from "framer-motion";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, X } from "lucide-react";
 import { LIQUID_BUTTON_CSS } from "@/lib/liquidButton";
 
+import { dateLabel, rupees } from "@/lib/format";
 /** Palette: red #D92B2B and #8E1B1F, cream #EADBC8, ink #141210, mist #FAF7F2. Green and amber are for status only. */
 /**
  * Every colour is a CSS variable, so the whole product switches between light (the default) and dark by
@@ -181,6 +182,20 @@ ${LIQUID_BUTTON_CSS}
   .v2-page-header { grid-template-columns:minmax(0,1fr) !important; }
   .v2-page-header h1 { font-size:21px !important; overflow-wrap:anywhere; }
 }
+@media (max-width:760px){
+  /* Phones: the stacked table must fit the card, never keep its desktop width. */
+  .v2-table-stack, .v2-review-table.v2-table-stack { width:100% !important; min-width:0 !important; }
+  .v2-table-stack td { max-width:100%; overflow-wrap:anywhere; }
+  /* Touch targets: at least 44 px high, without changing how the controls look on a desktop. */
+  .v2 .v2-btn, .v2 .v2-input, .v2 select.v2-input { min-height:44px; }
+  .v2 .v2-icon-btn { width:44px; height:44px; }
+  .v2 .v2-nav a, .v2 .v2-nav button, .v2 .v2-role-switch button { min-height:44px !important; }
+  .v2 .v2-rail-btn, .v2 .v2-logo { width:44px; height:44px; }
+  .v2 button, .v2 [role="tab"], .v2 a.v2-round, .v2 nav a, .v2 aside a { min-height:44px !important; }
+  .v2 .v2-round { width:44px; height:44px; }
+  .v2 .v2-userpill, .v2 .v2-searchbox, .v2 .v2-pillselect { height:44px; }
+  .v2 .v2-icon-only, .v2 button[aria-label] { min-width:44px; }
+  .v2 input[type="checkbox"], .v2 input[type="radio"] { width:22px; height:22px; margin:11px; }
 }
 @media (max-width:640px){
   .v2 main { padding:16px !important; }
@@ -622,16 +637,9 @@ export function Tabs({ items, value, onChange }: { items: { value: string; label
   );
 }
 
-export function formatINR(n: number) {
-  const abs = Math.abs(n);
-  const paise = Math.round(abs * 100) % 100 !== 0;
-  const body = new Intl.NumberFormat("en-IN", paise ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }).format(abs);
-  return (n < 0 ? "−₹" : "₹") + body;
-}
-
-export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-}
+// One money format and one date format for the whole product: see src/lib/format.ts.
+export const formatINR = rupees;
+export const formatDate = dateLabel;
 
 
 /**

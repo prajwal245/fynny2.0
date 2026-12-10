@@ -190,8 +190,21 @@ export interface PositionedStatement {
   notes: string[];
 }
 
+/**
+ * Where the columns of one bank's layout sit, remembered after a read that tied to the bank's own figures. Positions only (points on
+ * the page): no text, no amounts, nothing of the client. `edge` is the side the amounts are lined up on.
+ */
+export interface LayoutHint {
+  v: 1;
+  dateAt: number;
+  edge: "left" | "right";
+  money: { at: number; dir: "in" | "out" }[];
+  balanceAt: number;
+}
+
 export function rowsFromPositioned(
   pagesIn: PosItem[][],
+  layout: LayoutHint | null = null,
 ): PositionedStatement | null {
   const pages = pagesIn.map((p) =>
     p
@@ -211,9 +224,11 @@ export function rowsFromPositioned(
   if (dateItems.length < 3) return null;
   const dateCols = cluster(dateItems.map(edgeLeft), 6);
   const maxCount = Math.max(...dateCols.map((c) => c.count));
-  const dateCol = dateCols
-    .filter((c) => c.count >= maxCount * 0.5)
-    .sort((a, b) => a.at - b.at)[0]!;
+  const dateCol: Col = layout
+    ? { at: layout.dateAt, count: dateItems.length }
+    : dateCols
+        .filter((c) => c.count >= maxCount * 0.5)
+        .sort((a, b) => a.at - b.at)[0]!;
   const inDateCol = (i: PosItem) => Math.abs(i.x - dateCol.at) <= 8;
 
   // 2. The amount columns: where amounts line up (on their right edge, or their left edge for left-aligned tables).
@@ -248,7 +263,7 @@ export function rowsFromPositioned(
     cs.slice(1).reduce((m, c, k) => Math.min(m, c.at - cs[k]!.at), Infinity);
   const okRight = right.cs.length >= 2 && minGap(right.cs) >= 25;
   const okLeft = left.cs.length >= 2 && minGap(left.cs) >= 25;
-  const chosen =
+  const inferred =
     okLeft && !okRight
       ? left
       : okRight && !okLeft
@@ -261,6 +276,10 @@ export function rowsFromPositioned(
             : left.covered > right.covered * 1.05
               ? left
               : right;
+  // A remembered layout decides the columns; the inference above only had to find that this looks like a statement table.
+  const chosen = layout
+    ? { cs: [...layout.money.map((m) => ({ at: m.at, count: 1 })), { at: layout.balanceAt, count: 1 }].sort((a, b) => a.at - b.at), edge: layout.edge === "right" ? edgeRight : edgeLeft, covered: 0, ragged: 0 }
+    : inferred;
   let cols = chosen.cs;
   if (cols.length < 2) return null;
   // The bank's own headings: which column is money out, which is money in, and where the narration starts.
@@ -295,7 +314,7 @@ export function rowsFromPositioned(
             .sort((a, b) => a.at - b.at);
   }
   cols = [...money, balanceCol];
-  const hint = money.map(headFor);
+  const hint = layout ? money.map((c) => layout.money.find((m) => Math.abs(m.at - c.at) < 1)?.dir ?? null) : money.map(headFor);
   /** The headings name one column as money out and the other as money in: that is the bank saying it, so it decides. */
   const trustHints = money.length === 2 && hint[0] !== null && hint[1] !== null && hint[0] !== hint[1];
   const colOf = (i: PosItem): number => {

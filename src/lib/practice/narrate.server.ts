@@ -26,7 +26,9 @@ import {
 } from "./db.server";
 import { practiceLlm, withinAiCap } from "./llm.server";
 import { statutoryDueDates } from "./india";
-import { BUCKET_LABELS, cleanParty, gatewayGrossUp, misBucket, returnedChequePairs, settlementsFromRegister, type MisBucket, type OwnAccounts, type Settlement } from "./narrate/flows";
+import { pairOwnTransfers } from "./recon/ownTransfers";
+import { misConservation } from "./narrate/conservation";
+import { BUCKET_LABELS, cleanParty, gatewayGrossUp, misBucket, relinkAdvanceReturns, returnedChequePairs, settlementsFromRegister, type MisBucket, type OwnAccounts, type Settlement } from "./narrate/flows";
 import { holderName } from "./extract/statementOwner";
 import {
   computeFigures,
@@ -54,7 +56,7 @@ export const REPORT_TEMPLATES = [
 export type ReportTemplate = (typeof REPORT_TEMPLATES)[number];
 
 const COLS =
-  "id, side, direction, amount, txn_date, counterparty, description, category, reference, balance, row_index, extraction_id, match_status";
+  "id, side, direction, amount, txn_date, counterparty, description, category, reference, balance, row_index, extraction_id, match_status, recon_tag";
 const ROW_CAP = 500;
 
 async function bankLines(
@@ -181,6 +183,16 @@ export async function generateReport(
       pairIds.has(t.id) ? "returned_cheque" : misBucket({ ...t, description: `${t.description ?? ""} ${bookText(t.id)}` }, own),
     ]),
   );
+  // A transfer between two of the client's own accounts is a transfer even when the narration does not say so: the same amount leaves
+  // one statement and arrives on another within two days, with a shared reference or an account named. Nothing is written here.
+  for (const p of pairOwnTransfers(matched.filter((t) => t.extraction_id).map((t) => ({ id: t.id, extractionId: t.extraction_id, direction: t.direction, amount: t.amount, date: String(t.txn_date), reference: t.reference, description: t.description })))) {
+    bucketOf.set(p.out.id, "transfer");
+    bucketOf.set(p.in.id, "transfer");
+  }
+  // Advances paid to a party and then returned by that party net inside Advances, not Receipts.
+  relinkAdvanceReturns(matched, bucketOf);
+  // Legs recon already paired and set aside are transfers too: they are not "matched", so they must be added here to be listed.
+  const pairedOwn = statement.filter((t) => t.match_status === "ignored" && String(t.recon_tag ?? "").startsWith("own_account:"));
   const revenueTxns = matched.filter((t) => bucketOf.get(t.id) === "revenue");
   const expenseTxns = matched.filter((t) => bucketOf.get(t.id) === "expense");
   let insights: Insight[] = ruleInsights(figures, matched, revenueTxns);
@@ -324,6 +336,7 @@ export async function generateReport(
     .filter((b) => b !== "revenue" && b !== "expense")
     .map((b) => {
       let list = matched.filter((t) => bucketOf.get(t.id) === b);
+      if (b === "transfer") list = [...list, ...pairedOwn.filter((t) => !list.some((m) => m.id === t.id))];
       // A return still waiting in the exceptions belongs next to its deposit.
       if (b === "returned_cheque") list = statement.filter((t) => pairIds.has(t.id)).map((t) => matched.find((m) => m.id === t.id) ?? t);
       const inAmt = sumRupees(list.filter((t) => t.direction === "in").map((t) => t.amount));
@@ -498,6 +511,10 @@ export async function generateReport(
     });
   }
 
+  // The report's own arithmetic, checked against the bank lines. A failure is shown, not hidden.
+  const integrity = misConservation({ matched, bucketOf, totalReceipts: n.total_receipts.value, totalPayments: n.total_payments.value });
+  for (const v of integrity) warnings.push(`Internal check failed: ${v} Do not rely on these figures until this is resolved.`);
+
   const inputHash = await sha256Hex(
     new TextEncoder().encode(
       matched
@@ -510,6 +527,7 @@ export async function generateReport(
     template,
     period: { label: period.label, start: period.start, end: period.end },
     excluded: unmatched.length,
+    integrity: { ok: integrity.length === 0, failures: integrity },
     revenue: round2(sumRupees(revenueTxns.map((t) => t.amount)) + gatewayCost),
     expenses: round2(sumRupees(expenseTxns.map((t) => t.amount)) + gatewayCost),
     gateway: gateway.matches.length

@@ -2,6 +2,7 @@
  * Review checks on a client's prepared books, read from the Day Books already uploaded (Tally Excel). Read-only: nothing here writes to
  * the books or to the client's records. Each Day Book file is read once; the same voucher appearing in two overlapping files counts once.
  */
+import { sheetRows } from "@/lib/practice/extract/workbook";
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
 import { booksExportKind, dayBookProblem, readDayBook, voucherIdentity, type DayBookRead, type SetAside, type Voucher } from "./review/dayBook";
@@ -55,7 +56,7 @@ export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string)
     let read: DayBookRead | null = null;
     let rows: string[][] = [];
     for (const name of wb.SheetNames) {
-      rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" });
+      rows = sheetRows(XLSX as never, wb.Sheets[name]!);
       read = readDayBook(rows);
       if (read.inFile) break;
     }

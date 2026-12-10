@@ -5,6 +5,7 @@
  */
 import { parsePeriod, signedAmount } from "./core";
 import { clientMeta, fetchAll, type Db, type FirmContext } from "./db.server";
+import { assessIntake, type IntakeFacts } from "./intake/gate";
 import { decisionPattern } from "./memory";
 import { REASON_LABELS, type ReasonCode } from "./recon/engine";
 import { kindOf } from "./exceptionKinds";
@@ -75,7 +76,94 @@ async function loadExceptionFeed(db: Db, firmId: string): Promise<{ data: ExcRow
   }
 }
 
-export async function loadWorkspace(db: Db, ctx: FirmContext) {
+
+/** What the intake gate finds wrong with a file, from the facts kept at arrival and the start of its text. Nothing for a file with no facts (an older upload). */
+export function intakeIssuesFor(
+  r: { original_filename: string | null; extract_status: string | null; classification?: string | null },
+  ex: { intake_facts?: Record<string, unknown> | null; text_preview?: string; statement_period?: { from: string | null; to: string | null } | null; statement_check?: { status?: string; hold?: { reason?: string } | null; headline?: string } | null },
+  clientName: string | null,
+  clients: { id: string; name: string }[],
+  month: string | null,
+) {
+  if (!ex.intake_facts || r.classification === "reference") return [];
+  const sp = ex.statement_period;
+  const sc = ex.statement_check;
+  const f: IntakeFacts = {
+    filename: r.original_filename ?? "this file", bytes: 1, kind: "other", ...(ex.intake_facts as object),
+    text: ex.text_preview ?? "",
+    stated: sp?.from && sp?.to ? { from: sp.from, to: sp.to } : null,
+    check: sc ? { status: sc.status === "fail" ? "fail" : sc.status === "pass" ? "pass" : "na", reason: sc.hold?.reason ?? sc.headline ?? null } : null,
+  } as IntakeFacts;
+  return assessIntake(f, { month, clientName, otherClients: clients, expectBankStatement: false });
+}
+
+export interface RowFilter { start?: string; end?: string; before?: string; after?: string }
+export interface LoadedRow { id: string; date: string; particulars: string; amount: number; side: string; matchStatus: string; reconTag?: string | null; counterparty: string | null; reference: string | null }
+
+/**
+ * The lines of the given documents, in pages (a response is capped at 1,000 rows), optionally only those inside a date window
+ * (start..end) or outside it (before start, after end). The same mapping serves the first screen and the background read of the rest.
+ */
+export async function loadTxnRows(db: Db, docIds: string[], filter?: RowFilter): Promise<Map<string, LoadedRow[]>> {
+  const out = new Map<string, LoadedRow[]>();
+  if (!docIds.length) return out;
+  const batches = await Promise.all(
+    Array.from({ length: Math.ceil(docIds.length / DOCS_PER_BATCH) }, (_, k) => k * DOCS_PER_BATCH).map((i) =>
+      fetchAll<{
+        id: string; extraction_id: string; txn_date: string; description: string | null; counterparty: string | null; reference: string | null;
+        amount: number | string; direction: "in" | "out"; side: string; match_status: string; recon_tag?: string | null; row_index: number | null;
+      }>(
+        (from, to) => {
+          let q = db
+            .from("ca_txns")
+            .select("id, extraction_id, txn_date, description, counterparty, reference, amount, direction, side, match_status, recon_tag, row_index")
+            .in("extraction_id", docIds.slice(i, i + DOCS_PER_BATCH));
+          if (filter?.start) q = q.gte("txn_date", filter.start);
+          if (filter?.end) q = q.lte("txn_date", filter.end);
+          if (filter?.before) q = q.lt("txn_date", filter.before);
+          if (filter?.after) q = q.gt("txn_date", filter.after);
+          return q.order("extraction_id").order("txn_date").order("row_index").range(from, to);
+        },
+        ROWS_PER_DOC * DOCS_PER_BATCH,
+      ),
+    ),
+  );
+  for (const data of batches) {
+    for (const t of data) {
+      const list = out.get(t.extraction_id) ?? out.set(t.extraction_id, []).get(t.extraction_id)!;
+      if (list.length < ROWS_PER_DOC)
+        list.push({
+          id: t.id,
+          date: t.txn_date,
+          // Books show the party first (Ravi Enterprises), then the narration.
+          particulars: t.side === "books" && t.counterparty ? `${t.counterparty}${t.description && t.description !== t.counterparty ? ` · ${t.description}` : ""}` : t.description || t.counterparty || "Transaction",
+          amount: signedAmount({ amount: Number(t.amount), direction: t.direction }),
+          side: t.side,
+          matchStatus: t.match_status,
+          reconTag: t.recon_tag ?? null,
+          counterparty: t.counterparty,
+          reference: t.reference,
+        });
+    }
+  }
+  return out;
+}
+
+/** The lines of this firm's parsed documents outside a window (or of one document in full), for the background read after the first screen. */
+export async function loadRowsOutside(db: Db, ctx: FirmContext, scope: { start?: string; end?: string; docId?: string }): Promise<Record<string, LoadedRow[]>> {
+  let q = db.from("ca_document_extractions").select("id, extract_status, txn_count").eq("ca_firm_id", ctx.firmId);
+  if (scope.docId) q = q.eq("id", scope.docId);
+  const { data } = await q.limit(DOC_LIMIT);
+  const ids = ((data ?? []) as { id: string; extract_status: string | null; txn_count: number | null }[]).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && (d.txn_count ?? 1) > 0).map((d) => d.id);
+  const filters: (RowFilter | undefined)[] = scope.docId || !scope.start || !scope.end ? [undefined] : [{ before: scope.start }, { after: scope.end }];
+  const maps = await Promise.all(filters.map((f) => loadTxnRows(db, ids, f)));
+  const merged: Record<string, LoadedRow[]> = {};
+  for (const m of maps) for (const [id, rows] of m) merged[id] = (merged[id] ?? []).concat(rows);
+  return merged;
+}
+
+export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: { start: string; end: string } } = {}) {
+  const startedAt = Date.now();
   const f = ctx.firmId;
   const [cRes, xRes, rvRes, eRes, rRes, qRes, evRes, nRes, aRes, runRes, misRes, firmRes, gmailRes, memRes] =
     await Promise.all([
@@ -91,7 +179,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
       db
         .from("ca_document_extractions")
         .select(
-          "id, business_id, original_filename, source_type, extracted, review_state, extract_status, extract_started_at, extract_next_attempt_at, extract_attempts, side, file_kind, error_message, txn_count, review_count, duplicate_count, row_count, created_at, gmail_sender_email, gmail_subject, source_metadata",
+          "id, business_id, request_id, original_filename, source_type, classification, extracted, review_state, extract_status, extract_started_at, extract_next_attempt_at, extract_attempts, side, file_kind, error_message, txn_count, review_count, duplicate_count, row_count, created_at, gmail_sender_email, gmail_subject, source_metadata",
         )
         .eq("ca_firm_id", f)
         .order("created_at", { ascending: false })
@@ -194,83 +282,16 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
       phone: r.client_phone ?? undefined,
       lastMis: meta.lastMis ?? undefined,
       doNotDisturb: Boolean(r.do_not_disturb),
+      statusPageOff: meta.statusPage === false || undefined,
     };
   });
 
   // Transactions for the listed documents (capped per document for the drawer).
   // Only documents that hold transactions need them read: a held, failed or still-queued file has none, and a large firm's
   // workspace should not wait on pages of rows for files that have nothing to show.
-  const docIds = (xRes.data ?? []).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && (d.txn_count ?? 1) > 0).map((d) => d.id);
-  const txnsByDoc = new Map<
-    string,
-    {
-      id: string;
-      date: string;
-      particulars: string;
-      amount: number;
-      side: string;
-      matchStatus: string;
-      reconTag?: string | null;
-      counterparty: string | null;
-      reference: string | null;
-    }[]
-  >();
-  // Batches of a few documents, each read in pages (a response is capped at 1,000 rows), so a full-year ledger is not cut at the first page.
-  const batches = await Promise.all(
-    Array.from({ length: Math.ceil(docIds.length / DOCS_PER_BATCH) }, (_, k) => k * DOCS_PER_BATCH).map((i) =>
-      fetchAll<{
-        id: string;
-        extraction_id: string;
-        txn_date: string;
-        description: string | null;
-        counterparty: string | null;
-        reference: string | null;
-        amount: number | string;
-        direction: "in" | "out";
-        side: string;
-        match_status: string;
-        recon_tag?: string | null;
-        row_index: number | null;
-      }>(
-        (from, to) =>
-          db
-            .from("ca_txns")
-            .select("id, extraction_id, txn_date, description, counterparty, reference, amount, direction, side, match_status, recon_tag, row_index")
-            .in("extraction_id", docIds.slice(i, i + DOCS_PER_BATCH))
-            .order("extraction_id")
-            .order("txn_date")
-            .order("row_index")
-            .range(from, to),
-        ROWS_PER_DOC * DOCS_PER_BATCH,
-      ),
-    ),
-  );
-  for (const data of batches) {
-    for (const t of data) {
-      const list =
-        txnsByDoc.get(t.extraction_id) ??
-        txnsByDoc.set(t.extraction_id, []).get(t.extraction_id)!;
-      if (list.length < ROWS_PER_DOC)
-        list.push({
-          id: t.id,
-          date: t.txn_date,
-          // Books show the party first (Ravi Enterprises), then the narration.
-          particulars:
-            t.side === "books" && t.counterparty
-              ? `${t.counterparty}${t.description && t.description !== t.counterparty ? ` · ${t.description}` : ""}`
-              : t.description || t.counterparty || "Transaction",
-          amount: signedAmount({
-            amount: Number(t.amount),
-            direction: t.direction,
-          }),
-          side: t.side,
-          matchStatus: t.match_status,
-          reconTag: t.recon_tag ?? null,
-          counterparty: t.counterparty,
-          reference: t.reference,
-        });
-    }
-  }
+  // At start-up only the month on screen is read (opts.window); the rest follows in the background (see loadRowsOutside).
+  const docIds = (xRes.data ?? []).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && ((d.txn_count ?? 1) > 0 || (d.row_count ?? 0) > 0 && !/^(reference|gst_|gstr|tds_|payroll|gateway|tally_masters|loan_statement|invoice_register)/.test(String((d as { classification?: string | null }).classification ?? "")))).map((d) => d.id);
+  const txnsByDoc = await loadTxnRows(db, docIds, opts.window ? { start: opts.window.start, end: opts.window.end } : undefined);
 
   // Close reads and runs that a timeout cut off, so nothing says "Running" forever.
   const cutoff = Date.now() - STUCK_MS;
@@ -302,6 +323,12 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
   // Which documents hold a saved (encrypted) password; only the fact, never the password.
   const withPassword = await (await import("./filePasswords.server")).documentsWithPassword(db, f, (xRes.data ?? []).map((d) => d.id));
   const docName = new Map<string, string>();
+  // The month a client was asked for, when a file arrived against a chase or an upload link for it.
+  const requestMonth = new Map<string, string>();
+  for (const q of qRes.data ?? []) { try { if (q.period) requestMonth.set(q.id, parsePeriod(String(q.period)).start.slice(0, 7)); } catch { /* a period that is not a month */ } }
+  const expectedMonth = (requestId: string | null | undefined) => (requestId ? requestMonth.get(requestId) ?? null : null);
+  const clientNameOf = new Map((cRes.data ?? []).map((c) => [c.business_id as string, String(c.client_name ?? "")]));
+  const clientList = (cRes.data ?? []).map((c) => ({ id: c.business_id as string, name: String(c.client_name ?? "") }));
   const docs = (xRes.data ?? []).map((r) => {
     const ex = (r.extracted ?? {}) as {
       source?: string;
@@ -310,6 +337,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
       sheet_names?: string[];
       sheet_name?: string;
       statement_period?: { from: string | null; to: string | null } | null;
+      read_by?: "rules" | "rules_remembered" | "ai" | null;
       statement_check?: import("./extract/statementCheck").StatementCheck & { overlap: import("./extract/statementCheck").Overlap | null; hold?: { reason: string; suggested: { id: string; name: string } | null } };
     };
     docName.set(r.id, r.original_filename ?? "Document");
@@ -339,7 +367,9 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
         (r.source_metadata as { suggested_by?: string | null } | null)
           ?.suggested_by ?? undefined,
       txnCount: r.txn_count ?? rows.length,
-      rowsTruncated: (r.txn_count ?? 0) > rows.length,
+      // With a window, the rows outside it are simply not loaded yet: that is `rowsPartial`, not a cut-off.
+      rowsTruncated: opts.window ? rows.length >= ROWS_PER_DOC : (r.txn_count ?? 0) > rows.length,
+      rowsPartial: (r.txn_count ?? 0) > rows.length || undefined,
       reviewCount: r.review_count ?? 0,
       duplicateCount: r.duplicate_count ?? 0,
       sender:
@@ -349,7 +379,9 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
       subject: r.gmail_subject ?? undefined,
       register: ex.register ?? undefined,
       statementCheck: ex.statement_check ?? undefined,
+      readBy: ex.read_by ?? undefined,
       statementPeriod: ex.statement_period ?? undefined,
+      intake: intakeIssuesFor(r, ex, clientNameOf.get(r.business_id ?? "") ?? null, clientList, expectedMonth(r.request_id)),
       passwordSaved: withPassword.has(r.id) || undefined,
       sheetNames: ex.sheet_names,
       sheetChoice: ex.sheet_name,
@@ -725,6 +757,8 @@ export async function loadWorkspace(db: Db, ctx: FirmContext) {
     agentRuns,
     readyForMis,
     dataMonths: await dataMonthsOf(db, ctx.firmId),
+    /** Counts and milliseconds only, never data: what the first screen cost, so the gain from reading one month first can be seen. */
+    timing: { serverMs: Date.now() - startedAt, docs: docs.length, lines: docs.reduce((n, d) => n + d.rows.length, 0), windowed: Boolean(opts.window) },
   };
 }
 

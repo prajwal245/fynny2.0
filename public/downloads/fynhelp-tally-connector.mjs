@@ -33,7 +33,8 @@
  *        --pair <code> (connect this PC with a pairing code)
  *        --config <file> (use another config file)
  */
-import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, appendFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { hostname } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -685,6 +686,106 @@ export async function pairWithCode(server, code, fetchImpl = fetch, host = hostn
   return { token: body.token, name: body.name };
 }
 
+
+/* ── Updates and the status file (pure or file-only; tested without Windows) ───────────────── */
+
+/** 1.10.0 is newer than 1.9.2. Anything that is not x.y.z compares as 0.0.0, so a bad value never triggers an update. */
+export function compareVersions(a, b) {
+  const p = (v) => (/^\d+\.\d+\.\d+$/.test(String(v ?? "").trim()) ? String(v).trim().split(".").map(Number) : [0, 0, 0]);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
+
+/**
+ * What the check-in reply says about versions. "required": this build is older than the lowest FynHelp still accepts for writing into Tally.
+ * "available": a newer build exists. Both need a complete offer (https address, a 64-letter SHA-256); a half-filled one is ignored.
+ */
+export function updateDecision(version, reply) {
+  const latest = reply?.latest_version, min = reply?.min_version;
+  const offer = typeof reply?.download_url === "string" && /^[a-f0-9]{64}$/i.test(String(reply?.sha256 ?? "")) ? { version: String(latest), url: reply.download_url, sha256: String(reply.sha256).toLowerCase() } : null;
+  if (min && compareVersions(version, min) < 0) return { state: "required", latest: latest ?? null, min, offer };
+  if (latest && compareVersions(version, latest) < 0) return { state: "available", latest, min: min ?? null, offer };
+  return { state: "up_to_date", latest: latest ?? version, min: min ?? null, offer: null };
+}
+
+/** The address must be https and on FynHelp's own host (or the server this connector was set to). A download from anywhere else is refused. */
+export function downloadAllowed(url, server) {
+  try {
+    const u = new URL(url);
+    const home = new URL(normaliseServer(server)).hostname;
+    const loopback = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+    // Plain http is accepted only when the whole setup is on this PC (a developer or a test), never over a network.
+    const secure = u.protocol === "https:" || (u.protocol === "http:" && loopback(u.hostname) && loopback(home));
+    return secure && (u.hostname === home || u.hostname === "fynhelp.com" || u.hostname.endsWith(".fynhelp.com"));
+  } catch {
+    return false;
+  }
+}
+
+const MAX_UPDATE_BYTES = 250 * 1024 * 1024;
+
+/**
+ * Downloads the new build NEXT TO the running one, checks its SHA-256 against the check-in reply, and only then keeps it as "staged".
+ * It never replaces the running program: the installer does that, and checks the Authenticode signature, which only Windows can.
+ */
+export async function stageUpdate(offer, dir, server, fetchImpl = fetch) {
+  if (!downloadAllowed(offer.url, server)) return { ok: false, reason: "address_refused", message: "The update address is not on FynHelp's own site, so it was not downloaded." };
+  const folder = join(dir, "update");
+  mkdirSync(folder, { recursive: true });
+  const part = join(folder, `fynhelp-connector-${offer.version}.part`);
+  const done = join(folder, `fynhelp-connector-${offer.version}.staged`);
+  try {
+    const res = await fetchImpl(offer.url, { redirect: "error" });
+    if (!res.ok) return { ok: false, reason: "download_failed", message: `The update could not be downloaded (status ${res.status}).` };
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > MAX_UPDATE_BYTES) return { ok: false, reason: "size", message: "The update file has an impossible size, so it was not kept." };
+    const got = createHash("sha256").update(bytes).digest("hex");
+    if (got !== offer.sha256) return { ok: false, reason: "hash_mismatch", message: "The downloaded file does not match the checksum FynHelp published, so it was thrown away." };
+    writeFileSync(part, bytes);
+    renameSync(part, done);
+    writeFileSync(join(folder, "staged.json"), JSON.stringify({ version: offer.version, file: done, sha256: got, stagedAt: new Date().toISOString(), signatureChecked: false, note: "The installer checks the Authenticode signature before it replaces the running program." }, null, 2));
+    return { ok: true, file: done, sha256: got };
+  } catch (e) {
+    try { rmSync(part, { force: true }); } catch { /* nothing to clean */ }
+    return { ok: false, reason: "download_failed", message: `The update could not be downloaded (${e.message}).` };
+  }
+}
+
+/**
+ * What the tray icon and the status panel show, as one JSON file the installer's UI reads. Never holds the token, a password or any accounting data:
+ * only versions, whether Tally and the internet answer, the companies' names and counts, and the update state.
+ */
+export function buildStatus(p) {
+  const tally = Boolean(p.tallyReachable && !p.tallyProblem);
+  const colour = tally && p.internetReachable ? "green" : p.internetReachable || tally ? "amber" : "red";
+  return {
+    schema: 1,
+    version: p.version,
+    tray: colour,
+    summary: colour === "green" ? "Connected: Tally and FynHelp both answer." : !p.internetReachable ? "Cannot reach FynHelp. Check this PC's internet connection." : p.tallyProblem ?? "Cannot reach Tally.",
+    tally: { reachable: tally, companies: p.companies ?? [], problem: p.tallyProblem ?? null, url: p.tallyUrl },
+    internet: { reachable: Boolean(p.internetReachable), server: p.server },
+    writingIntoTally: Boolean(p.allowWrite) && p.update?.state !== "required",
+    lastCheckIn: p.lastCheckIn ?? null,
+    lastSync: p.lastSync ?? null,
+    update: p.update ?? { state: "up_to_date", latest: p.version, min: null },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Written in one move so a reader never sees half a file. A status that cannot be written must never stop the connector. */
+export function writeStatus(file, status) {
+  if (!file) return;
+  try {
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(status, null, 2));
+    renameSync(tmp, file);
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Keeps what the person already set (server, port, writing) and adds the new token. */
 export function mergeConfig(existingText, token, server) {
   let base = {};
@@ -742,6 +843,9 @@ export function loadConfig(argv, cwd = process.cwd(), here = thisFolder()) {
     checkMinutes: Math.max(1, Number(raw.checkMinutes) || 2),
     // Writing into Tally is OFF unless the person at this PC turns it on with "allowWrite": true.
     allowWrite: raw.allowWrite === true,
+    // Where the tray and status panel read their state from. Never holds the token.
+    statusFile: raw.statusFile ? resolve(String(raw.statusFile)) : join(dirname(file), "fynhelp-connector-status.json"),
+    folder: dirname(file),
   };
 }
 
@@ -900,16 +1004,36 @@ async function round(cfg, state, forceSync) {
     tallyProblem = `Cannot reach TallyPrime at ${cfg.tallyUrl}. Is it open, with Client/Server set to Both on port 9000? (${e.message})`;
   }
   const years = tallyProblem ? [] : await readYears(cfg);
-  const reply = await fynhelp(cfg, "/api/public/tally-hello", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ version: VERSION, host: hostname(), companies, companyInfo: years, error: tallyProblem }),
-  });
+  const status = (extra) => writeStatus(cfg.statusFile, buildStatus({ version: VERSION, tallyReachable: !tallyProblem, tallyProblem, companies, tallyUrl: cfg.tallyUrl, server: cfg.server, allowWrite: cfg.allowWrite, lastSync: state.lastFull ? new Date(state.lastFull).toISOString() : null, ...extra }));
+  let reply;
+  try {
+    reply = await fynhelp(cfg, "/api/public/tally-hello", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: VERSION, host: hostname(), companies, companyInfo: years, error: tallyProblem }),
+    });
+  } catch (e) {
+    status({ internetReachable: false, update: state.update });
+    throw e;
+  }
+  // Updates: a newer build is downloaded and checked beside this one; a build below the lowest accepted one stops writing into Tally until it is replaced.
+  const decision = updateDecision(VERSION, reply);
+  if (decision.state === "available" && decision.offer && state.stagedVersion !== decision.offer.version) {
+    const r = await stageUpdate(decision.offer, cfg.folder ?? thisFolder(), cfg.server);
+    if (r.ok) { state.stagedVersion = decision.offer.version; log(`Update ${decision.offer.version} downloaded and checked. It is installed the next time the installer runs.`); }
+    else log(`! Update ${decision.offer.version} not kept: ${r.message}`);
+    state.update = { state: r.ok ? "staged" : "failed", latest: decision.latest, min: decision.min, message: r.ok ? null : r.message };
+  } else if (decision.state === "required") {
+    state.update = { state: "required", latest: decision.latest, min: decision.min, message: `This version (${VERSION}) is older than the lowest FynHelp accepts (${decision.min}). Writing into Tally is paused until the connector is updated.` };
+    log("!", state.update.message);
+  } else if (decision.state === "up_to_date") state.update = { state: "up_to_date", latest: decision.latest, min: decision.min };
+  status({ internetReachable: true, lastCheckIn: new Date().toISOString(), update: state.update });
   if (tallyProblem) {
     log("!", tallyProblem);
     return;
   }
   try {
+    if (state.update?.state === "required") throw new Error("writing is paused: this connector must be updated first");
     const periods = new Map(years.map((y) => [y.name, { fyStart: y.fyStart, fyEnd: fyEndIso(y.fyStart), booksFrom: y.booksFrom }]));
     await writeApproved(cfg, companies, reply.companies.filter((c) => c.mapped).map((c) => c.name).filter((n) => companies.includes(n)), periods);
   } catch (e) {

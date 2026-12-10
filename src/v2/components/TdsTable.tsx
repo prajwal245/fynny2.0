@@ -3,7 +3,8 @@ import { V, SortTh, useSort } from "../ui";
 import type { As26, As26Check, BooksTds, DeductorMatch, TdsCompare } from "@/lib/practice/tax/tds";
 import { Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, StatusPill, TableToolbar } from "./kit/Kit";
 
-const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 type Filter = "all" | "differs" | "higher" | "nomatch";
 
 /** TDS against 26AS: the section totals as numbers, deductors as a table, and a side window per deductor with 26AS and the books side by side. */

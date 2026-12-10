@@ -17,6 +17,7 @@ function validate(f: Form, others: Client[]): Partial<Record<keyof Form, string>
   const errors: Partial<Record<keyof Form, string>> = {};
   if (!f.name.trim()) errors.name = "Enter the client's name.";
   else if (others.some((c) => sameName(c.name, f.name))) errors.name = "A client with this name already exists.";
+  if (!f.entityType) errors.entityType = "Choose the entity type: the year-end checks depend on it.";
   const g = f.gstin.trim().toUpperCase();
   // Short enough for two lines, so the form never changes height under the cursor.
   if (g && !gstinProblem(g) && others.some((c) => (c.gstin ?? "").toUpperCase() === g))
@@ -33,7 +34,7 @@ function validate(f: Form, others: Client[]): Partial<Record<keyof Form, string>
 
 export default function AddClientModal({ open, onClose, editing }: { open: boolean; onClose: () => void; editing?: Client }) {
   const { addClient, updateClient, clients } = useV2();
-  const [form, setForm] = useState<Form>({ name: "", entityType: ENTITY_TYPES[0], gstin: "", contactName: "", email: "", phone: "" });
+  const [form, setForm] = useState<Form>({ name: "", entityType: "", gstin: "", contactName: "", email: "", phone: "" });
   const others = clients.filter((c) => c.id !== editing?.id);
   const twin = others.find((c) => sameName(c.name, form.name) || (!!form.gstin.trim() && (c.gstin ?? "").toUpperCase() === form.gstin.trim().toUpperCase()));
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
@@ -43,7 +44,7 @@ export default function AddClientModal({ open, onClose, editing }: { open: boole
       setErrors({});
       setForm({
         name: editing?.name ?? "",
-        entityType: editing?.entityType ?? ENTITY_TYPES[0],
+        entityType: editing?.entityType ?? "",
         gstin: editing?.gstin ?? "",
         contactName: editing?.contactName ?? "",
         email: editing?.email ?? "",
@@ -106,6 +107,7 @@ export default function AddClientModal({ open, onClose, editing }: { open: boole
         <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit,minmax(min(180px, 100%), 1fr))" }}>
           {field("entityType", "Entity type", (
             <select id="client-entityType" className="v2-input" value={form.entityType} onChange={set("entityType")}>
+              <option value="" disabled>Choose the entity type</option>
               {ENTITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           ))}

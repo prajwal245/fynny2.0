@@ -27,9 +27,14 @@ import {
   looksLikeSpreadsheetBinary,
   parseDelimited,
   rowsFromTable,
+  unidentifiedTableReason,
   isTallyLedger,
 } from "./table";
 import { isTallyXml, readTally } from "./tally";
+import { isCamt053, readCamt053 } from "./xmlOwner";
+import { isAgeingTable } from "./registers";
+import { balanceCarries, layoutFingerprint, learnLayout, reproduces } from "./layoutMemory";
+import { checkStatement } from "./statementCheck";
 import {
   isTallyLedgerXml,
   ledgerTotalsNote,
@@ -44,7 +49,7 @@ import {
 import { TALLY_XML_NO_VOUCHERS, unsupportedReport } from "./unsupported";
 import { chooseSheet } from "./sheets";
 import { rowsFromPositioned, type PosItem } from "./pdfTable";
-import { readBankSummary, type BankSummary } from "./bankSummary";
+import { readBankSummary, tieOut, type BankSummary } from "./bankSummary";
 import { looksLikeLoanStatement, summariseLoanStatement } from "./loanStatement";
 import { readGstr2bJson } from "../gst/invoices";
 import { failureRecords } from "../aiBilled";
@@ -53,6 +58,7 @@ import {
   passwordWrongMessage,
   type ProtectedKind,
 } from "../passwordFile";
+import { identifyWorkbook, summariseWorkbook } from "./identity";
 import {
   REGISTER_LABELS,
   detectRegister,
@@ -125,6 +131,10 @@ export interface ExtractDeps {
   maxAiRows?: number;
   /** Most AI calls one document may make in total (reads, parts and retries by us); past it the rules path carries on. Default 48. */
   maxAiCalls?: number;
+  /** Layout memory (see layoutMemory.ts): looks up the column positions remembered for a bank layout, for this firm. Absent: no memory. */
+  layouts?: { find: (fingerprint: string) => Promise<import("./pdfTable").LayoutHint | null> };
+  /** For tests: switches the general rule readers off, so a statement they would read goes to the AI or to a remembered layout. */
+  heuristicsOff?: boolean;
 }
 
 export interface ExtractInput {
@@ -161,6 +171,12 @@ export interface ExtractOutcome {
   bankSummary?: BankSummary | null;
   /** Set only when the optional fallback reader changed this result or left a job running. See extract/fallback. */
   fallback?: import("./fallback/orchestrate").FallbackOutcome;
+  /** Who read the lines: the rules, the rules using a layout remembered from an earlier AI read, or the AI. Shown per document. */
+  readBy?: "rules" | "rules_remembered" | "ai";
+  /** An AI read whose layout the rules reproduce exactly. Kept only if the statement's own checks pass too (the caller decides). */
+  layoutCandidate?: { fingerprint: string; hint: import("./pdfTable").LayoutHint };
+  /** A remembered layout was tried on this statement and did not hold, so it was set aside and the statement read as before. */
+  layoutMiss?: { fingerprint: string; reason: string };
   error: { code: string; message: string; /** For admins only: the technical reason (never shown to a firm's users). */ adminNote?: string } | null;
 }
 
@@ -678,6 +694,11 @@ export async function runExtract(
   let documentKind: string | null = null;
   let note = "";
   let aiReadUsed = false;
+  let layoutFp: string | null = null;
+  let rememberedRead: ReturnType<typeof rowsFromPositioned> = null;
+  let readBy: "rules" | "rules_remembered" | "ai" | undefined;
+  let layoutCandidate: ExtractOutcome["layoutCandidate"];
+  let layoutMiss: ExtractOutcome["layoutMiss"];
 
   if (kind === "json") {
     // A GSTR-2B from the portal is kept as a register for GST reconciliation; any other JSON is not something we read.
@@ -742,6 +763,8 @@ export async function runExtract(
     if (reg) return reg;
     if (input.side !== "books" && isTallyLedger(table))
       input = { ...input, side: "books" };
+    const unknownCsv = unidentifiedTableReason(table);
+    if (unknownCsv) return fail(kind, "unknown_file", unknownCsv);
     parsed = rowsFromTable(table, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
   } else if (kind === "xlsx") {
@@ -753,6 +776,23 @@ export async function runExtract(
       );
     let rows: string[][];
     try {
+      // What the file is comes first: a GST portal workbook (many sheets) or a GST report is identified from the whole file, so it can never be
+      // joined into a bank statement or read as one. One identity step serves Documents, the year-end checks and the returns check.
+      const allSheets = deps.sheetsAll ? deps.sheetsAll(input.bytes) : null;
+      const ident = allSheets ? identifyWorkbook(allSheets, input.filename) : null;
+      if (ident && allSheets) {
+        const { register } = summariseWorkbook(ident, allSheets);
+        return {
+          kind,
+          rows: [],
+          duplicateRows: 0,
+          sourceText: ident.sheet.rows.slice(0, 2000).map((r) => r.join(", ")).join("\n").slice(0, 200_000),
+          aiCalls: calls,
+          documentKind: ident.kind,
+          register: { ...register, ...(ident.gstin ? { gstin: ident.gstin } : {}) },
+          error: null,
+        };
+      }
       const chosen = deps.sheetsAll
         ? chooseSheet(deps.sheetsAll(input.bytes), input.clientName, input.side, input.sheetName)
         : null;
@@ -780,14 +820,25 @@ export async function runExtract(
       .slice(0, 2000)
       .map((r) => r.join(", "))
       .join("\n");
-    const unsupported = unsupportedReport(rows);
+    const unsupported = isAgeingTable(rows) ? null : unsupportedReport(rows);
     if (unsupported) return fail(kind, "unsupported_report", unsupported);
     const reg = asRegister(rows);
     if (reg) return reg;
     if (input.side !== "books" && isTallyLedger(rows))
       input = { ...input, side: "books" };
+    const unknownXlsx = unidentifiedTableReason(rows);
+    if (unknownXlsx) return fail(kind, "unknown_file", unknownXlsx);
     parsed = rowsFromTable(rows, input.side);
     documentKind = input.side === "bank" ? "bank_statement" : "ledger_export";
+  } else if (kind === "tally_xml" && isCamt053(decodeText(input.bytes))) {
+    // A bank's ISO 20022 statement: read by rules, with its holder and account written at the top so the ownership check can see them.
+    const raw = decodeText(input.bytes);
+    const c = readCamt053(raw);
+    if (!c.rows.length) return fail(kind, "no_rows", "This bank statement (camt.053) has no entries in it.");
+    input = { ...input, side: "bank" };
+    sourceText = `${c.holder ? `Account Name: ${c.holder}\n` : ""}${c.account ? `Account Number: ${c.account}\n` : ""}${c.opening !== null ? `Opening balance: ${c.opening}\n` : ""}${raw}`;
+    parsed = c.rows;
+    documentKind = "bank_statement";
   } else if (kind === "tally_xml") {
     sourceText = decodeText(input.bytes);
     try {
@@ -919,10 +970,11 @@ export async function runExtract(
       // First choice: read the table by where the text sits. It keeps wrapped narrations whole, takes each amount from its own
       // column, and lets the running balance prove the direction of every line.
       let positioned: ReturnType<typeof rowsFromPositioned> = null;
+      let pageItems: PosItem[][] | null = null;
       if (deps.pdfItems) {
         try {
-          const pageItems = await deps.pdfItems(input.bytes);
-          positioned = rowsFromPositioned(pageItems);
+          pageItems = await deps.pdfItems(input.bytes);
+          positioned = deps.heuristicsOff ? null : rowsFromPositioned(pageItems);
           // What the bank itself prints to tick against: counts, totals, line numbers, page count.
           try {
             bankSummary = readBankSummary(pageItems);
@@ -933,14 +985,26 @@ export async function runExtract(
           positioned = null; // fall back to the text readers below
         }
       }
+      // Layout memory first: a bank layout the AI has read before, with column positions remembered, is read by rules with no AI call.
+      // It is used only if the result ties (running balance and the bank's own figures); otherwise it is dropped and everything below runs as before.
+      if (pageItems && deps.layouts) {
+        layoutFp = layoutFingerprint(pageItems);
+        const remembered = layoutFp ? await deps.layouts.find(layoutFp).catch(() => null) : null;
+        if (remembered && layoutFp) {
+          const got = rowsFromPositioned(pageItems, remembered);
+          const why = got ? rememberedLayoutProblem(got, bankSummary) : "The remembered layout could not read this page.";
+          if (got && !why) rememberedRead = got;
+          else layoutMiss = { fingerprint: layoutFp, reason: why ?? "The remembered layout gave no lines." };
+        }
+      }
       // Two deterministic readers, and the one that recovers more of the statement wins: a column reader that finds a few lines
       // must not beat a text reader that finds the whole statement (a bank that numbers its lines, for example).
       const byText = rowsFromStatementText(sourceText);
       const positionedOk = Boolean(positioned && positioned.rows.length >= 3 && positioned.verifiedShare >= 0.7);
-      const textOk = byText.rows.length >= 3 && byText.verifiedShare >= 0.7;
+      const textOk = !deps.heuristicsOff && byText.rows.length >= 3 && byText.verifiedShare >= 0.7;
       const preferText = positionedOk && positioned ? textOk && byText.rows.length > positioned.rows.length * 1.3 : true;
       // A third reader, tried only when both found nothing: the split-cell layout of an overdraft or cash-credit statement.
-      const bySplit = !positionedOk && !textOk ? rowsFromSplitCellText(sourceText) : null;
+      const bySplit = !positionedOk && !textOk && !deps.heuristicsOff ? rowsFromSplitCellText(sourceText) : null;
       const splitOk = Boolean(
         bySplit && bySplit.rows.length >= 3 && bySplit.verifiedShare >= 0.7,
       );
@@ -955,12 +1019,17 @@ export async function runExtract(
       const provedBank = () => {
         if (!input.sideLocked && input.side !== "bank") input = { ...input, side: "bank" };
       };
-      if (statement === positioned && positioned) {
+      if (rememberedRead) {
+        provedBank();
+        parsed = rememberedRead.rows;
+        documentKind = "bank_statement";
+        readBy = "rules_remembered";
+      } else if (statement === positioned && positioned) {
         parsed = positioned.rows;
         documentKind = "bank_statement";
         provedBank();
         if (positioned.notes.length) note = positioned.notes.join(" ");
-      } else if (statement.rows.length >= 3 && statement.verifiedShare >= 0.7) {
+      } else if (!deps.heuristicsOff && statement.rows.length >= 3 && statement.verifiedShare >= 0.7) {
         parsed = statement.rows;
         documentKind = "bank_statement";
         provedBank();
@@ -971,7 +1040,12 @@ export async function runExtract(
           aiReadUsed = true;
           parsed = rowsFromAiRead(read.rows, sourceText);
           documentKind = read.kind;
-        } else if (statement.rows.length) {
+          // The AI has read this layout. If the rules, given the column positions, give back exactly its lines, the layout is worth remembering.
+          if (pageItems && layoutFp && deps.layouts && read.kind === "bank_statement") {
+            const hint = learnLayout(pageItems, parsed);
+            if (hint && reproduces(pageItems, hint, parsed).ok) layoutCandidate = { fingerprint: layoutFp, hint };
+          }
+        } else if (!deps.heuristicsOff && statement.rows.length) {
           parsed = statement.rows.map((r) => ({
             ...r,
             parse_confidence: Math.min(r.parse_confidence, 0.6),
@@ -1158,6 +1232,22 @@ export async function runExtract(
     side: input.side,
     ...(note ? { note } : {}),
     ...(bankSummary ? { bankSummary } : {}),
+    readBy: readBy ?? (aiReadUsed ? "ai" : "rules"),
+    ...(layoutCandidate ? { layoutCandidate } : {}),
+    ...(layoutMiss ? { layoutMiss } : {}),
     error: null,
   };
+}
+
+/** Why a remembered layout is not good enough for this statement, or null when its read passes every check. */
+function rememberedLayoutProblem(got: NonNullable<ReturnType<typeof rowsFromPositioned>>, summary: BankSummary | null): string | null {
+  if (got.rows.length < 3) return "Fewer than 3 lines were read with the remembered layout.";
+  const usable = got.rows.filter((r) => r.date && r.amount && r.direction);
+  if (usable.length !== got.rows.length) return "Some lines had no date, amount or direction.";
+  const check = checkStatement(usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null, flagged: r.parse_issues?.find((i) => /both filled/.test(i)) })));
+  // A remembered read must be proven, not merely plausible: the running balance has to carry through every line.
+  if (!balanceCarries(check)) return `The running balance does not carry through (${check.status}): ${check.headline}`;
+  const tie = tieOut(summary, { lines: usable.map((r) => ({ amount: r.amount!, direction: r.direction! })), opening: check.opening, closing: check.closing });
+  if (tie.tied === false) return tie.checks.find((c) => c.ok === false)?.detail ?? "The bank's own figures do not match.";
+  return null;
 }

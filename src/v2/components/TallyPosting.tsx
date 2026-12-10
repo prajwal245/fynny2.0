@@ -350,6 +350,11 @@ const bankKey = (clientId: string, st: { accountNo: string | null; bank: string 
   return acc ? `fh.tallyBankFor.${clientId}.${acc}` : "";
 };
 
+import { LedgerAdviceBlock } from "./LedgerAdviceBlock";
+
+/** The ledger a line starts with: only when the advice is sure and stands apart. A line marked Decide starts empty. */
+const startLedger = (l: { advice: { decision: string; options: { ledger: string }[] } }) => (l.advice.decision === "suggest" ? l.advice.options[0]?.ledger ?? "" : "");
+
 export function TallyPosting({ clientId, documentId }: { clientId: string; documentId?: string }) {
   const [bench, setBench] = useState<Bench | null>(null);
   const [loading, setLoading] = useState(true);
@@ -451,7 +456,7 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
     for (const id of ids) {
       const l = linked.lines.find((x) => x.txn_id === id);
       if (!l) continue;
-      const ledger = choice[l.txn_id] ?? (l.suggestion.kind === "suggest" ? l.suggestion.ledger : "");
+      const ledger = choice[l.txn_id] ?? startLedger(l);
       const problem = await approveOne(l, ledger);
       if (problem) failed.push(`${l.counterparty || l.description || "A line"}: ${problem}`);
       else ok++;
@@ -513,7 +518,7 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
   /** The approval controls of one line: ledger, GST or Contra options, and the button. */
   const card = (l: Line, i: number) => {
           const sg = l.suggestion;
-          const typed = choice[l.txn_id] ?? (sg.kind === "suggest" ? sg.ledger : "");
+          const typed = choice[l.txn_id] ?? startLedger(l);
           const exists = names.has(typed.trim().toLowerCase());
           const done = l.posting && l.posting.status !== "failed";
           const st = l.posting ? STATUS[l.posting.status] : null;
@@ -570,11 +575,7 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
                       </div>
                     </div>
                   )}
-                  <div style={{ fontSize: 12.5, color: V.body }}>
-                    {sg.kind === "suggest" && <>Suggested <b>{sg.ledger}</b> <ConfidenceBadge score={sg.confidence} reason={sg.reason} /> {sg.reason}</>}
-                    {sg.kind === "uncertain" && <>Not sure: {sg.candidates.map((c) => c.ledger).join(", ")}. Please choose.</>}
-                    {sg.kind === "none" && <>{sg.reason}</>}
-                  </div>
+                  <LedgerAdviceBlock advice={l.advice} chosen={typed} fallback={sg.kind === "none" ? sg.reason : "Choose a ledger."} onPick={(ledger) => setChoice({ ...choice, [l.txn_id]: ledger })} />
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                     <input
                       className="v2-input"
@@ -722,7 +723,7 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
         setFilter={setFilter}
         lineFor={(id) => linked.lines.find((x) => x.txn_id === id) ?? null}
         card={card}
-        chosenLedger={(l) => choice[l.txn_id] ?? (l.suggestion.kind === "suggest" ? l.suggestion.ledger : "")}
+        chosenLedger={(l) => choice[l.txn_id] ?? startLedger(l)}
         ledgerExists={(n) => names.has(n.trim().toLowerCase())}
         approveMany={approveMany}
         busy={busy}

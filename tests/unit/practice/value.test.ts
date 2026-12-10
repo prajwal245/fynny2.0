@@ -30,3 +30,27 @@ describe("the value of a month", () => {
     expect(v.manualMatched).toBe(40);
   });
 });
+
+import { closeLine, closeTimingFrom } from "@/lib/practice/value";
+
+describe("time from the first upload to Bank and Books Closed", () => {
+  it("is the median over closed client-months, counting the open ones separately (a hand count)", () => {
+    // 2.5 days and 1 day closed; one still open. Median of 1 and 2.5 is 1.75, shown as 1.8.
+    const t = closeTimingFrom([
+      { opened: "2026-10-01T09:00:00Z", closed: "2026-10-03T21:00:00Z" },
+      { opened: "2026-10-01T09:00:00Z", closed: "2026-10-02T09:00:00Z" },
+      { opened: "2026-10-04T09:00:00Z", closed: null },
+    ]);
+    expect(t).toEqual({ closed: 2, total: 3, days: 1.8 });
+  });
+  it("ignores a month with no upload and a close that is dated before the open", () => {
+    expect(closeTimingFrom([{ opened: null, closed: "2026-10-03T00:00:00Z" }, { opened: "2026-10-05T00:00:00Z", closed: "2026-10-03T00:00:00Z" }])).toEqual({ closed: 0, total: 1, days: null });
+  });
+  it("says it plainly, and says so when nothing has closed", () => {
+    expect(closeLine({ closed: 1, total: 1, days: 2.5 }, "client")).toBe("Bank and Books Closed 2.5 days after the first upload.");
+    expect(closeLine({ closed: 2, total: 3, days: 1.8 }, "firm")).toBe("Bank and Books Closed a median 1.8 days after the first upload (2 of 3 client-months closed).");
+    expect(closeLine({ closed: 1, total: 1, days: 0.25 }, "client")).toBe("Bank and Books Closed 6 hours after the first upload.");
+    expect(closeLine({ closed: 0, total: 2, days: null }, "firm")).toBe("Not closed yet (2 client-months open).");
+    expect(closeLine(null, "firm")).toBe("No month to time yet.");
+  });
+});

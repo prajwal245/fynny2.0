@@ -15,7 +15,8 @@ import { loadRazorpay } from "../lib/billing";
 import { RazorpayIcon } from "./BrandIcons";
 import { refreshPages, setPages, usePages, type Pages } from "../lib/pages";
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+import { rupees as inr } from "@/lib/format";
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
 const LEVEL: Record<PageLevel, { tone: Tone; color: string }> = {
   ok: { tone: "good", color: V.green },

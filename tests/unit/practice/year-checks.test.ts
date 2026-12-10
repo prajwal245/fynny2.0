@@ -30,6 +30,19 @@ describe("sales against GSTR-1", () => {
   });
 });
 
+describe("audit rule: every non-tax credit in a sales voucher is sales", () => {
+  it("counts any charge billed on the invoice, whatever it is called", () => {
+    const books = [v("2025-04-05", "Sales", "1", [["Customer A", 1180 + 300 + 80, 0], ["Sales", 0, 1000], ["Transport Charges", 0, 300], ["Installation Fee", 0, 80], ["Output CGST", 0, 90], ["Output SGST", 0, 90]])];
+    const c = salesVsGstr1(books, [{ month: "2025-04", taxable: 1380, tax: 180 }]);
+    expect(c.status).toBe("clear");
+  });
+  it("does not count tax, TCS, an advance or round-off as sales", () => {
+    const books = [v("2025-04-05", "Sales", "1", [["Customer A", 1180, 0], ["Sales", 0, 1000], ["Output CGST", 0, 90], ["Output SGST", 0, 90], ["TCS Payable", 0, 5], ["Round Off", 0, 0.4]])];
+    const c = salesVsGstr1(books, [{ month: "2025-04", taxable: 1000, tax: 180 }]);
+    expect(c.status).toBe("clear");
+  });
+});
+
 describe("reverse charge", () => {
   it("flags credit taken with no liability, and liability with no credit", () => {
     const c = rcmReview([

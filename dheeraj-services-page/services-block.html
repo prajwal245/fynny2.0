@@ -1,0 +1,241 @@
+<!-- ============================================================
+  Dr. Dheeraj Pain Relief & Wellness Centre — SERVICES PAGE BLOCK
+  Paste into an Elementor "HTML" widget (or WordPress "Custom HTML" block).
+  No header/footer included: the theme's own are used.
+  1) Replace the 9 image URLs in the ":root" block just below.
+  2) Everything is scoped to .dpw so it will not restyle the theme.
+============================================================= -->
+<style>
+/* ---------- 1. YOUR IMAGES (edit only these 9 lines) ---------- */
+.dpw{
+  --img-hero:      url("https://YOUR-SITE.com/wp-content/uploads/2025/01/hero-consultation.jpg");
+  --img-rfa:       url("https://YOUR-SITE.com/wp-content/uploads/2025/01/cooled-rfa.jpg");
+  --img-prp:       url("https://YOUR-SITE.com/wp-content/uploads/2025/01/prp.jpg");
+  --img-pldd:      url("https://YOUR-SITE.com/wp-content/uploads/2025/01/pldd.jpg");
+  --img-nerve:     url("https://YOUR-SITE.com/wp-content/uploads/2025/01/nerve-root-block.jpg");
+  --img-trigger:   url("https://YOUR-SITE.com/wp-content/uploads/2025/01/trigger-point.jpg");
+  --img-trigem:    url("https://YOUR-SITE.com/wp-content/uploads/2025/01/trigeminal.jpg");
+  --img-perineural:url("https://YOUR-SITE.com/wp-content/uploads/2025/01/perineural.jpg");
+  --img-clinic:    url("https://YOUR-SITE.com/wp-content/uploads/2025/01/clinic-wide.jpg");
+}
+
+/* ---------- 2. DESIGN (no need to edit) ---------- */
+.dpw{--navy:#0b3a6b;--teal:#14998b;--tint:#e8f5f4;--ink:#1d2b3a;--mute:#566878;--line:#d5e6e8;--alt:#f4f9fa;
+  font-family:inherit;color:var(--ink);line-height:1.6;font-size:16px;-webkit-font-smoothing:antialiased}
+.dpw *,.dpw *::before,.dpw *::after{box-sizing:border-box}
+.dpw :where(h1,h2,h3,p,ul,ol,li){margin:0;padding:0}
+.dpw :where(ul,ol){list-style:none}
+.dpw a{text-decoration:none;color:inherit}
+.dpw h1,.dpw h2,.dpw h3{color:var(--navy);line-height:1.18;letter-spacing:-.01em;font-family:inherit}
+.dpw h1{font-size:clamp(32px,4.6vw,52px);font-weight:800}
+.dpw h2{font-size:clamp(26px,3.2vw,38px);font-weight:800}
+.dpw h3{font-size:18px;font-weight:700}
+.dpw-wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.dpw-eyebrow{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--teal);margin-bottom:12px}
+.dpw-lead{color:var(--mute);max-width:62ch;margin-top:12px;font-size:17px}
+.dpw-btn{display:inline-flex;align-items:center;gap:8px;background:var(--teal);color:#fff!important;font-weight:700;font-size:16px;padding:14px 26px;border-radius:999px;border:2px solid var(--teal);transition:.2s;cursor:pointer}
+.dpw-btn:hover{background:#0f7f74;border-color:#0f7f74;transform:translateY(-1px)}
+.dpw-btn.ghost{background:transparent;color:var(--navy)!important;border-color:var(--navy)}
+.dpw-btn.ghost:hover{background:var(--navy);color:#fff!important}
+.dpw-btn.white{background:#fff;color:var(--navy)!important;border-color:#fff}
+.dpw-btn.white:hover{background:var(--tint);border-color:var(--tint)}
+.dpw a:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+
+/* image slot: gradient fallback underneath, photo on top */
+.dpw-img{position:relative;background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M17 10h6v7h7v6h-7v7h-6v-7h-7v-6h7z' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E") center/64px no-repeat,
+  linear-gradient(135deg,#0b3a6b,#14998b);background-color:var(--navy);overflow:hidden}
+.dpw-img::after{content:"";position:absolute;inset:0;background:var(--photo) center/cover no-repeat}
+
+/* HERO */
+.dpw-hero{background:linear-gradient(180deg,var(--tint),#fff);padding:64px 0 72px}
+.dpw-hero .dpw-wrap{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;align-items:center}
+.dpw-crumb{font-size:14px;color:var(--mute);margin-bottom:16px}
+.dpw-sub{margin:16px 0 10px;font-size:21px;font-weight:600;color:var(--teal)}
+.dpw-hero .dpw-lead{margin:0 0 28px}
+.dpw-hero .acts{display:flex;gap:12px;flex-wrap:wrap}
+.dpw-hero .dpw-img{--photo:var(--img-hero);aspect-ratio:4/4.4;border-radius:24px;box-shadow:0 24px 50px -18px rgba(11,58,107,.45)}
+.dpw-hero .fig{position:relative}
+.dpw-hero .badge{position:absolute;left:-18px;bottom:28px;background:#fff;border-radius:16px;padding:14px 18px;box-shadow:0 12px 30px -10px rgba(11,58,107,.35);display:flex;gap:12px;align-items:center;font-weight:700;color:var(--navy);font-size:15px;line-height:1.3}
+.dpw-hero .badge i{width:38px;height:38px;border-radius:50%;background:var(--tint);display:grid;place-items:center;font-style:normal;color:var(--teal);font-size:20px}
+.dpw-hero .badge small{display:block;font-weight:500;color:var(--mute);font-size:13px}
+
+/* PILLARS */
+.dpw-pillars{margin-top:-36px;position:relative;z-index:2}
+.dpw-pillars .dpw-wrap>div{display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 40px -22px rgba(11,58,107,.35);overflow:hidden}
+.dpw-pillars a{padding:26px 28px;border-right:1px solid var(--line);transition:.2s;display:block}
+.dpw-pillars a:last-child{border:0}
+.dpw-pillars a:hover{background:var(--alt)}
+.dpw-pillars b{display:block;color:var(--navy);font-size:18px;margin-bottom:4px}
+.dpw-pillars span{color:var(--mute);font-size:15px}
+
+/* SECTIONS */
+.dpw-sec{padding:84px 0}.dpw-sec.alt{background:var(--alt)}
+.dpw-head{margin-bottom:40px}
+
+/* CONDITIONS */
+.dpw-cond{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.dpw-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px 24px;transition:.2s;display:flex;flex-direction:column}
+.dpw-card:hover{transform:translateY(-4px);box-shadow:0 18px 36px -20px rgba(11,58,107,.4);border-color:#b9dcdc}
+.dpw-ico{width:48px;height:48px;border-radius:14px;background:var(--tint);color:var(--teal);display:grid;place-items:center;margin-bottom:16px}
+.dpw-ico svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dpw-card p{color:var(--mute);font-size:15px;margin-top:6px}
+.dpw-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:16px}
+.dpw-tag{font-size:12.5px;font-weight:600;color:var(--navy);background:var(--tint);border-radius:6px;padding:3px 9px}
+
+/* PROCEDURES */
+.dpw-feature{display:grid;grid-template-columns:1.05fr 1fr;background:var(--navy);color:#fff;border-radius:24px;overflow:hidden;margin-bottom:24px}
+.dpw-feature .dpw-img{--photo:var(--img-rfa);min-height:340px;border-radius:0}
+.dpw-feature .tx{padding:44px 44px}
+.dpw-feature h3{color:#fff;font-size:clamp(22px,2.4vw,28px);margin:6px 0 12px}
+.dpw-feature p{color:#cfe0ee}
+.dpw-feature .for{margin-top:18px;display:inline-block;background:rgba(255,255,255,.12);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;color:#fff}
+.dpw-feature .dpw-eyebrow{color:#6fe0d2}
+.dpw-proc{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.dpw-proc .dpw-card{padding:0;overflow:hidden}
+.dpw-proc .dpw-img{aspect-ratio:16/10}
+.dpw-proc .tx{padding:22px 24px 26px;display:flex;flex-direction:column;flex:1}
+.dpw-proc .for{margin-top:auto;padding-top:14px;font-size:14px;font-weight:700;color:var(--teal)}
+.dpw-proc .i1{--photo:var(--img-prp)}.dpw-proc .i2{--photo:var(--img-pldd)}.dpw-proc .i3{--photo:var(--img-nerve)}
+.dpw-proc .i4{--photo:var(--img-trigger)}.dpw-proc .i5{--photo:var(--img-trigem)}.dpw-proc .i6{--photo:var(--img-perineural)}
+.dpw-note{margin-top:32px;padding:16px 20px;border-radius:12px;background:var(--tint);color:var(--navy);font-size:15px;border-left:4px solid var(--teal)}
+
+/* WELLNESS */
+.dpw-well{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.dpw-pill{display:inline-block;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mute);margin-left:6px;vertical-align:2px;background:#fff;white-space:nowrap}
+
+/* CLINIC STRIP */
+.dpw-strip{--photo:var(--img-clinic);min-height:340px;display:grid;align-items:end}
+.dpw-strip .in{position:relative;z-index:2;background:linear-gradient(0deg,rgba(8,36,63,.88),rgba(8,36,63,0));padding:120px 0 40px;color:#fff}
+.dpw-strip h2{color:#fff}.dpw-strip p{color:#dbe9f4;margin-top:8px;max-width:60ch}
+
+/* STEPS */
+.dpw-steps{display:grid;grid-template-columns:repeat(5,1fr);counter-reset:st;margin-top:44px}
+.dpw-steps li{counter-increment:st;position:relative;padding:56px 18px 0 0}
+.dpw-steps li::before{content:counter(st);position:absolute;top:0;left:0;width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;display:grid;place-items:center}
+.dpw-steps li::after{content:"";position:absolute;top:19px;left:52px;right:10px;height:2px;background:var(--line)}
+.dpw-steps li:last-child::after{display:none}
+.dpw-steps b{display:block;color:var(--navy);margin-bottom:4px;font-size:17px}
+.dpw-steps span{font-size:15px;color:var(--mute);display:block;line-height:1.5}
+
+/* CTA */
+.dpw-cta{background:linear-gradient(120deg,var(--navy),#0d5a7a);color:#fff;padding:60px 0}
+.dpw-cta .dpw-wrap{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+.dpw-cta h2{color:#fff}.dpw-cta p{opacity:.88;margin-top:8px}
+.dpw-cta .acts{display:flex;gap:12px;flex-wrap:wrap}
+
+/* RESPONSIVE */
+@media(max-width:1080px){.dpw-cond{grid-template-columns:repeat(2,1fr)}.dpw-proc,.dpw-well{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:900px){
+ .dpw-hero{padding:40px 0 64px}.dpw-hero .dpw-wrap{grid-template-columns:1fr;gap:36px}
+ .dpw-hero .dpw-img{aspect-ratio:16/11}.dpw-hero .badge{left:14px}
+ .dpw-pillars .dpw-wrap>div{grid-template-columns:1fr}.dpw-pillars a{border-right:0;border-bottom:1px solid var(--line)}
+ .dpw-feature{grid-template-columns:1fr}.dpw-feature .dpw-img{min-height:240px}.dpw-feature .tx{padding:30px 24px}
+ .dpw-steps{grid-template-columns:1fr;gap:24px}.dpw-steps li{padding:4px 0 0 58px}.dpw-steps li::after{display:none}
+}
+@media(max-width:640px){
+ .dpw-sec{padding:56px 0}.dpw-wrap{padding:0 18px}
+ .dpw-cond,.dpw-proc,.dpw-well{grid-template-columns:1fr}
+ .dpw-btn{width:100%;justify-content:center}.dpw-cta .acts{width:100%}
+ .dpw-strip{min-height:260px}.dpw-strip .in{padding-top:80px}
+}
+@media(prefers-reduced-motion:reduce){.dpw *{transition:none!important}}
+</style>
+
+<div class="dpw">
+
+<!-- HERO -->
+<section class="dpw-hero"><div class="dpw-wrap">
+  <div>
+    <p class="dpw-crumb">Home / Services</p>
+    <h1>Our Pain Management &amp; Relief Services</h1>
+    <p class="dpw-sub">Take control of your pain and heal from the inside.</p>
+    <p class="dpw-lead">Advanced, non-surgical care for chronic pain. Treatment is planned after diagnosis and assessment, and most procedures are done as day-care visits.</p>
+    <div class="acts">
+      <a class="dpw-btn" href="tel:+919347164263">Make an Appointment</a>
+      <a class="dpw-btn ghost" href="#dpw-procedures">View Treatments</a>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="dpw-img" role="img" aria-label="Doctor consulting a patient"></div>
+    <div class="badge"><i>✓</i><span>Image-guided care<small>Ultrasound &amp; C-arm where indicated</small></span></div>
+  </div>
+</div></section>
+
+<!-- PILLARS -->
+<div class="dpw-pillars"><div class="dpw-wrap"><div>
+  <a href="#dpw-procedures"><b>Interventional pain management</b><span>Image-guided, minimally invasive</span></a>
+  <a href="#dpw-procedures"><b>Regenerative therapies</b><span>PRP, prolotherapy, perineural injections</span></a>
+  <a href="#dpw-wellness"><b>Integrative wellness</b><span>Supportive therapies and rehabilitation</span></a>
+</div></div></div>
+
+<!-- CONDITIONS -->
+<section class="dpw-sec" id="dpw-conditions"><div class="dpw-wrap">
+  <div class="dpw-head"><span class="dpw-eyebrow">Conditions</span><h2>Conditions we assess and treat</h2><p class="dpw-lead">Each plan starts with an examination and a review of your reports.</p></div>
+  <div class="dpw-cond">
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M12 2v3M12 8v2M12 13v2M12 18v4"/><rect x="9" y="4" width="6" height="2.5" rx="1"/><rect x="9" y="10.5" width="6" height="2.5" rx="1"/><rect x="9" y="16" width="6" height="2.5" rx="1"/></svg></div><h3>Back and neck pain</h3><p>Including selected disc-related and degenerative spine conditions.</p><div class="dpw-tags"><span class="dpw-tag">PLDD</span><span class="dpw-tag">Nerve root block</span></div></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div><h3>Sciatica and radiating pain</h3><p>Leg pain related to possible nerve-root irritation.</p><div class="dpw-tags"><span class="dpw-tag">Nerve root block</span><span class="dpw-tag">PLDD</span></div></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/></svg></div><h3>Knee, shoulder and hip pain</h3><p>Joint pain, osteoarthritis and selected chronic joint conditions, including frozen shoulder.</p><div class="dpw-tags"><span class="dpw-tag">Cooled RFA</span><span class="dpw-tag">PRP</span></div></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div><h3>Neuropathic pain</h3><p>Burning, tingling, numbness and nerve-related pain, including diabetic neuropathy.</p><div class="dpw-tags"><span class="dpw-tag">Perineural injections</span></div></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M9 21h6M10 15v3M14 15v3"/></svg></div><h3>Headache, migraine and trigeminal neuralgia</h3><p>Recurrent headache and severe facial nerve pain.</p><div class="dpw-tags"><span class="dpw-tag">RF ablation</span></div></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M4 8c3-3 5 3 8 0s5 3 8 0M4 16c3-3 5 3 8 0s5 3 8 0"/></svg></div><h3>Myofascial pain</h3><p>Muscle knots, trigger points, tenderness and stiffness.</p><div class="dpw-tags"><span class="dpw-tag">Trigger-point</span><span class="dpw-tag">Prolotherapy</span></div></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></svg></div><h3>Cancer and post-surgery pain</h3><p>Individualised pain relief and comfort-focused care.</p></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M5 20c0-6 3-9 7-9s7 3 7 9M12 11V4M9 7l3-3 3 3"/></svg></div><h3>Plantar fasciitis and sports injuries</h3><p>Heel, tendon and activity-related musculoskeletal pain.</p><div class="dpw-tags"><span class="dpw-tag">PRP</span><span class="dpw-tag">Perineural injections</span></div></div>
+  </div>
+</div></section>
+
+<!-- PROCEDURES -->
+<section class="dpw-sec alt" id="dpw-procedures"><div class="dpw-wrap">
+  <div class="dpw-head"><span class="dpw-eyebrow">Procedures</span><h2>Interventional and regenerative treatments</h2><p class="dpw-lead">Guided by ultrasound and C-arm where indicated. Not every procedure is suitable for every patient.</p></div>
+
+  <div class="dpw-feature">
+    <div class="dpw-img" role="img" aria-label="Cooled radiofrequency ablation procedure"></div>
+    <div class="tx"><span class="dpw-eyebrow">Featured</span><h3>Cooled Radiofrequency Ablation (Coolief® RFA)</h3><p>Targets selected sensory nerves to interrupt pain signals in chronic joint pain. Relief and duration vary.</p><span class="for">Knee, shoulder and hip pain</span></div>
+  </div>
+
+  <div class="dpw-proc">
+    <div class="dpw-card"><div class="dpw-img i1" role="img" aria-label="PRP therapy"></div><div class="tx"><h3>PRP / High-Density PRP</h3><p>A preparation of your own platelets, used for selected joint and tendon conditions.</p><span class="for">Joints and tendons</span></div></div>
+    <div class="dpw-card"><div class="dpw-img i2" role="img" aria-label="Laser disc decompression"></div><div class="tx"><h3>PLDD – Laser Disc Decompression</h3><p>A minimally invasive option that reduces pressure inside the disc, for carefully selected cases.</p><span class="for">Slip disc and sciatica</span></div></div>
+    <div class="dpw-card"><div class="dpw-img i3" role="img" aria-label="Nerve root block"></div><div class="tx"><h3>Nerve Root Blocks</h3><p>A targeted, image-guided anaesthetic injection near a spinal nerve root.</p><span class="for">Radiating leg or arm pain</span></div></div>
+    <div class="dpw-card"><div class="dpw-img i4" role="img" aria-label="Trigger point injection"></div><div class="tx"><h3>Trigger-Point Injections and Prolotherapy</h3><p>Injection-based options for selected muscle, tendon or fascial pain, with ultrasound guidance.</p><span class="for">Myofascial pain</span></div></div>
+    <div class="dpw-card"><div class="dpw-img i5" role="img" aria-label="Trigeminal neuralgia treatment"></div><div class="tx"><h3>Radiofrequency for Trigeminal Neuralgia</h3><p>A specialist procedure for selected patients with severe, recurrent facial nerve pain.</p><span class="for">Trigeminal neuralgia</span></div></div>
+    <div class="dpw-card"><div class="dpw-img i6" role="img" aria-label="Perineural injection"></div><div class="tx"><h3>Perineural and Fascial Injections</h3><p>Targeted regenerative injections for tendon, fascia and nerve-related pain.</p><span class="for">Plantar fasciitis, diabetic neuropathy</span></div></div>
+  </div>
+  <p class="dpw-note">Procedures require medical evaluation. Risks, alternatives, expected outcomes and costs are discussed with the treating doctor.</p>
+</div></section>
+
+<!-- WELLNESS -->
+<section class="dpw-sec" id="dpw-wellness"><div class="dpw-wrap">
+  <div class="dpw-head"><span class="dpw-eyebrow">Wellness</span><h2>Integrative wellness therapies</h2><p class="dpw-lead">Supportive services, considered after reviewing your health needs. Please confirm availability with the clinic.</p></div>
+  <div class="dpw-well">
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/></svg></div><h3>Molecular Hydrogen Therapy <span class="dpw-pill">Emerging</span></h3><p>Inhalation or dissolved-hydrogen infusion. Not a substitute for standard treatment.</p></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><circle cx="17" cy="8" r="3"/><circle cx="17" cy="16" r="3"/></svg></div><h3>Ozone Therapy (EBOO / MAHT) <span class="dpw-pill">Investigational</span></h3><p>Blood oxygenation and ozonation. Efficacy and long-term safety are not established.</p></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M9 2h6M10 2v5l-5 11a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-11V2M8 14h8"/></svg></div><h3>IV Nutrition Therapy</h3><p>Intravenous nutrition support, planned to your needs.</p></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v6l-3 7M12 14l3 7M6 11l6-3 6 3"/></svg></div><h3>Physiotherapy and Rehabilitation</h3><p>Part of follow-up care to restore movement and strength.</p></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></div><h3>HBOT, Infrared Light and Cold Plunge</h3><p>Hyperbaric oxygen, infrared light and cold plunge, offered as wellness support.</p></div>
+    <div class="dpw-card"><div class="dpw-ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div><h3>Diabetic Neuropathy Care</h3><p>Assessment of burning, tingling or numbness, alongside appropriate diabetes care.</p></div>
+  </div>
+</div></section>
+
+<!-- CLINIC STRIP -->
+<section class="dpw-img dpw-strip" role="img" aria-label="Our clinic in Habsiguda, Hyderabad"><div class="in"><div class="dpw-wrap"><h2>Care close to home in Habsiguda</h2><p>2nd Floor, JJ Makuta Building, next to NGRI Metro, Hyderabad.</p></div></div></section>
+
+<!-- HOW WE WORK -->
+<section class="dpw-sec alt" id="dpw-approach"><div class="dpw-wrap">
+  <div class="dpw-head" style="margin-bottom:0"><span class="dpw-eyebrow">Your care pathway</span><h2>How we work with you</h2></div>
+  <ol class="dpw-steps">
+    <li><b>Consultation</b><span>A clinical conversation about your pain and history.</span></li>
+    <li><b>Examination and reports</b><span>Physical examination and review of your scans.</span></li>
+    <li><b>Personalised plan</b><span>Options, risks and costs explained first.</span></li>
+    <li><b>Image-guided procedure</b><span>Only when indicated, as a day-care visit.</span></li>
+    <li><b>Follow-up and rehab</b><span>Review, physiotherapy and wellness support.</span></li>
+  </ol>
+</div></section>
+
+<!-- CTA -->
+<section class="dpw-cta"><div class="dpw-wrap">
+  <div><h2>Need consultation?</h2><p>Contact us now for a visit.</p></div>
+  <div class="acts"><a class="dpw-btn white" href="tel:+919347164263">Call +91 934 716 4263</a><a class="dpw-btn ghost" style="color:#fff!important;border-color:#fff" href="https://api.whatsapp.com/send?phone=919347164263&text=Hello+Doctor">WhatsApp us</a></div>
+</div></section>
+
+</div>

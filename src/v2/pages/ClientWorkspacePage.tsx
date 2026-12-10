@@ -1,4 +1,5 @@
 import { CloseChecklist, CloseOverviewLine } from "../components/CloseChecklist";
+import { reconCounters } from "../lib/reconCounts";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -117,6 +118,7 @@ export default function ClientWorkspacePage() {
   // as timing), set aside, or waiting for the bank statement of another account, so the two numbers must never be shown as if they disagreed.
   const unmatchedN = bankSide.length - matchedBank - ignoredBank;
   const openN = periodEx.length;
+  const counters = reconCounters(bankSide, bookSide, openN);
 
   // "All clear" only once this month has documents and nothing is open.
   const reading = cDocs.some((d) => d.status === "Uploading" || d.status === "Processing" || d.status === "Queued");
@@ -243,8 +245,9 @@ export default function ClientWorkspacePage() {
             <Stat label="Bank transactions" value={<AnimatedCounter value={bankSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Book transactions" value={<AnimatedCounter value={bookSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Matched" value={<AnimatedCounter value={matchedBank} />} tone="good" hint={result ? `Last run ${formatDate(result.at)}` : matchedBank ? `Matched in ${period}` : "Run recon to match"} />
-            <Stat label="Unmatched" value={<AnimatedCounter value={bankSide.length - matchedBank - ignoredBank} />} tone={bankSide.length - matchedBank - ignoredBank ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
+            <Stat label="Bank lines left" value={<AnimatedCounter value={bankSide.length - matchedBank - ignoredBank} />} tone={bankSide.length - matchedBank - ignoredBank ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
           </div>
+          <p data-testid="recon-counters" style={{ margin: "0 0 14px", fontSize: 13, color: V.body }}>{counters.sentence}</p>
           {result?.proof && (
             result.proof.ok ? (
               <p data-testid="recon-proof-ok" style={{ margin: "0 0 14px", fontSize: 12.5, color: V.muted }}>Self-check passed: each line is used once, every match nets to zero, both sides move the same way, and the counters equal the lists.</p>

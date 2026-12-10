@@ -1220,7 +1220,7 @@ export async function assignDocument(
 ) {
   const { data: doc } = await db
     .from("ca_document_extractions")
-    .select("id, business_id, side, extracted, source_type, gmail_sender_email, gmail_match_method")
+    .select("id, business_id, side, extracted, source_type, gmail_sender_email, gmail_match_method, row_count")
     .eq("id", extractionId)
     .eq("ca_firm_id", ctx.firmId)
     .maybeSingle();
@@ -1256,8 +1256,14 @@ export async function assignDocument(
     })
     .eq("id", extractionId);
   if (doc.source_type === "gmail" && doc.gmail_sender_email) await learnSender(db, ctx, String(doc.gmail_sender_email), businessId, String(doc.gmail_match_method ?? ""));
+  // A big file (a half-year Day Book, a year of bank lines) read again inside this one request can outlast the server's time limit and be left "Failed"
+  // although every check ran. It is queued instead: the background reader takes it, with retries, and the screen shows it as being read.
+  if (Number(doc.row_count ?? 0) > LARGE_REREAD_ROWS)
+    return { status: "processing" as const, txns: 0, review: 0, duplicates: 0 };
   return processExtraction(db, extractionId, { trigger: "user", userId: ctx.userId });
 }
+
+const LARGE_REREAD_ROWS = 600;
 
 /**
  * A person filed a Gmail document under a client: the next email from that

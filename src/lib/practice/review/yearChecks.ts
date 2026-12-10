@@ -46,16 +46,24 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
   if (!vouchers.length) return blocked("sales_vs_gstr1", label, ["the Day Book"]);
   if (!gstr1?.length) return blocked("sales_vs_gstr1", label, ["the GSTR-1 report (Excel from the GST portal)"]);
   const fam = familyOf(vouchers, ledgers);
+  // Same basis as the Returns check (gst/tallyVouchers.ts): only Sales and Credit Note vouchers are invoices, and a round-off ledger is never taxable value.
+  // Entries on sales ledgers in other voucher types (Journal, Receipt …) are not dropped silently: they are totalled and named in the summary.
   const books = new Map<string, { taxable: number; tax: number }>();
+  let otherVoucherSales = 0;
   for (const v of vouchers) {
+    const invoiceType = /^(sales|credit note)\b/i.test(v.type.trim());
     for (const l of v.legs) {
       const f = fam.get(l.ledger);
       if (f !== "sales" && f !== "output_tax") continue;
+      if (/round(ing)?[\s-]*off/i.test(l.ledger)) continue;
+      if (!invoiceType) { if (f === "sales") otherVoucherSales += l.credit - l.debit; continue; }
       const m = books.get(ym(v.date)) ?? { taxable: 0, tax: 0 };
       if (f === "sales") m.taxable += l.credit - l.debit; else m.tax += l.credit - l.debit;
       books.set(ym(v.date), m);
     }
   }
+  otherVoucherSales = r2(otherVoucherSales);
+  const otherNote = Math.abs(otherVoucherSales) > TOL ? ` ${inr(otherVoucherSales)} sits on sales ledgers in Journal or other vouchers and is not in this comparison; the Returns check uses the same basis.` : "";
   // Some clients keep all GST in one combined ledger (input and output together). Output tax cannot be isolated there, so tax is not compared.
   const booksTax = [...books.values()].reduce((n, m) => n + m.tax, 0);
   const returnTax = gstr1.reduce((n, g) => n + g.tax, 0);
@@ -72,7 +80,7 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
     rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(dT)}`}. Running difference ${cum < 0 ? "−" : ""}${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
   }
   rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the year: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
-  const note = compareTax ? "" : " Output tax is not compared: the books keep GST in a combined ledger, so output cannot be separated from input.";
+  const note = (compareTax ? "" : " Output tax is not compared: the books keep GST in a combined ledger, so output cannot be separated from input.") + otherNote;
   if (!anyDiff) return { id: "sales_vs_gstr1", label, status: "clear", needs: [], summary: `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: [] };
   const off = rows.slice(0, -1).filter((r) => Math.abs(r.amount ?? 0) > TOL).length;
   return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${months.length} months differ; the year nets to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${note}`, rows };
@@ -162,7 +170,7 @@ export function aisVsBooks(vouchers: Voucher[], ais: Ais | null, tdsInBooks: num
 
 export type Entity = "company" | "llp" | "partnership" | "proprietorship" | "trust" | "unknown";
 const ENTITY_WORDS: [Entity, RegExp][] = [
-  ["company", /share capital|equity share|securities premium|director'?s? (loan|remuneration)|\bpvt\b|private limited/i],
+  ["company", /share capital|equity share|securities premium|director'?s? (loan|remuneration)/i],
   ["partnership", /partner'?s?'? (capital|current)|capital.*partner|partner'?s? (salary|interest)|interest to partner/i],
   ["proprietorship", /proprietor|owner'?s? capital|drawings?\b/i],
 ];
@@ -189,8 +197,12 @@ export function entityFromName(clientName: string | null | undefined, declared?:
 }
 
 /** Ledger names against the entity type: capital ledgers that do not belong to it, ones that should exist and do not, duplicates and unmapped ledgers. */
-export function chartReview(ledgers: { name: string; group?: string | null }[], entity: Entity, complete = true): YearCheck {
+export function chartReview(allLedgers: { name: string; group?: string | null }[], entity: Entity, complete = true): YearCheck {
   const label = "Chart of accounts and entity type";
+  // A customer or supplier called "X Pvt Ltd" says nothing about the client's own constitution: judge capital only from ledgers that are not parties.
+  const PARTY_GROUP = /sundry|debtor|creditor|customer|supplier|vendor/i;
+  const ledgers = allLedgers.filter((l) => !PARTY_GROUP.test(l.group ?? ""));
+  if (!allLedgers.length) return blocked("chart_of_accounts", label, ["the Day Book or the Trial Balance"]);
   if (!ledgers.length) return blocked("chart_of_accounts", label, ["the Day Book or the Trial Balance"]);
   const rows: YearRow[] = [];
   const has = (re: RegExp) => ledgers.some((l) => re.test(l.name) || re.test(l.group ?? ""));

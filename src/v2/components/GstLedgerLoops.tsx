@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { AlertTriangle, Upload } from "lucide-react";
 import { Badge, Card, SortTh, Tabs, useSort, V } from "../ui";
 import {
-  detectLedgerFile, readItcReport, proveItcReport, readItcUtil, readChallans, readFilingStatus, creditLedgerLoop, inputCreditLedgers,
+  detectLedgerFile, readPortalLedger, readItcReport, proveItcReport, readItcUtil, readChallans, readFilingStatus, creditLedgerLoop, inputCreditLedgers,
   cashLedgerLoop, matchChallansToBooks, challanFlags, missingReturns, readGstr3bPayment, readCreditLiability, type Challan, type CashStep, type Heads, type LedgerFileKind,
 } from "@/lib/practice/gst/ledgers";
 import { readTrialBalance } from "@/lib/practice/review/trialBalance";
@@ -12,6 +12,7 @@ import { BalanceCard, Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, St
 
 const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const LABEL: Record<LedgerFileKind, string> = {
+  credit_ledger: "Portal credit ledger", cash_ledger: "Portal cash ledger",
   itc_report: "ITC: 3B vs 2B", itc_util: "ITC claimed and utilised", challans: "Challans", filing_status: "Return filing status", credit_liability: "Credit and liability statement",
   trial_balance: "Trial Balance", ledger_masters: "Ledger masters", day_book: "Day Book", gstr3b_annual: "GSTR-3B annual",
 };
@@ -61,8 +62,10 @@ export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFi
     const tb = rows.trial_balance ? readTrialBalance(rows.trial_balance) : null;
     const vouchers = rows.day_book ? readDayBookVouchers(rows.day_book) : null;
     const credLiab = rows.credit_liability ? readCreditLiability(rows.credit_liability) : [];
-    const credit = util && tb ? creditLedgerLoop(util, inputCreditLedgers(tb.ledgers).map((l) => ({ name: l.name, head: l.head, opening: l.opening, closing: l.closing }))) : null;
-    const cash = ch && rows.gstr3b_annual && util ? cashLedgerLoop(ch.challans, filings, util.months.map((x) => readGstr3bPayment(rows.gstr3b_annual!, x.month))) : null;
+    const portalCredit = rows.credit_ledger ? readPortalLedger(rows.credit_ledger) : null;
+    const portalCash = rows.cash_ledger ? readPortalLedger(rows.cash_ledger) : null;
+    const credit = util && tb ? creditLedgerLoop(util, inputCreditLedgers(tb.ledgers).map((l) => ({ name: l.name, head: l.head, opening: l.opening, closing: l.closing })), 1, portalCredit) : null;
+    const cash = ch && rows.gstr3b_annual && util ? cashLedgerLoop(ch.challans, filings, util.months.map((x) => readGstr3bPayment(rows.gstr3b_annual!, x.month)), 0, portalCash) : null;
     const books = ch && vouchers ? matchChallansToBooks(ch.challans, vouchers) : null;
     return { itc, itcProof: itc ? proveItcReport(itc) : null, util, ch, filings, credit, cash, books, credLiab, flags: ch ? challanFlags(ch.challans, filings) : [], missing: util && filings.length ? missingReturns(filings, util.months.map((x) => x.month)) : [] };
   }, [rows]);
@@ -72,7 +75,7 @@ export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFi
   const creditBad = m.credit ? !m.credit.ok : false;
   const cashBad = m.cash ? m.cash.lowestBalance < -0.5 : false;
   const unpaid = m.ch ? m.ch.challans.filter((c) => c.status !== "PAID").length : 0;
-  const itcExcess = m.itcProof ? HEADS.filter((h) => Math.abs(m.itcProof!.excess[h]) >= 1).length : 0;
+  const itcExcess = m.itcProof && m.itcProof.reliable ? HEADS.filter((h) => Math.abs(m.itcProof!.excess[h]) >= 1).length : 0;
 
   return (
     <div style={{ display: "grid", gap: 16 }} data-testid="gst-ledger-loops">
@@ -81,7 +84,7 @@ export default function GstLedgerLoops({ preload, defaultView, sources, onSaveFi
         { label: "Credit ledger", value: m.credit ? (m.credit.ok ? "Closes" : "Does not close") : "Needs files", tone: m.credit ? (m.credit.ok ? "good" : "bad") : undefined },
         { label: "Cash ledger", value: m.cash ? (cashBad ? "Goes negative" : m.cash.untested.length ? `${m.cash.steps.length} of ${m.cash.steps.length + m.cash.untested.length} tested` : "Closes") : "Needs files", tone: m.cash ? (cashBad ? "bad" : undefined) : undefined },
         { label: "Challans not paid", value: m.ch ? unpaid : "–", tone: unpaid ? "bad" : undefined },
-        { label: "ITC heads off", value: m.itcProof ? itcExcess : "–", tone: itcExcess ? "bad" : undefined },
+        { label: "ITC heads off", value: m.itcProof ? (m.itcProof.reliable ? itcExcess : "Cannot judge") : "–", tone: itcExcess || (m.itcProof && !m.itcProof.reliable) ? "bad" : undefined },
       ]} />
 
       <Card style={{ padding: 0 }}>
@@ -307,7 +310,8 @@ function ItcView({ itc, proof, credLiab }: { itc: ReturnType<typeof readItcRepor
   const tot = (h: Heads) => h.igst + h.cgst + h.sgst;
   return (
     <>
-      <StatStrip items={HEADS.map((h) => ({ label: `${h.toUpperCase()} for the year`, value: Math.abs(proof.excess[h]) < 1 ? "Agrees" : `${proof.excess[h] > 0 ? "+" : ""}${inr(proof.excess[h])}`, tone: Math.abs(proof.excess[h]) < 1 ? "good" : "bad" }))} />
+      {!proof.reliable && <div data-testid="itc-unreliable" style={{ padding: "12px 16px", borderRadius: 16, background: V.warnBg, color: V.warnFg, fontSize: 13 }}>{proof.reason}</div>}
+      <StatStrip items={HEADS.map((h) => !proof.reliable ? { label: `${h.toUpperCase()} for the year`, value: "Cannot judge", tone: "bad" as const } : ({ label: `${h.toUpperCase()} for the year`, value: Math.abs(proof.excess[h]) < 1 ? "Agrees" : `${proof.excess[h] > 0 ? "+" : ""}${inr(proof.excess[h])}`, tone: Math.abs(proof.excess[h]) < 1 ? "good" : "bad" }))} />
       <div className="kt-card">
         <div className="kt-bar">
           <strong style={{ fontSize: 15 }}>Credit claimed in 3B against GSTR-2B</strong>
@@ -322,7 +326,7 @@ function ItcView({ itc, proof, credLiab }: { itc: ReturnType<typeof readItcRepor
                 return (
                   <tr key={x.month} aria-selected={open === x.month} onClick={() => setOpen(x.month)}>
                     <td style={{ fontWeight: 650 }}>{x.month}</td><td className="r">{inr(tot(x.claimed))}</td><td className="r">{inr(tot(x.twoB))}</td>
-                    <td className="r" style={{ fontWeight: 650, color: Math.abs(d) < 1 ? V.green : V.maroon }}>{Math.abs(d) < 1 ? "Agrees" : `${d > 0 ? "+" : ""}${inr(d)}`}</td>
+                    <td className="r" style={{ fontWeight: 650, color: !proof.reliable ? V.muted : Math.abs(d) < 1 ? V.green : V.maroon }}>{!proof.reliable ? "Cannot judge" : Math.abs(d) < 1 ? "Agrees" : `${d > 0 ? "+" : ""}${inr(d)}`}</td>
                   </tr>
                 );
               })}

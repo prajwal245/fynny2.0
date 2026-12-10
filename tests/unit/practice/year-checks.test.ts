@@ -81,6 +81,9 @@ describe("chart of accounts and entity type", () => {
   });
   it("does not say a ledger is missing when the list is only what moved this year", () => {
     expect(chartReview([{ name: "Sales" }], "company", false).status).toBe("clear");
+    // a customer or supplier named "… Pvt Ltd" is not a capital ledger
+    const parties = chartReview([{ name: "Acme Traders Pvt Ltd", group: "Sundry Debtors" }, { name: "Beta Foods Private Limited", group: "Sundry Creditors" }, { name: "Proprietor Capital", group: "Capital Account" }], "proprietorship");
+    expect(parties.rows.some((r) => r.ref === "Capital ledgers")).toBe(false);
   });
   it("infers entity from the name", () => {
     expect(entityFromName("Satkaarika Enterprises Pvt Ltd")).toBe("company");

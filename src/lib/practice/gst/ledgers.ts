@@ -68,7 +68,15 @@ export function readItcReport(rows: string[][]): ItcReport {
     const month = isTotal ? "total" : fyMonthKey(label, fy);
     if (!month) continue;
     const m: ItcMonth = { month, claimed: block(r, 0), twoB: block(r, 1), diff: block(r, 2), claimedNet: block(r, 3), diffNet: block(r, 4) };
-    if (isTotal) out.total = m; else out.months.push(m);
+    if (isTotal) { out.total = m; continue; }
+    // A month printed twice (a repeated block or a second sheet pasted under the first) is counted once: the copy whose own arithmetic holds wins, else the later one.
+    const at = out.months.findIndex((x) => x.month === month);
+    if (at < 0) out.months.push(m);
+    else {
+      const holds = (x: ItcMonth) => sameH(subH(x.claimed, x.twoB), x.diff, 0.02);
+      if (holds(m) || !holds(out.months[at]!)) out.months[at] = m;
+      out.notes.push(`${month} appears more than once in the report; it is counted once.`);
+    }
   }
   if (!out.months.length) out.notes.push("No month rows found in the ITC report.");
   return out;
@@ -77,7 +85,7 @@ export function readItcReport(rows: string[][]): ItcReport {
 export interface LedgerCheck { id: string; label: string; ok: boolean; detail: string }
 
 /** The report's own arithmetic: every month's difference is claimed − 2B, and the total row is the sum of the months. */
-export function proveItcReport(rep: ItcReport): { checks: LedgerCheck[]; excess: Heads } {
+export function proveItcReport(rep: ItcReport): { checks: LedgerCheck[]; excess: Heads; /** False when the report cannot support a verdict (2B column empty, or its own arithmetic fails). */ reliable: boolean; reason: string | null } {
   const checks: LedgerCheck[] = [];
   const sum = (pick: (m: ItcMonth) => Heads) => rep.months.reduce((a, m) => addH(a, pick(m)), heads());
   const badMonths = rep.months.filter((m) => !sameH(subH(m.claimed, m.twoB), m.diff, 0.02));
@@ -87,8 +95,14 @@ export function proveItcReport(rep: ItcReport): { checks: LedgerCheck[]; excess:
     const okClaim = sameH(sum((m) => m.claimed), t.claimed, 0.05), ok2b = sameH(sum((m) => m.twoB), t.twoB, 0.05), okDiff = sameH(sum((m) => m.diff), t.diff, 0.05);
     checks.push({ id: "itc-total", label: "Total row = sum of the months (claimed, 2B and difference)", ok: okClaim && ok2b && okDiff, detail: okClaim && ok2b && okDiff ? "Total row reproduced." : "The total row differs from the sum of the months." });
   }
+  // A GSTR-2B column that is nil in every month while credit was claimed means the report was read without its 2B side: no verdict can be given.
+  const claimedAll = totH(sum((m) => m.claimed)), twoBAll = totH(sum((m) => m.twoB));
+  const twoBEmpty = claimedAll > 1 && Math.abs(twoBAll) < 0.005;
+  checks.push({ id: "itc-2b", label: "GSTR-2B figures are present", ok: !twoBEmpty, detail: twoBEmpty ? "The GSTR-2B column is nil in every month although credit was claimed. The report was read without its 2B side, or the 2B was not generated." : "GSTR-2B figures are present." });
+  const reliable = checks.every((c) => c.ok);
+  const reason = reliable ? null : twoBEmpty ? "The GSTR-2B column is nil in every month, so claimed credit cannot be compared with it. Download the GSTR-3B vs GSTR-2B report again with 2B generated." : `The report's own arithmetic fails: ${checks.filter((c) => !c.ok).map((c) => c.detail).join(" ")}`;
   const excess = rep.total?.diff ?? sum((m) => m.diff);
-  return { checks, excess };
+  return { checks, excess, reliable, reason };
 }
 
 /* ── ITC claimed and utilised ──────────────────────────── */
@@ -192,6 +206,91 @@ export function readCreditLiability(rows: string[][]): CredLiabMonth[] {
   return out;
 }
 
+
+/* ── Portal electronic credit / cash ledger ────────────── */
+
+export interface PortalLedger {
+  kind: "credit" | "cash";
+  /** Balance at the start of the period, by head. */
+  opening: Heads;
+  /** Everything credited / debited in the period, by head (opening and closing rows excluded). */
+  credits: Heads; debits: Heads;
+  closing: Heads;
+  entries: number;
+  /** Credits dated in the first month after year start that belong to the previous year's return (tax period before the year start). */
+  priorYearCredits: Heads;
+  notes: string[];
+}
+
+/**
+ * The portal's "Electronic Credit Ledger" / "Electronic Cash Ledger" Excel. Read by what it says, not by fixed columns: a header row with Date and
+ * the four heads, and under each head a Credit / Debit / Balance (or Cr / Dr / Bal) column; or one column per head with a Cr / Dr type column.
+ * Opening and closing balances are the rows that say so. A figure that cannot be tied to a head column is never guessed.
+ */
+export function readPortalLedger(rows: string[][]): PortalLedger | null {
+  const kindOf = (): "credit" | "cash" | null => {
+    const top = rows.slice(0, 10).map((r) => r.map(cell).join(" ")).join(" ").toLowerCase();
+    if (/electronic credit ledger|credit ledger/.test(top)) return "credit";
+    if (/electronic cash ledger|cash ledger/.test(top)) return "cash";
+    return null;
+  };
+  const kind = kindOf();
+  if (!kind) return null;
+  const hi = rows.findIndex((r) => r.some((c) => /^date$/.test(norm(c))) && rows.indexOf(r) < 25);
+  if (hi < 0) return null;
+  const fy = fyStartOf(rows);
+  // Header may span two rows: heads on one, credit/debit/balance on the next.
+  const top = rows[hi]!.map(norm), sub = (rows[hi + 1] ?? []).map(norm);
+  const headCols: Record<keyof Heads, { cr: number; dr: number; bal: number; one: number }> = { igst: { cr: -1, dr: -1, bal: -1, one: -1 }, cgst: { cr: -1, dr: -1, bal: -1, one: -1 }, sgst: { cr: -1, dr: -1, bal: -1, one: -1 }, cess: { cr: -1, dr: -1, bal: -1, one: -1 } };
+  let current: keyof Heads | null = null;
+  const width = Math.max(top.length, sub.length);
+  for (let c = 0; c < width; c++) {
+    const t = top[c] ?? "", u = sub[c] ?? "";
+    const h = /igst|integrated/.test(t) ? "igst" : /cgst|central/.test(t) ? "cgst" : /sgst|utgst|state/.test(t) ? "sgst" : /cess/.test(t) ? "cess" : null;
+    if (h) current = h;
+    else if (t && !/^(total|balance)?$/.test(t) && !/credit|debit|cr\b|dr\b|bal/.test(t)) current = null;
+    const label = `${t} ${u}`;
+    if (!current) continue;
+    if (/\bcredit\b|\bcr\b/.test(label)) headCols[current].cr = c;
+    else if (/\bdebit\b|\bdr\b/.test(label)) headCols[current].dr = c;
+    else if (/balance|\bbal\b/.test(label)) headCols[current].bal = c;
+    else if (h) headCols[current].one = c;
+  }
+  const typeCol = top.findIndex((x, c) => /transaction type|type|cr\/dr|dr\/cr/.test(x) || /transaction type|cr\/dr|dr\/cr/.test(sub[c] ?? ""));
+  const descCol = top.findIndex((x) => /description|particulars|narration/.test(x));
+  const periodCol = top.findIndex((x) => /tax period|period/.test(x));
+  const dateCol = top.findIndex((x) => x === "date");
+  const out: PortalLedger = { kind, opening: heads(), credits: heads(), debits: heads(), closing: heads(), entries: 0, priorYearCredits: heads(), notes: [] };
+  let sawOpening = false, sawClosing = false;
+  const start = rows[hi + 1] && sub.some((x) => /credit|debit|balance|\bcr\b|\bdr\b/.test(x)) ? hi + 2 : hi + 1;
+  for (const r of rows.slice(start)) {
+    const text = norm(r.map(cell).join(" "));
+    const get = (f: "cr" | "dr" | "bal" | "one", h: keyof Heads) => (headCols[h][f] >= 0 ? num(r[headCols[h][f]]) : 0);
+    const eachHead = (f: (h: keyof Heads) => number): Heads => heads(f("igst"), f("cgst"), f("sgst"), f("cess"));
+    if (/opening balance|opening bal|brought forward|b\/f/.test(text) && !dmy(r[dateCol]) ) {
+      out.opening = eachHead((h) => (headCols[h].bal >= 0 ? get("bal", h) : headCols[h].cr >= 0 ? get("cr", h) : get("one", h))); sawOpening = true; continue;
+    }
+    if (/closing balance|closing bal|carried forward|c\/f/.test(text) && !dmy(r[dateCol])) {
+      out.closing = eachHead((h) => (headCols[h].bal >= 0 ? get("bal", h) : headCols[h].cr >= 0 ? get("cr", h) - get("dr", h) : get("one", h))); sawClosing = true; continue;
+    }
+    const date = dateCol >= 0 ? dmy(r[dateCol]) : null;
+    if (!date) continue;
+    out.entries++;
+    const type = typeCol >= 0 ? norm(r[typeCol]) : "";
+    const dr = eachHead((h) => (headCols[h].dr >= 0 ? get("dr", h) : /^dr|debit/.test(type) ? get("one", h) : 0));
+    const cr = eachHead((h) => (headCols[h].cr >= 0 ? get("cr", h) : /^cr|credit/.test(type) || (!type && headCols[h].dr < 0) ? get("one", h) : 0));
+    out.credits = addH(out.credits, cr); out.debits = addH(out.debits, dr);
+    const period = periodCol >= 0 ? cell(r[periodCol]).toLowerCase() : "";
+    const desc = descCol >= 0 ? norm(r[descCol]) : "";
+    const priorMonth = fy != null && /(^|\s)(mar|march)\b/.test(period) && date >= `${fy}-04-01` && date < `${fy}-05-01` || (fy != null && date >= `${fy}-04-01` && date < `${fy}-05-01` && /march/.test(`${period} ${desc}`) && !/apr/.test(`${period} ${desc}`));
+    if (priorMonth && totH(cr) > 0) out.priorYearCredits = addH(out.priorYearCredits, cr);
+  }
+  if (!sawClosing) out.closing = subH(addH(out.opening, out.credits), out.debits);
+  if (!sawOpening) out.notes.push("The ledger has no opening balance row; it is taken as nil.");
+  if (!out.entries && !sawOpening && !sawClosing) return null;
+  return out;
+}
+
 /* ── Credit ledger loop ────────────────────────────────── */
 
 export interface CreditLoop {
@@ -206,21 +305,33 @@ export interface CreditLoop {
  * Credit ledger loop. Opening credit is the Tally opening of the input-credit ledgers (the portal's credit ledger opening was not on file —
  * the loop says so). Claimed and utilised are the report's tables 4(C) and 6.1. The derived closing is compared with the same Tally ledgers' closing.
  */
-export function creditLedgerLoop(util: ItcUtil, tally: { name: string; head: keyof Heads; opening: number; closing: number }[], tol = 1): CreditLoop {
+export function creditLedgerLoop(util: ItcUtil, tally: { name: string; head: keyof Heads; opening: number; closing: number }[], tol = 1, portal: PortalLedger | null = null): CreditLoop {
   const sumBy = (pick: (l: (typeof tally)[number]) => number): Heads => {
     const h = heads();
     for (const l of tally) h[l.head] = r2(h[l.head] + pick(l));
     return h;
   };
   const opening = sumBy((l) => l.opening), tallyClosing = sumBy((l) => l.closing);
-  const derivedClosing = subH(addH(opening, util.claimed), util.utilised);
+  const notes: string[] = [];
+  let derivedClosing: Heads;
+  if (portal) {
+    // The portal's own ledger decides: its opening at the start of the year, plus every credit posted since (a prior-year return filed in April lands here, dated after 1 April),
+    // less every debit. Claimed and utilised from the reports are then a cross-check, not the source.
+    derivedClosing = portal.closing;
+    notes.push(`The portal's credit ledger is on file (${portal.entries} entries). Opening ${totH(portal.opening).toLocaleString("en-IN")} at the start of the year; credits posted since, including any prior-year return filed after 1 April, are counted as credit, not as opening.`);
+    const recomputed = subH(addH(portal.opening, portal.credits), portal.debits);
+    if (!sameH(recomputed, portal.closing, tol)) notes.push("The portal ledger's own opening + credits − debits does not reach its closing balance; check the file is complete.");
+  } else {
+    derivedClosing = subH(addH(opening, util.claimed), util.utilised);
+    notes.push("Opening credit is taken from the Tally input-credit ledgers because the portal's credit ledger is not on file. Add the portal's electronic credit ledger (Excel) to use its opening, and credit posted after 1 April for the previous year's return is then counted correctly.");
+  }
   const difference = subH(tallyClosing, derivedClosing);
-  const notes = [
-    "Opening credit is taken from the Tally input-credit ledgers because the portal's opening credit ledger balance is not on file. If Tally's opening differs from the portal, that shows up here as a difference of the same size.",
-  ];
+  // Same amount, opposite side: the figures agree and the ledger is carried as a credit balance, which is a ledger-nature question, not a missing amount.
+  const flipped = (["igst", "cgst", "sgst"] as const).filter((k) => Math.abs(derivedClosing[k]) > tol && Math.abs(tallyClosing[k] + derivedClosing[k]) <= tol);
+  if (flipped.length) notes.push(`${flipped.map((k) => k.toUpperCase()).join(", ")}: Tally holds the same amount on the opposite side (a credit balance in an input ledger). The amounts agree; the ledger is carried as Cr, so look at its nature and the vouchers that moved it.`);
   const neg = (["igst", "cgst", "sgst", "cess"] as const).filter((k) => derivedClosing[k] < -tol);
   if (neg.length) notes.push(`${neg.map((k) => k.toUpperCase()).join(", ")} credit comes out negative (${neg.map((k) => derivedClosing[k].toLocaleString("en-IN")).join(", ")}): more was set off than was ever available, so the opening balance or a claim is wrong.`);
-  return { opening, claimed: util.claimed, utilised: util.utilised, derivedClosing, tallyClosing, difference, ok: sameH(tallyClosing, derivedClosing, tol), ledgers: tally.map((l) => ({ name: l.name, head: l.head, closing: l.closing })), notes };
+  return { opening: portal ? portal.opening : opening, claimed: util.claimed, utilised: util.utilised, derivedClosing, tallyClosing, difference, ok: sameH(tallyClosing, derivedClosing, tol), ledgers: tally.map((l) => ({ name: l.name, head: l.head, closing: l.closing })), notes };
 }
 
 /** Which Tally ledgers hold input credit, by head: "Input CGST", "INPUT IGST @ 18% C F", "Input Sgst CF 26-27", "RCM CGST INPUT". Output and payable ledgers are never taken. */
@@ -252,7 +363,8 @@ export interface CashLoop {
  * on file, so it starts at zero; a balance that goes negative means a challan is missing from the report or there was an opening balance.
  * Returns filed after the last challan in the report are listed as untested, never counted as zero deposit.
  */
-export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments: { month: string; paidCash: TaxSplit; rcmPaidCash: TaxSplit }[], opening = 0): CashLoop {
+export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments: { month: string; paidCash: TaxSplit; rcmPaidCash: TaxSplit }[], opening = 0, portal: PortalLedger | null = null): CashLoop {
+  if (portal) opening = totH(portal.opening);
   const paid = challans.filter((c) => c.status === "PAID");
   const f3 = filings.filter((f) => f.type === "GSTR3B" && f.date).sort((a, b) => a.date!.localeCompare(b.date!));
   const notes: string[] = [];
@@ -273,7 +385,15 @@ export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments:
     steps.push({ month: f.month, filedOn: f.date!, cashUsed: cash, rcmUsed: rcm, deposited: dep, balanceAfter: bal });
   }
   if (untested.length) notes.push(`The challan report's last entry is ${coveredUntil}, so the returns for ${untested.join(", ")} (filed later) are not tested. Ask for the full-year challan report.`);
-  if (opening === 0) notes.push("The portal's opening cash ledger balance is not on file, so the running balance starts at zero.");
+  if (portal) {
+    // The portal's cash ledger is the truth for what left it: every debit, including interest, late fee and demand payments that table 6.1 does not show.
+    const portalDebits = totH(portal.debits), portalCredits = totH(portal.credits), portalClosing = totH(portal.closing);
+    const used = r2(steps.reduce((a, s) => a + s.cashUsed + s.rcmUsed, 0));
+    const other = r2(portalDebits - used);
+    notes.push(`The portal's cash ledger is on file: ${portalCredits.toLocaleString("en-IN")} credited, ${portalDebits.toLocaleString("en-IN")} debited, closing ${portalClosing.toLocaleString("en-IN")}.`);
+    if (Math.abs(other) > 0.5) notes.push(`${other.toLocaleString("en-IN")} was debited from the cash ledger beyond the cash and RCM in table 6.1 (interest, late fee or a demand order). It is counted as used, not left in the balance.`);
+    bal = portalClosing; lowest = Math.min(lowest, portalClosing);
+  } else if (opening === 0) notes.push("The portal's cash ledger is not on file, so the running balance starts at zero and interest or late fee paid from the ledger is not counted. Add the portal's electronic cash ledger (Excel) to close it exactly.");
   notes.push("A deposit can also pay interest, late fee or a demand order, none of which is in table 6.1, and a deposit can sit unused for months, so the proof is the running balance, not a month-by-month match.");
   return {
     steps, deposited: r2(steps.reduce((a, s) => a + s.deposited, 0)), used: r2(steps.reduce((a, s) => a + s.cashUsed + s.rcmUsed, 0)), derivedBalance: bal,
@@ -331,7 +451,7 @@ export function matchChallansToBooks(challans: Challan[], vouchers: BooksVoucher
 
 /* ── which report is this file ─────────────────────────── */
 
-export type LedgerFileKind = "itc_report" | "itc_util" | "challans" | "filing_status" | "credit_liability" | "trial_balance" | "ledger_masters" | "day_book" | "gstr3b_annual";
+export type LedgerFileKind = "credit_ledger" | "cash_ledger" | "itc_report" | "itc_util" | "challans" | "filing_status" | "credit_liability" | "trial_balance" | "ledger_masters" | "day_book" | "gstr3b_annual";
 /** Every sheet of a workbook, named by what it holds: a challan file carries two (challans and return filing status), a Tally TB export three. */
 export function detectLedgerFile(sheets: { name: string; rows: string[][] }[]): { kind: LedgerFileKind; sheet: string }[] {
   const out: { kind: LedgerFileKind; sheet: string }[] = [];
@@ -339,7 +459,9 @@ export function detectLedgerFile(sheets: { name: string; rows: string[][] }[]): 
     const top = sh.rows.slice(0, 8).map((r) => r.map(cell).join(" ")).join(" ").toLowerCase();
     const has = (re: RegExp) => sh.rows.slice(0, 12).some((r) => r.some((c) => re.test(norm(c))));
     let kind: LedgerFileKind | null = null;
-    if (/gstr-3b vs\.? gstr-2b itc/.test(top)) kind = "itc_report";
+    if (/electronic credit ledger/.test(top)) kind = "credit_ledger";
+    else if (/electronic cash ledger/.test(top)) kind = "cash_ledger";
+    else if (/gstr-3b vs\.? gstr-2b itc/.test(top)) kind = "itc_report";
     else if (/input tax credit claimed & utili[sz]ed/.test(top)) kind = "itc_util";
     else if (/challan deposit summary/.test(top) || (has(/^cpin$/) && has(/^month$/))) kind = "challans";
     else if (/return filing status/.test(top) || (has(/^arn$/) && has(/^return type$/))) kind = "filing_status";

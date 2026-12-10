@@ -100,7 +100,7 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
                       <tbody>{r.cash.days.map((d) => <tr key={d.date}><td>{d.date}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.opening)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.receipts)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.payments)}</td><td className="num" style={{ textAlign: "right", fontWeight: 600, color: d.flag === "negative" ? V.maroon : undefined }}>{inr(d.closing)}</td></tr>)}</tbody></table>
                   </div>
                   {r.cash.paymentsOverLimit.length > 0 && (
-                    <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one party, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => `${b.date} ${b.party} ${inr(b.amount)}`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
+                    <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one party, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => b.payeeKnown ? `${b.date} ${b.party} ${inr(b.amount)}` : `${b.date} ${b.vouchers.join(", ")} ${inr(b.amount)} across ${(b.legs ?? []).map((l) => `${l.ledger} ${inr(l.amount)}`).join(", ")} (payee not named in the voucher: read it from the narration)`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
                   )}
                 </div>
               )}

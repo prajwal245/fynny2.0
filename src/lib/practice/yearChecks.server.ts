@@ -2,7 +2,7 @@
  * Runs the year-end checks for one client from the files already on it: the Day Book, the Trial Balance and masters, the GSTR-1 report
  * and the AIS read text. Nothing is uploaded again. A check whose file is not on the client comes back blocked, naming the file.
  */
-import type { Db, FirmContext } from "./db.server";
+import { fetchAll, type Db, type FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
 import { integrityNotes, loadVouchers } from "./reviewChecks.server";
 import { clientGstFiles } from "./gstFiles.server";
@@ -15,24 +15,36 @@ import { dayBookAgainstTrialBalance, entityFromName, readAis, runYearChecks, typ
 
 export interface YearChecksResult { checks: YearCheck[]; from: Record<string, string>; vouchers: number; notes: string[] }
 
-async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<{ months: Gstr1Month[]; name: string } | null> {
-  const { data } = await db.from("ca_document_extractions").select("original_filename, storage_path").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).neq("extract_status", "archived").order("created_at", { ascending: false }).limit(200);
-  const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /gstr[\s_-]?1|sales/i.test(d.original_filename ?? "") && /\.xlsx?$/i.test(d.original_filename ?? ""));
+/** The GSTR-1 behind the sales check: found by what the sheet holds (not by its file name), the most complete one wins, a file that failed to read is never preferred over one that read, and one that covers fewer than 12 months is called partial. */
+async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<{ months: Gstr1Month[]; name: string; partial: string | null } | null> {
+  const docs = await fetchAll<{ original_filename: string | null; storage_path: string | null; extract_status: string | null }>((from, to) =>
+    db.from("ca_document_extractions").select("original_filename, storage_path, extract_status").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).neq("extract_status", "archived").order("created_at", { ascending: false }).range(from, to));
+  const files = docs.filter((d) => d.storage_path && /\.xlsx?$/i.test(d.original_filename ?? ""));
   const XLSX = await import("xlsx");
-  for (const d of docs) {
+  let best: { months: Gstr1Month[]; name: string; failed: boolean } | null = null;
+  for (const d of files) {
     const dl = await db.storage.from(BUCKET).download(d.storage_path!);
     if (dl.error || !dl.data) continue;
     try {
-      const wb = XLSX.read(new Uint8Array(await dl.data.arrayBuffer()), { type: "array", raw: false });
+      const bytes = new Uint8Array(await dl.data.arrayBuffer());
+      const head = XLSX.read(bytes, { type: "array", raw: false, sheetRows: 12 });
+      const peek = detectWorkbook(head.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(head.Sheets[name]!, { header: 1, raw: false, defval: "" }) })));
+      if (peek.kind !== "gstr1_report") continue;
+      const wb = XLSX.read(bytes, { type: "array", raw: false });
       const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" }) }));
       const w = detectWorkbook(sheets);
-      if (w.kind !== "gstr1_report") continue;
       const rows = sheets.find((s) => s.name === w.sheet)!.rows;
       const months = monthsIn(rows).map((month) => { const t = sumInvoices(readPortalReport(rows, { month, kind: "gstr1" }).invoices); return { month, taxable: t.taxable, tax: t.igst + t.cgst + t.sgst + t.cess }; });
-      if (months.length) return { months, name: d.original_filename ?? "GSTR-1" };
+      if (!months.length) continue;
+      const failed = d.extract_status === "failed";
+      const cand = { months, name: d.original_filename ?? "GSTR-1", failed };
+      // A read file beats a failed one; then the one covering more months; ties go to the newest (the list is newest first).
+      if (!best || (best.failed && !failed) || (best.failed === failed && months.length > best.months.length)) best = cand;
     } catch { /* a file that cannot be read is skipped */ }
   }
-  return null;
+  if (!best) return null;
+  const partial = best.failed ? `${best.name} did not read cleanly, so the GSTR-1 side is incomplete. Upload the full-year GSTR-1 again.` : best.months.length < 12 ? `${best.name} covers ${best.months.length} of 12 months, so months it does not hold show as unfiled.` : null;
+  return { months: best.months, name: best.name, partial };
 }
 
 async function aisOf(db: Db, ctx: FirmContext, businessId: string): Promise<{ ais: Ais; name: string } | null> {
@@ -82,6 +94,8 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
     closed_by_journal: src(tbName, dayBook),
   };
   for (const c of checks) c.sources = sources[c.id] ?? [];
+  // A partial GSTR-1 is said to be partial, on the check itself, so a difference caused by missing months is not read as a real one.
+  if (g1?.partial) for (const c of checks) if (c.id === "sales_vs_gstr1") { c.summary = `Partial GSTR-1: ${g1.partial} ${c.summary}`; if (c.status === "clear") c.status = "findings"; }
   // A Day Book that could not be read in full gives no figure: the checks that rest on it say why instead of showing a wrong one.
   if (integrity.problem) {
     for (const c of checks) {

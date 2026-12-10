@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Upload, X, AlertTriangle, FileQuestion } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -58,14 +58,16 @@ async function identify(file: File): Promise<{ kind: Kind; rows?: string[][]; js
 }
 
 /** The return-level GST checks: sales against GSTR-1, GSTR-1 against 3B, ITC available against claimed, and reverse charge. Runs in the browser; nothing is filed. */
-export default function GstReturnsCheck() {
+export default function GstReturnsCheck({ clientId: chosen, onClientChange }: { /** The client already chosen on the GST page; this tab follows it instead of asking again. */ clientId?: string; onClientChange?: (id: string) => void } = {}) {
   const [parts, setParts] = useState<Partial<Record<Kind, { name: string; rows?: string[][]; json?: unknown; months: string[] }>>>({});
   const [month, setMonth] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { clients } = useV2();
-  const [clientId, setClientId] = useState("");
+  const [ownClientId, setOwnClientId] = useState("");
+  const clientId = chosen ?? ownClientId;
+  const setClientId = (id: string) => { setOwnClientId(id); onClientChange?.(id); setTally(null); setGstv(null); };
   const [tally, setTally] = useState<{ sales: ReadInvoices; purchases: ReadInvoices; name: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [gstv, setGstv] = useState<Voucher[] | null>(null);
@@ -119,6 +121,10 @@ export default function GstReturnsCheck() {
       setLoading(false);
     }
   };
+
+  // A client chosen anywhere on the page brings its own books in without a second click.
+  useEffect(() => { if (clientId && month && !tally && !parts.sales) void loadTally(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId, month]);
 
   const model = useMemo(() => {
     const m = month || null;

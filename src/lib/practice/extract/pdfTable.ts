@@ -614,6 +614,9 @@ export function rowsFromPositioned(
       minus = true;
     }
     if (moneyVals.every((v) => v === null)) continue; // not a transaction (a page heading that begins with a date)
+    // Banks print "0.00" in the column a line does not use (Withdrawals 0.00 beside a Deposit of 10,00,000.00). A zero printed
+    // beside a real amount means "nothing in this column"; reading it as the amount drops every deposit to ₹0.
+    if (moneyVals.some((v) => v !== null && v !== 0)) for (let k = 0; k < moneyVals.length; k++) if (moneyVals[k] === 0) moneyVals[k] = null;
     raws.push({
       date: parseDate(dateText),
       desc: joinNarration(parts, wrapWidth),

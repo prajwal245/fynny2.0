@@ -14,6 +14,7 @@
 import { PracticeError } from "./core";
 import {
   adminDb,
+  fetchAll,
   logActivity,
   type Db,
   type FirmContext,
@@ -161,13 +162,9 @@ export async function afterExtraction(
     .eq("id", doc.ca_firm_id)
     .maybeSingle();
   if (firm && firm.auto_recon === false) return [];
-  const { data: dates } = await db
-    .from("ca_txns")
-    .select("txn_date")
-    .eq("extraction_id", doc.id)
-    .limit(5000);
+  const dates = await fetchAll<{ txn_date: string }>((a, b) => db.from("ca_txns").select("txn_date").eq("extraction_id", doc.id).order("id").range(a, b) as never, 20_000);
   // Every month the document covers (a bulk upload can span a whole year).
-  const periods = periodsOf((dates ?? []).map((d) => d.txn_date as string)).slice(0, 12);
+  const periods = periodsOf(dates.map((d) => d.txn_date)).slice(0, 12);
   const results: { period: string; status: string }[] = [];
   for (const period of periods) {
     results.push({ period, status: await chainRecon(db, doc.ca_firm_id, doc.business_id, period) });

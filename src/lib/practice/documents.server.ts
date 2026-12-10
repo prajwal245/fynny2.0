@@ -9,7 +9,7 @@ import { compareOwner, gstinOwnership, judgeOwnership, statementAccount } from "
 import { periodOutsideBooks } from "./extract/registers";
 import { tallyCompanyName, titleCompany } from "./extract/xmlOwner";
 import { tieOut } from "./extract/bankSummary";
-import { checkStatement, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
+import { checkStatement, printedOpeningFromText, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
   PracticeError,
   dedupeKey,
@@ -156,7 +156,7 @@ export async function registerDocument(
       storage_path: input.storage_path,
       classification: side === "bank" ? "bank_statement" : "document",
       confidence: 0,
-      extracted: { source: input.channel },
+      extracted: { source: input.channel, ...(input.side ? { side_by: "person" } : {}) },
       review_state: "pending",
       source_type:
         input.channel === "Manual" ? "upload" : input.channel.toLowerCase(),
@@ -488,6 +488,7 @@ async function processExtractionCore(
       businessId: doc.business_id,
       clientName: clientRow?.client_name ?? null,
       clientGstin: (clientRow as { gstin?: string | null } | null)?.gstin ?? null,
+      sideLocked: (doc.extracted as { side_by?: string } | null)?.side_by === "person",
     },
     {
       // Returns, challans, registers and tax records hold no bank lines: they are never worth a 50-second AI read that can run into the server limit.
@@ -553,7 +554,15 @@ async function processExtractionCore(
     // The content decides: a Tally ledger is the books even when its name says "bank".
     side = outcome.side;
     await db.from("ca_document_extractions").update({ side, classification: "document" }).eq("id", doc.id);
-    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} has Tally voucher columns, so it was filed as Books.`);
+    await logActivity(
+      db,
+      doc.ca_firm_id,
+      doc.business_id,
+      "extract",
+      side === "bank"
+        ? `${filename} is a bank statement (its running balance follows line by line), so it was filed as Bank.`
+        : `${filename} has Tally voucher columns, so it was filed as Books.`,
+    );
   }
   if (outcome.register) {
     // A register is summarised, not reconciled: no transactions, nothing to review.
@@ -656,19 +665,23 @@ async function processExtractionCore(
     const usable = rows.filter((r) => r.date && r.amount && r.direction);
     const check = checkStatement(
       usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
+      { printedOpening: printedOpeningFromText(outcome.sourceText) },
     );
     let overlap: Overlap | null = null;
     if (check.first && check.last) {
-      const { data: earlier } = await db
-        .from("ca_txns")
-        .select("txn_date, amount, direction, balance")
-        .eq("ca_firm_id", doc.ca_firm_id)
-        .eq("business_id", doc.business_id)
-        .eq("side", "bank")
-        .neq("extraction_id", doc.id)
-        .gte("txn_date", check.first)
-        .lte("txn_date", check.last)
-        .limit(20000);
+      const earlier = await fetchAll<{ txn_date: string; amount: number | string; direction: "in" | "out"; balance: number | string | null }>((a, b) =>
+        db
+          .from("ca_txns")
+          .select("txn_date, amount, direction, balance")
+          .eq("ca_firm_id", doc.ca_firm_id)
+          .eq("business_id", doc.business_id)
+          .eq("side", "bank")
+          .neq("extraction_id", doc.id)
+          .gte("txn_date", check.first!)
+          .lte("txn_date", check.last!)
+          .order("id")
+          .range(a, b) as never,
+      );
       overlap = findOverlap(
         usable.map((r) => ({ date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
         ((earlier ?? []) as { txn_date: string; amount: number | string; direction: "in" | "out"; balance: number | string | null }[]).map((e) => ({
@@ -805,8 +818,8 @@ async function processExtractionCore(
   const alreadyStored = new Set<string>();
   let reReadSkipped = 0;
   {
-    const { data: kept } = await db.from("ca_txns").select("txn_date, direction, amount, balance").eq("extraction_id", doc.id).limit(50_000);
-    for (const k of (kept ?? []) as { txn_date: string; direction: string; amount: number; balance: number | null }[]) {
+    const kept = await fetchAll<{ txn_date: string; direction: string; amount: number; balance: number | null }>((a, b) => db.from("ca_txns").select("txn_date, direction, amount, balance").eq("extraction_id", doc.id).order("id").range(a, b) as never, 50_000);
+    for (const k of kept as { txn_date: string; direction: string; amount: number; balance: number | null }[]) {
       const key = sameLine(k);
       if (key) alreadyStored.add(key);
     }
@@ -1084,8 +1097,8 @@ async function processExtractionCore(
  * lines go with them, so a deleted voucher leaves no stale book line and no false exception behind.
  */
 export async function dropSyncedBooks(db: Db, extractionId: string, system = "Tally"): Promise<{ removed: number; reopened: number }> {
-  const { data: lines } = await db.from("ca_txns").select("id").eq("extraction_id", extractionId).eq("side", "books").limit(50_000);
-  const ids = ((lines ?? []) as { id: string }[]).map((l) => l.id);
+  const lines = await fetchAll<{ id: string }>((a, b) => db.from("ca_txns").select("id").eq("extraction_id", extractionId).eq("side", "books").order("id").range(a, b) as never, 50_000);
+  const ids = lines.map((l) => l.id);
   if (!ids.length) return { removed: 0, reopened: 0 };
   const banks = new Set<string>();
   const now = new Date().toISOString();
@@ -1114,8 +1127,7 @@ export async function removeDocument(db: Db, ctx: FirmContext, extractionId: str
   if (!doc) throw new PracticeError("not_found", "File not found.");
   const filename = String(doc.original_filename ?? "this file");
   if (doc.side === "bank" && !(await import("./db.server")).canSignOff(ctx)) throw new PracticeError("forbidden", "Only a partner can remove a bank statement. A books file can be removed by anyone on the team.");
-  const { data: lineRows } = await db.from("ca_txns").select("id, side").eq("extraction_id", extractionId).limit(50_000);
-  const lines = (lineRows ?? []) as { id: string; side: string }[];
+  const lines = await fetchAll<{ id: string; side: string }>((a, b) => db.from("ca_txns").select("id, side").eq("extraction_id", extractionId).order("id").range(a, b) as never, 50_000);
   const ids = lines.map((l) => l.id);
   const now = new Date().toISOString();
   let reversed = 0;
@@ -1178,12 +1190,8 @@ async function autoResolveChases(
     .order("created_at", { ascending: true });
   if (!openAll?.length) return;
   // A chase for a named month closes only when this document covers that month.
-  const { data: dates } = await db
-    .from("ca_txns")
-    .select("txn_date")
-    .eq("extraction_id", doc.id)
-    .limit(5000);
-  const covered = new Set(periodsOf((dates ?? []).map((d) => d.txn_date as string)));
+  const dates = await fetchAll<{ txn_date: string }>((a, b) => db.from("ca_txns").select("txn_date").eq("extraction_id", doc.id).order("id").range(a, b) as never, 20_000);
+  const covered = new Set(periodsOf(dates.map((d) => d.txn_date)));
   const open = openAll.filter((r) => {
     if (r.id === doc.request_id) return true;
     if (!r.period) return true;
@@ -1293,31 +1301,35 @@ export async function assignDocument(
 ) {
   const { data: doc } = await db
     .from("ca_document_extractions")
-    .select("id, business_id, source_type, gmail_sender_email, gmail_match_method")
+    .select("id, business_id, side, extracted, source_type, gmail_sender_email, gmail_match_method, row_count")
     .eq("id", extractionId)
     .eq("ca_firm_id", ctx.firmId)
     .maybeSingle();
   if (!doc) throw new PracticeError("not_found", "Document not found.");
+  const clientChanged = doc.business_id !== businessId;
+  const sideChanged = Boolean(side) && side !== doc.side;
   const { count: matched } = await db
     .from("ca_txns")
     .select("id", { count: "exact", head: true })
     .eq("extraction_id", extractionId)
     .neq("match_status", "unmatched");
-  if (matched && doc.business_id !== businessId)
+  if (matched && (clientChanged || sideChanged))
     throw new PracticeError(
       "conflict",
-      "This document already has reconciled transactions. Reverse those matches before moving it.",
+      `This document already has reconciled transactions. Reverse those matches before moving it ${clientChanged ? "to another client" : "to the other side"}.`,
     );
-  // Confirmed review rows carry the old client; re-extraction recreates them under the new one.
-  if (doc.business_id !== businessId) {
+  // Rows read under the old client or the old side belong to neither any more. They are removed so the re-read starts clean: left in
+  // place they are counted as "duplicates skipped" against themselves, and the file would stay exactly where it was.
+  if (clientChanged || sideChanged) {
     await db.from("ca_txns").delete().eq("extraction_id", extractionId);
     await db.from("ca_review_items").delete().eq("extraction_id", extractionId);
   }
+  const extracted = { ...((doc.extracted as Record<string, unknown> | null) ?? {}), ...(side ? { side_by: "person" } : {}) };
   await db
     .from("ca_document_extractions")
     .update({
       business_id: businessId,
-      ...(side ? { side } : {}),
+      ...(side ? { side, classification: side === "bank" ? "bank_statement" : "document", extracted } : {}),
       extract_status: "queued",
       extract_attempts: 0,
       extract_next_attempt_at: null,
@@ -1325,8 +1337,14 @@ export async function assignDocument(
     })
     .eq("id", extractionId);
   if (doc.source_type === "gmail" && doc.gmail_sender_email) await learnSender(db, ctx, String(doc.gmail_sender_email), businessId, String(doc.gmail_match_method ?? ""));
+  // A big file (a half-year Day Book, a year of bank lines) read again inside this one request can outlast the server's time limit and be left "Failed"
+  // although every check ran. It is queued instead: the background reader takes it, with retries, and the screen shows it as being read.
+  if (Number(doc.row_count ?? 0) > LARGE_REREAD_ROWS)
+    return { status: "processing" as const, txns: 0, review: 0, duplicates: 0 };
   return processExtraction(db, extractionId, { trigger: "user", userId: ctx.userId });
 }
+
+const LARGE_REREAD_ROWS = 600;
 
 /**
  * A person filed a Gmail document under a client: the next email from that

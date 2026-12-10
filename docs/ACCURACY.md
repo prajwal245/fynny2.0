@@ -44,3 +44,7 @@ The promise is **no silent errors**: every number FynHelp shows or writes is eit
 7. A month's voucher count and the ledger totals match Tally's own screens.
 
 Until these are done, describe writing to Tally as "built, verified against real Tally files, pending live proof", not as proven.
+
+## Added after the wider test (Dec 2026)
+
+See `docs/QA_ROUND_WIDER_TEST_DEC_2026.md`. Short form: a printed `0.00` is an empty column; opening and brought-forward lines are not transactions and the printed opening is checked; a file's side is proved by its content, and a person's choice wins; no read goes past 1,000 rows without `fetchAll`; the recon counters add up on one screen; a check that cannot judge says "Cannot judge" and a partial file is called partial; every upload leaves a visible row.

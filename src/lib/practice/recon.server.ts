@@ -108,17 +108,20 @@ async function loadScope(
 async function chequeContext(db: Db, firmId: string, businessId: string, period: Period): Promise<TxnRow[]> {
   const from = new Date(`${period.start}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 45);
-  const { data } = await db
-    .from("ca_txns")
-    .select(TXN_COLS)
-    .eq("ca_firm_id", firmId)
-    .eq("business_id", businessId)
-    .eq("side", "bank")
-    .eq("match_status", "matched")
-    .gte("txn_date", from.toISOString().slice(0, 10))
-    .lte("txn_date", period.end)
-    .limit(2000);
-  return ((data ?? []) as TxnRow[]).map(num);
+  const data = await fetchAll<TxnRow>((a, b) =>
+    db
+      .from("ca_txns")
+      .select(TXN_COLS)
+      .eq("ca_firm_id", firmId)
+      .eq("business_id", businessId)
+      .eq("side", "bank")
+      .eq("match_status", "matched")
+      .gte("txn_date", from.toISOString().slice(0, 10))
+      .lte("txn_date", period.end)
+      .order("id")
+      .range(a, b) as never,
+  );
+  return data.map(num);
 }
 
 export interface ReconSummary {
@@ -165,15 +168,18 @@ function reconMessage(written: number, open: number, already: number, byStage: R
 export async function resetAutoMatches(db: Db, ctx: FirmContext, businessId: string, periodInput: string | { start: string; end: string }): Promise<{ reopened: number }> {
   await assertClient(db, ctx, businessId);
   const period = parsePeriod(periodInput);
-  const { data: matches } = await db
-    .from("ca_recon_matches")
-    .select("id, bank_txn_id, book_txn_ids, match_stage")
-    .eq("ca_firm_id", ctx.firmId)
-    .eq("business_id", businessId)
-    .lte("period_start", period.end)
-    .gte("period_end", period.start)
-    .limit(5000);
-  const auto = ((matches ?? []) as { id: string; bank_txn_id: string; book_txn_ids: string[] | null; match_stage: string }[]).filter((m) => m.match_stage !== "manual");
+  const matches = await fetchAll<{ id: string; bank_txn_id: string; book_txn_ids: string[] | null; match_stage: string }>((a, b) =>
+    db
+      .from("ca_recon_matches")
+      .select("id, bank_txn_id, book_txn_ids, match_stage")
+      .eq("ca_firm_id", ctx.firmId)
+      .eq("business_id", businessId)
+      .lte("period_start", period.end)
+      .gte("period_end", period.start)
+      .order("id")
+      .range(a, b) as never,
+  );
+  const auto = (matches as { id: string; bank_txn_id: string; book_txn_ids: string[] | null; match_stage: string }[]).filter((m) => m.match_stage !== "manual");
   const ids = [...new Set(auto.flatMap((m) => [m.bank_txn_id, ...(m.book_txn_ids ?? [])]))];
   let reopened = 0;
   for (let i = 0; i < ids.length; i += 300) {
@@ -183,16 +189,19 @@ export async function resetAutoMatches(db: Db, ctx: FirmContext, businessId: str
   const matchIds = auto.map((m) => m.id);
   for (let i = 0; i < matchIds.length; i += 300) await db.from("ca_recon_matches").delete().in("id", matchIds.slice(i, i + 300));
   // Automatic set-asides in the period.
-  const { data: aside } = await db
-    .from("ca_txns")
-    .select("id, recon_tag")
-    .eq("ca_firm_id", ctx.firmId)
-    .eq("business_id", businessId)
-    .eq("match_status", "ignored")
-    .gte("txn_date", shiftDay(period.start, -2))
-    .lte("txn_date", shiftDay(period.end, 2))
-    .limit(5000);
-  const asideIds = ((aside ?? []) as { id: string; recon_tag: string | null }[]).filter((r) => r.recon_tag && (r.recon_tag.startsWith(OWN_TAG) || r.recon_tag.startsWith(REV_TAG) || r.recon_tag === AWAIT_TAG)).map((r) => r.id);
+  const aside = await fetchAll<{ id: string; recon_tag: string | null }>((a, b) =>
+    db
+      .from("ca_txns")
+      .select("id, recon_tag")
+      .eq("ca_firm_id", ctx.firmId)
+      .eq("business_id", businessId)
+      .eq("match_status", "ignored")
+      .gte("txn_date", shiftDay(period.start, -2))
+      .lte("txn_date", shiftDay(period.end, 2))
+      .order("id")
+      .range(a, b) as never,
+  );
+  const asideIds = (aside as { id: string; recon_tag: string | null }[]).filter((r) => r.recon_tag && (r.recon_tag.startsWith(OWN_TAG) || r.recon_tag.startsWith(REV_TAG) || r.recon_tag === AWAIT_TAG)).map((r) => r.id);
   for (let i = 0; i < asideIds.length; i += 300) {
     const { data } = await db.from("ca_txns").update({ match_status: "unmatched", recon_tag: null }).in("id", asideIds.slice(i, i + 300)).select("id");
     reopened += data?.length ?? 0;
@@ -612,6 +621,74 @@ export interface StatementAccount {
 
 /** Every bank statement of the client with its account. Where an old upload lacked it, what was found is saved, so this heals once. */
 export async function loadStatementAccounts(db: Db, firmId: string, businessId: string): Promise<StatementAccount[]> {
+  return withAccountAliases(db, firmId, businessId, await readStatementAccounts(db, firmId, businessId));
+}
+
+/**
+ * A statement whose account number could not be read, or was read wrongly (a CIF or MICR number taken for the account), would leave
+ * every book entry of its bank ledger "waiting for a statement" and match nothing. The evidence settles it: when at least 80% of the
+ * statement's lines have a book line with the same date, direction and amount on ONE ledger account that no statement claims, the
+ * statement is that account. Never overrides a tail that matches a ledger; only fills a gap.
+ */
+export function aliasStatementAccounts(
+  statements: { id: string; tail: string | null; lines: string[] }[],
+  bookGroups: Map<string, string[]>,
+): Map<string, string> {
+  const claimed = new Set(statements.map((x) => x.tail).filter((t): t is string => Boolean(t) && bookGroups.has(t!)));
+  const out = new Map<string, string>();
+  for (const st of statements) {
+    if (st.tail && bookGroups.has(st.tail)) continue; // already agrees with a ledger
+    if (st.lines.length < 3) continue;
+    let best: { tail: string; share: number } | null = null;
+    for (const [tail, keys] of bookGroups) {
+      if (claimed.has(tail)) continue;
+      const pool = new Map<string, number>();
+      for (const k of keys) pool.set(k, (pool.get(k) ?? 0) + 1);
+      let hit = 0;
+      for (const k of st.lines) {
+        const n = pool.get(k) ?? 0;
+        if (n > 0) {
+          hit++;
+          pool.set(k, n - 1);
+        }
+      }
+      const share = hit / st.lines.length;
+      if (share >= 0.8 && (!best || share > best.share)) best = { tail, share };
+    }
+    if (best) {
+      out.set(st.id, best.tail);
+      claimed.add(best.tail);
+    }
+  }
+  return out;
+}
+
+async function withAccountAliases(db: Db, firmId: string, businessId: string, accounts: StatementAccount[]): Promise<StatementAccount[]> {
+  try {
+    if (!accounts.length) return accounts;
+    const bookRows = await fetchAll<{ txn_date: string; amount: number; direction: string; description: string | null }>((a, b) => db.from("ca_txns").select("txn_date, amount, direction, description").eq("ca_firm_id", firmId).eq("business_id", businessId).eq("side", "books").order("id").range(a, b) as never, 50_000);
+    const keyOf = (r: { txn_date: unknown; amount: unknown; direction: unknown }) => `${String(r.txn_date).slice(0, 10)}|${r.direction}|${Math.round(Number(r.amount) * 100)}`;
+    const groups = new Map<string, string[]>();
+    for (const r of (bookRows ?? []) as { txn_date: string; amount: number; direction: string; description: string | null }[]) {
+      const t = ledgerTail(r.description);
+      if (t) (groups.get(t) ?? groups.set(t, []).get(t)!).push(keyOf(r));
+    }
+    if (!groups.size) return accounts;
+    const open = accounts.filter((a) => !a.tail || !groups.has(a.tail));
+    if (!open.length) return accounts;
+    const stmts: { id: string; tail: string | null; lines: string[] }[] = [];
+    for (const a of open) {
+      const data = await fetchAll<{ txn_date: string; amount: number; direction: string }>((x, y) => db.from("ca_txns").select("txn_date, amount, direction").eq("extraction_id", a.id).order("id").range(x, y) as never);
+      stmts.push({ id: a.id, tail: a.tail, lines: data.map(keyOf) });
+    }
+    const alias = aliasStatementAccounts(stmts, groups);
+    return accounts.map((a) => (alias.has(a.id) ? { ...a, tail: alias.get(a.id)! } : a));
+  } catch {
+    return accounts; // the evidence is a help, never a reason to stop a run
+  }
+}
+
+async function readStatementAccounts(db: Db, firmId: string, businessId: string): Promise<StatementAccount[]> {
   const { data } = await db
     .from("ca_document_extractions")
     .select("id, original_filename, acct:extracted->>account_no, preview:extracted->>text_preview, first:extracted->statement_check->>first, last:extracted->statement_check->>last, pfrom:extracted->statement_period->>from, pto:extracted->statement_period->>to")

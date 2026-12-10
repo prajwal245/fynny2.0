@@ -207,7 +207,7 @@ export default function GstPage() {
       <div>
         <PageHeader title="GST reconciliation" subtitle="Check your sales against GSTR-1, GSTR-1 against GSTR-3B, the credit claimed against GSTR-2B, and reverse charge. Nothing is filed or changed." />
         {modeTabs}
-        <GstReturnsCheck />
+        <GstReturnsCheck clientId={clientId} onClientChange={setClientId} />
       </div>
     );
   return (

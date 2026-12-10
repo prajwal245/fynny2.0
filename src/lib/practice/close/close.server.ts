@@ -6,7 +6,7 @@
  * Reads are tolerant: a table that is missing leaves that part empty and says so, never a made-up zero that looks like a pass.
  */
 import type { Db, FirmContext } from "../db.server";
-import { logActivity } from "../db.server";
+import { fetchAll, logActivity } from "../db.server";
 import { PracticeError, parsePeriod } from "../core";
 import { verificationOf, countsAsVerified, type StatementCheckLike, type Verification } from "../statementVerification";
 import { isExplained } from "../exceptionKinds";
@@ -62,33 +62,45 @@ async function safe(run: () => PromiseLike<{ data: Row[] | null; error: { messag
   }
 }
 
+/** Like safe(), but reads every page (a response is capped at 1,000 rows however high the limit, so a large firm's month was cut short). */
+async function paged(build: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: { message: string } | null }>) {
+  return safe(async () => {
+    try {
+      return { data: await fetchAll<Row>(build, 20_000), error: null };
+    } catch (e) {
+      return { data: null, error: { message: (e as Error).message } };
+    }
+  });
+}
+
 /** The close of every client of the firm for one month ("2026-10"). */
 export async function portfolioClose(db: Db, ctx: FirmContext, periodKey: string, onlyBusiness?: string): Promise<ClientClose[]> {
   const p = parsePeriod(periodKey);
   const f = ctx.firmId;
   const clientsQ = db.from("ca_clients").select("business_id, client_name, client_status").eq("ca_firm_id", f);
-  const clients = await safe(() => (onlyBusiness ? clientsQ.eq("business_id", onlyBusiness) : clientsQ).limit(2000));
+  const clients = await paged((a, b) => (onlyBusiness ? clientsQ.eq("business_id", onlyBusiness) : clientsQ).order("id").range(a, b));
   const live = clients.data.filter((c) => c.business_id && c.client_status !== "archived");
   const ids = new Set(live.map((c) => String(c.business_id)));
 
   const [reqs, docs, runs, excs, reports, steps] = await Promise.all([
-    safe(() => db.from("ca_client_document_requirements").select("id, business_id, label, account_tail").eq("ca_firm_id", f).eq("is_active", true).limit(5000)),
-    safe(() =>
+    paged((a, b) => db.from("ca_client_document_requirements").select("id, business_id, label, account_tail").eq("ca_firm_id", f).eq("is_active", true).order("id").range(a, b)),
+    paged((a, b) =>
       db
         .from("ca_document_extractions")
         .select("id, business_id, original_filename, cls:classification, rk:extracted->register->>kind, sc:extracted->statement_check, sp:extracted->statement_period, acct:extracted->>account_no")
         .eq("ca_firm_id", f)
         .eq("side", "bank")
-        .limit(5000),
+        .order("id")
+        .range(a, b),
     ),
-    safe(() => db.from("ca_recon_runs").select("business_id, total_items, period, recon_type").eq("ca_firm_id", f).eq("period", p.label).limit(5000)),
-    safe(() => db.from("ca_exceptions").select("business_id, status, work_status, txn_id, txn_side, candidates").eq("ca_firm_id", f).eq("status", "open").gte("period_start", p.start).lte("period_end", p.end).limit(20000)),
-    safe(() => db.from("ca_reports_log").select("business_id, signed_off_at, signed_off_by").eq("ca_firm_id", f).eq("period", p.label).limit(5000)),
-    safe(() => db.from("ca_close_steps").select("business_id, step_key, confirmed_by_name, confirmed_at, note").eq("ca_firm_id", f).eq("period", p.key).limit(20000)),
+    paged((a, b) => db.from("ca_recon_runs").select("business_id, total_items, period, recon_type").eq("ca_firm_id", f).eq("period", p.label).order("id").range(a, b)),
+    paged((a, b) => db.from("ca_exceptions").select("business_id, status, work_status, txn_id, txn_side, candidates").eq("ca_firm_id", f).eq("status", "open").gte("period_start", p.start).lte("period_end", p.end).order("id").range(a, b)),
+    paged((a, b) => db.from("ca_reports_log").select("business_id, signed_off_at, signed_off_by").eq("ca_firm_id", f).eq("period", p.label).order("id").range(a, b)),
+    paged((a, b) => db.from("ca_close_steps").select("business_id, step_key, confirmed_by_name, confirmed_at, note").eq("ca_firm_id", f).eq("period", p.key).order("id").range(a, b)),
   ]);
   // Exceptions without the team-work column still count; they are just not "explained".
   let excRows = excs.data;
-  if (excs.error && /work_status/.test(excs.error)) excRows = (await safe(() => db.from("ca_exceptions").select("business_id, status, txn_id, txn_side, candidates").eq("ca_firm_id", f).eq("status", "open").gte("period_start", p.start).lte("period_end", p.end).limit(20000))).data;
+  if (excs.error && /work_status/.test(excs.error)) excRows = (await paged((a, b) => db.from("ca_exceptions").select("business_id, status, txn_id, txn_side, candidates").eq("ca_firm_id", f).eq("status", "open").gte("period_start", p.start).lte("period_end", p.end).order("id").range(a, b))).data;
 
   const group = <T extends Row>(rows: T[]) => {
     const m = new Map<string, T[]>();

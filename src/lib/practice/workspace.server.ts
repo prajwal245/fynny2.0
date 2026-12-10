@@ -60,6 +60,23 @@ function chaseStatus(r: {
   return (r.chaser_count ?? 0) > 0 ? "Following Up" : "Open";
 }
 
+const EXC_COLS = "id, business_id, reason_code, description, detail, amount, status, candidates, txn_id, txn_side, stage_reached, created_at, ca_txns(txn_date, direction, description, counterparty, category)";
+
+const excQuery = (db: Db, firmId: string) => db.from("ca_exceptions").select(EXC_COLS).eq("ca_firm_id", firmId);
+type ExcRow = NonNullable<Awaited<ReturnType<ReturnType<typeof excQuery>["limit"]>>["data"]>[number];
+
+/** All open exceptions, paged, and the most recent 500 that are closed; the same shape a single capped query returned. */
+async function loadExceptionFeed(db: Db, firmId: string): Promise<{ data: ExcRow[] | null; error: { message: string } | null }> {
+  try {
+    const open = await fetchAll<ExcRow>((a, b) => excQuery(db, firmId).eq("status", "open").order("created_at", { ascending: false }).order("id").range(a, b) as never, 20_000);
+    const closed = await excQuery(db, firmId).neq("status", "open").order("created_at", { ascending: false }).limit(500);
+    return { data: [...open, ...((closed.data ?? []) as ExcRow[])], error: closed.error };
+  } catch (e) {
+    return { data: null, error: { message: (e as Error).message } };
+  }
+}
+
+
 /** What the intake gate finds wrong with a file, from the facts kept at arrival and the start of its text. Nothing for a file with no facts (an older upload). */
 export function intakeIssuesFor(
   r: { original_filename: string | null; extract_status: string | null; classification?: string | null },
@@ -175,14 +192,9 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
         .eq("ca_firm_id", f)
         .order("created_at", { ascending: false })
         .limit(1000),
-      db
-        .from("ca_exceptions")
-        .select(
-          "id, business_id, reason_code, description, detail, amount, status, candidates, txn_id, txn_side, stage_reached, created_at, ca_txns(txn_date, direction, description, counterparty, category)",
-        )
-        .eq("ca_firm_id", f)
-        .order("created_at", { ascending: false })
-        .limit(1000),
+      // Every OPEN exception, in pages (a response is capped at 1,000 rows, and a busy firm has more open at once; a screen that showed only
+      // the newest 1,000 said "0 open exceptions" for a month whose lines were all marked Exception), plus the latest closed ones for history.
+      loadExceptionFeed(db, f),
       db
         .from("ca_reports_log")
         .select(
@@ -434,18 +446,17 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
   const exTxnIds = (eRes.data ?? []).map((r) => r.txn_id).filter((x): x is string => Boolean(x));
   const sentTxn = new Set<string>();
   for (let i = 0; i < exTxnIds.length; i += 200) {
-    const { data: sent } = await db.from("ca_tally_postings").select("txn_id").in("txn_id", exTxnIds.slice(i, i + 200)).in("status", ["queued", "sent", "posted"]);
+    const { data: sent } = await db.from("ca_tally_postings").select("txn_id").in("txn_id", exTxnIds.slice(i, i + 200)).in("status", ["queued", "sent", "posted", "manual"]);
     for (const p of (sent ?? []) as { txn_id: string }[]) sentTxn.add(p.txn_id);
   }
   // Who is handling each exception. Read apart from the main list, so a database that has not had the team-work change yet still loads.
   const workById = new Map<string, { owner_id: string | null; work_status: string | null; due_date: string | null; remark: string | null; review_state: string | null; reviewer_id: string | null; updated_at: string | null }>();
   {
-    const w = await db
-      .from("ca_exceptions")
-      .select("id, owner_id, work_status, due_date, remark, review_state, reviewer_id, updated_at")
-      .eq("ca_firm_id", f)
-      .order("created_at", { ascending: false })
-      .limit(1000);
+    const w = await Promise.resolve(
+      fetchAll<{ id: string; owner_id: string | null; work_status: string | null; due_date: string | null; remark: string | null; review_state: string | null; reviewer_id: string | null; updated_at: string | null }>((a, b) =>
+        db.from("ca_exceptions").select("id, owner_id, work_status, due_date, remark, review_state, reviewer_id, updated_at").eq("ca_firm_id", f).order("id").range(a, b) as never,
+      ),
+    ).then((data) => ({ data, error: null as null })).catch(() => ({ data: null, error: { message: "failed" } }));
     if (!w.error) for (const r of (w.data ?? []) as { id: string; owner_id: string | null; work_status: string | null; due_date: string | null; remark: string | null; review_state: string | null; reviewer_id: string | null; updated_at: string | null }[]) workById.set(r.id, r);
   }
   const exceptions = (eRes.data ?? []).map((r) => {
@@ -801,17 +812,9 @@ async function staleReportIds(db: Db, firmId: string, rows: ReportRow[]): Promis
     [...byBiz.entries()].map(async ([biz, list]) => {
       const from = list.reduce((m, r) => (r.period_start! < m ? r.period_start! : m), list[0].period_start!);
       const to = list.reduce((m, r) => (r.period_end! > m ? r.period_end! : m), list[0].period_end!);
-      const { data } = await db
-        .from("ca_txns")
-        .select("id, amount, txn_date, direction")
-        .eq("ca_firm_id", firmId)
-        .eq("business_id", biz)
-        .eq("side", "bank")
-        .eq("match_status", "matched")
-        .gte("txn_date", from)
-        .lte("txn_date", to)
-        .limit(20000);
-      const lines = data ?? [];
+      const lines = await fetchAll<{ id: string; amount: number; txn_date: string; direction: string }>((a, b) =>
+        db.from("ca_txns").select("id, amount, txn_date, direction").eq("ca_firm_id", firmId).eq("business_id", biz).eq("side", "bank").eq("match_status", "matched").gte("txn_date", from).lte("txn_date", to).order("id").range(a, b) as never,
+      );
       for (const r of list) {
         const inPeriod = lines.filter((t) => String(t.txn_date) >= r.period_start! && String(t.txn_date) <= r.period_end!);
         const hash = await sha256Hex(

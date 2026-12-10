@@ -185,7 +185,7 @@ export function aisVsBooks(vouchers: Voucher[], ais: Ais | null, tdsInBooks: num
 
 export type Entity = "company" | "llp" | "partnership" | "proprietorship" | "trust" | "unknown";
 const ENTITY_WORDS: [Entity, RegExp][] = [
-  ["company", /share capital|equity share|securities premium|director'?s? (loan|remuneration)|\bpvt\b|private limited/i],
+  ["company", /share capital|equity share|securities premium|director'?s? (loan|remuneration)/i],
   ["partnership", /partner'?s?'? (capital|current)|capital.*partner|partner'?s? (salary|interest)|interest to partner/i],
   ["proprietorship", /proprietor|owner'?s? capital|drawings?\b/i],
 ];
@@ -212,8 +212,12 @@ export function entityFromName(clientName: string | null | undefined, declared?:
 }
 
 /** Ledger names against the entity type: capital ledgers that do not belong to it, ones that should exist and do not, duplicates and unmapped ledgers. */
-export function chartReview(ledgers: { name: string; group?: string | null }[], entity: Entity, complete = true): YearCheck {
+export function chartReview(allLedgers: { name: string; group?: string | null }[], entity: Entity, complete = true): YearCheck {
   const label = "Chart of accounts and entity type";
+  // A customer or supplier called "X Pvt Ltd" says nothing about the client's own constitution: judge capital only from ledgers that are not parties.
+  const PARTY_GROUP = /sundry|debtor|creditor|customer|supplier|vendor/i;
+  const ledgers = allLedgers.filter((l) => !PARTY_GROUP.test(l.group ?? ""));
+  if (!allLedgers.length) return blocked("chart_of_accounts", label, ["the Day Book or the Trial Balance"]);
   if (!ledgers.length) return blocked("chart_of_accounts", label, ["the Day Book or the Trial Balance"]);
   const rows: YearRow[] = [];
   const has = (re: RegExp) => ledgers.some((l) => re.test(l.name) || re.test(l.group ?? ""));

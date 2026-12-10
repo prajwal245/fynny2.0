@@ -17,9 +17,13 @@ describe("the Tally tables the code needs", () => {
     expect(sql.match(/NOTIFY pgrst, 'reload schema'/g)?.length).toBeGreaterThanOrEqual(2);
     expect(sql).toMatch(/DROP NOT NULL/);
   });
-  it("the second repair lists the same columns as the code", () => {
-    const repair = readFileSync(`${dir}/20261111120000_tally_tables_repair_2.sql`, "utf8");
-    for (const cols of Object.values(TALLY_SCHEMA)) for (const c of cols) expect(repair).toContain(`'${c}'`);
+  it("the second repair lists the same columns as the code, except columns added by a later Tally migration", () => {
+    const repairFile = "20261111120000_tally_tables_repair_2.sql";
+    const repair = readFileSync(`${dir}/${repairFile}`, "utf8");
+    // A migration that has run is never edited. A column added afterwards is created by a later Tally migration (nullable or defaulted,
+    // so it needs no repair), and must be named there.
+    const later = readdirSync(dir).filter((f) => /tally/i.test(f) && f > repairFile).map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n");
+    for (const cols of Object.values(TALLY_SCHEMA)) for (const c of cols) expect(repair.includes(`'${c}'`) || new RegExp(`ADD COLUMN IF NOT EXISTS ${c}\\b`).test(later), `${c} is in neither the second repair nor a later migration`).toBe(true);
   });
 });
 

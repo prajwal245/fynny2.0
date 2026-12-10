@@ -103,6 +103,8 @@ function fakeDb(tables: Record<string, Row[]>) {
     q["in"] = (k: string, vs: unknown[]) => ((rows = rows.filter((r) => vs.includes(r[k]))), q);
     q["overlaps"] = (k: string, vs: string[]) => ((rows = rows.filter((r) => (r[k] as string[]).some((x) => vs.includes(x)))), q);
     q["limit"] = () => q;
+    q["order"] = () => q;
+    q["range"] = () => q;
     q["update"] = (p: Row) => ((op = "update"), (patch = p), q);
     q["delete"] = () => ((op = "delete"), q);
     q["maybeSingle"] = async () => ({ data: run()[0] ?? null, error: null });

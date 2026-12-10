@@ -77,3 +77,17 @@ describe("a hand-off", () => {
     expect(h.now).toMatch(/call/i);
   });
 });
+
+describe("Tally automation actions", () => {
+  const tally = ACTIONS.filter((a) => a.id.startsWith("tally_"));
+  it("classifies every Tally action, and gates the ones that cannot be undone", () => {
+    expect(tally.map((a) => a.id)).toEqual(
+      expect.arrayContaining(["tally_period_override", "tally_year_confirm", "tally_recheck", "tally_manual_export", "tally_auto_retry", "tally_agent_notice", "tally_settle_manual"]),
+    );
+    expect(riskOf("tally_period_override")).toMatchObject({ reversible: false, gate: "confirm" });
+  });
+  it("lets the agent act on its own only where it writes nothing into Tally", () => {
+    for (const id of ["tally_agent_notice", "tally_settle_manual", "tally_auto_retry", "tally_manual_export"]) expect(riskOf(id).gate, id).toBe("light");
+    expect(needsPause("books_post")).toBe(true);
+  });
+});

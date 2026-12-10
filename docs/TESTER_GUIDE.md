@@ -53,6 +53,13 @@ Open the upload link from a reminder on your **phone**.
 ## 6. Credits (when asked)
 Test accounts are not charged, so you will see **Test account: not charged** in Settings → Billing. The founder will run paid-path tests on a separate test link.
 
+## 6a. Checks added after the wider test (Dec 2026)
+
+- Upload one statement per bank, then check: lines read equals lines in the PDF, opening equals the printed B/F, deposits show amounts, and the file is on the **Bank** side.
+- On the client workspace the line under the counters must add up: matched + set aside + left = total, on each side.
+- Upload a zero-byte file, and a file already filed under another client: each must show a row with the reason.
+- GST: the credit and cash ledger tabs need the portal's electronic ledgers; ITC vs GSTR-2B must say "Cannot judge" if the 2B column is empty.
+
 ## 7. If something looks wrong
 1. Take a screenshot.
 2. Write: what you did, what you expected, what happened, the time, and which browser/phone.

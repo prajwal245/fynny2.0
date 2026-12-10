@@ -22,11 +22,14 @@ export function messageOf(e: unknown): string {
 const PAUSES = [800, 2000, 4500];
 
 /** Resolves the workspace, null when there is truly no firm, or throws Unauthorized (sign in again) / WorkspaceUnavailable (retry screen). */
-export async function loadWorkspaceWithRetry<T>(load: () => Promise<T>, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<T | null> {
+export async function loadWorkspaceWithRetry<T>(load: () => Promise<T>, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), attemptMs = 15_000): Promise<T | null> {
   let last: unknown;
   for (let i = 0; i <= PAUSES.length; i++) {
     try {
-      return await load();
+      // One call that never answers (a gateway holding it until a 504) must not hold the screen on "Opening your practice": each try is bounded.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The server took too long to answer.")), attemptMs); });
+      try { return await Promise.race([load(), limit]); } finally { if (timer) clearTimeout(timer); }
     } catch (e) {
       const m = messageOf(e);
       if (/Create your practice first/i.test(m)) return null;

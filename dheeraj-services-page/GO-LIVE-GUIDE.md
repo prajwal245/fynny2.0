@@ -1,44 +1,30 @@
-# Put the new Services page live (WordPress + Elementor)
+# Put the new Services page live (Elementor, Royal Elementor Kit theme)
 
-File: `services-block.html` (header and footer are NOT in it, so your theme's real ones stay).
+`services-block.html` is the whole Services section (hero to CTA). The theme's own header and footer stay as they are.
+All images are the clinic's own files already in your Media Library (doctor photo, procedure room, clinic interiors, Coolief, PLDD, knee-injection images, and your existing condition icons). **There is nothing to replace.**
 
-## 1. Prepare the photos (10 min)
-You need 9 images. Suggested size: **1600px wide, JPG, under 250 KB each** (use squoosh.app or TinyPNG).
+## Publish (5 minutes)
+1. **Back up first:** WP Admin → Pages → Services (`/services-2/`) → Elementor → menu (☰) → *Save as Template*, or duplicate the page and work on the copy.
+2. Open the Services page in Elementor. Delete the old sections (or hide them) so only your header/footer remain.
+3. Add a **Container** → set **Content Width: Full Width**, **Padding: 0** (Layout and Advanced tabs). Without this, Elementor boxes the design in.
+4. Drag an **HTML** widget into the container and paste the entire contents of `services-block.html`.
+5. Page Settings (gear, bottom-left) → Layout: **Elementor Full Width** or Default, and hide the page title if shown.
+6. **Update**. Clear caches (Elementor → Tools → Regenerate CSS, plus your cache plugin / Cloudflare).
 
-| Slot (in the code) | What to use | Shape |
-|---|---|---|
-| `--img-hero` | Doctor consulting a patient | portrait-ish, 1000x1100 |
-| `--img-rfa` | Cooled RFA procedure / C-arm room | landscape |
-| `--img-prp`, `--img-pldd`, `--img-nerve`, `--img-trigger`, `--img-trigem`, `--img-perineural` | One real photo per procedure (or the doctor performing it) | landscape 16:10 |
-| `--img-clinic` | Wide shot of clinic / reception | wide landscape |
+## Check
+- Desktop, tablet and phone (Elementor responsive buttons at the bottom).
+- Hero doctor photo, 3 procedure photos, wellness lounge photo, 4 clinic photos all show.
+- FAQ items open/close. Buttons go to `/contact/`, call `+91 934 716 4263`, and WhatsApp.
+- The theme's "Book Appointment" popup stays in the header, unchanged.
 
-Use the clinic's own photos where possible. Patient photos need written consent. If you use stock photos, use licensed ones.
+## What was matched to your site
+- Fonts Poppins (headings) and Montserrat (body), already loaded by your theme.
+- Cyan `#00CAE0` buttons, navy `#153D77` (from the logo), light-blue hero.
+- All copy is taken from the live Services page (conditions, 8 procedures, wellness, Why Choose Us, FAQ). Two things were added: short descriptions for the wellness therapies (kept cautious, with *Emerging* / *Investigational* labels) and a short "Where your care happens" photo section.
+- A FAQPage structured-data block is included for Google. If you use a plugin that already outputs FAQ schema for this page, delete the final `<script type="application/ld+json">` line.
 
-## 2. Upload to WordPress
-1. WP Admin → **Media → Add New** → drag all 9 images in.
-2. Click each image → copy **File URL** (e.g. `https://yoursite.com/wp-content/uploads/2025/06/prp.jpg`).
-
-## 3. Add the page
-1. **Pages → Services → Edit with Elementor** (or create a new page named Services).
-2. Page Settings (gear, bottom-left) → **Layout: Elementor Full Width** (or "Elementor Canvas" only if you want to lose the header, so use *Full Width*).
-3. Add a **Container/Section** → set it to **Full Width** and remove its padding (Advanced → Padding 0). Otherwise the theme boxes the design in.
-4. Drag an **HTML** widget into it, paste the entire contents of `services-block.html`.
-5. In the pasted code, replace the 9 `https://YOUR-SITE.com/...` URLs at the top with your Media Library URLs. Nothing else needs editing.
-6. **Update/Publish**.
-
-(No Elementor? Gutenberg: add a **Custom HTML** block, paste, publish. Classic theme: set the page template to Full Width if your theme offers it.)
-
-## 4. Check it
-- View on phone + desktop. If the design looks narrow, step 3's Full Width setting is missing.
-- If a photo does not show, a teal gradient with a plus sign appears instead: the URL is wrong (check it opens in the browser, and uses `https`).
-- Clear caches (WP Rocket / LiteSpeed / Cloudflare) if you do not see the changes.
-- Menu "Services" link and header/footer come from the theme, so nothing to do.
-
-## 5. Things you may want to change
-- Phone / WhatsApp number: search for `919347164263`.
-- Wording: edit the text inside the HTML widget directly.
-- The "Book a Call" popup is part of the theme, so the buttons here call the clinic directly. If you want them to open the popup, give me the popup's trigger link (Elementor popup ID) and I will wire it.
-- Medical claims: the text keeps the original cautious wording (Emerging / Investigational). Have the doctor approve before publishing.
-
-## Option: editable by the client later
-In Elementor you can re-create sections as native widgets later. This pasted block is the fastest route; text edits are made inside the HTML widget.
+## Tips
+- Edit wording directly in the HTML widget.
+- Swap a photo: change the `src="…"` URL in the HTML to another Media Library URL.
+- Images load from your own site, so don't delete those files from Media.
+- Please have Dr. Dheeraj approve the medical wording before publishing.

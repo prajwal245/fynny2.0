@@ -160,11 +160,7 @@ export const registerPracticeUpload = createServerFn({ method: "POST" })
         };
       }
       // Which months the file's lines fall in, so the app can say when none is the month on screen.
-      const { data: dated } = await db
-        .from("ca_txns")
-        .select("txn_date")
-        .eq("extraction_id", res.extraction_id)
-        .limit(5000);
+      const dated = await (await import("./db.server")).fetchAll<{ txn_date: string }>((a, b) => db.from("ca_txns").select("txn_date").eq("extraction_id", res.extraction_id).order("id").range(a, b) as never, 20_000);
       const months: Record<string, number> = {};
       for (const t of dated ?? []) {
         const m = String(t.txn_date ?? "").slice(0, 7);

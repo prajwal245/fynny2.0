@@ -617,16 +617,19 @@ async function processExtractionCore(
     );
     let overlap: Overlap | null = null;
     if (check.first && check.last) {
-      const { data: earlier } = await db
-        .from("ca_txns")
-        .select("txn_date, amount, direction, balance")
-        .eq("ca_firm_id", doc.ca_firm_id)
-        .eq("business_id", doc.business_id)
-        .eq("side", "bank")
-        .neq("extraction_id", doc.id)
-        .gte("txn_date", check.first)
-        .lte("txn_date", check.last)
-        .limit(20000);
+      const earlier = await fetchAll<{ txn_date: string; amount: number | string; direction: "in" | "out"; balance: number | string | null }>((a, b) =>
+        db
+          .from("ca_txns")
+          .select("txn_date, amount, direction, balance")
+          .eq("ca_firm_id", doc.ca_firm_id)
+          .eq("business_id", doc.business_id)
+          .eq("side", "bank")
+          .neq("extraction_id", doc.id)
+          .gte("txn_date", check.first!)
+          .lte("txn_date", check.last!)
+          .order("id")
+          .range(a, b) as never,
+      );
       overlap = findOverlap(
         usable.map((r) => ({ date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
         ((earlier ?? []) as { txn_date: string; amount: number | string; direction: "in" | "out"; balance: number | string | null }[]).map((e) => ({
@@ -742,8 +745,8 @@ async function processExtractionCore(
   const alreadyStored = new Set<string>();
   let reReadSkipped = 0;
   {
-    const { data: kept } = await db.from("ca_txns").select("txn_date, direction, amount, balance").eq("extraction_id", doc.id).limit(50_000);
-    for (const k of (kept ?? []) as { txn_date: string; direction: string; amount: number; balance: number | null }[]) {
+    const kept = await fetchAll<{ txn_date: string; direction: string; amount: number; balance: number | null }>((a, b) => db.from("ca_txns").select("txn_date, direction, amount, balance").eq("extraction_id", doc.id).order("id").range(a, b) as never, 50_000);
+    for (const k of kept as { txn_date: string; direction: string; amount: number; balance: number | null }[]) {
       const key = sameLine(k);
       if (key) alreadyStored.add(key);
     }
@@ -1013,8 +1016,8 @@ async function processExtractionCore(
  * lines go with them, so a deleted voucher leaves no stale book line and no false exception behind.
  */
 export async function dropSyncedBooks(db: Db, extractionId: string, system = "Tally"): Promise<{ removed: number; reopened: number }> {
-  const { data: lines } = await db.from("ca_txns").select("id").eq("extraction_id", extractionId).eq("side", "books").limit(50_000);
-  const ids = ((lines ?? []) as { id: string }[]).map((l) => l.id);
+  const lines = await fetchAll<{ id: string }>((a, b) => db.from("ca_txns").select("id").eq("extraction_id", extractionId).eq("side", "books").order("id").range(a, b) as never, 50_000);
+  const ids = lines.map((l) => l.id);
   if (!ids.length) return { removed: 0, reopened: 0 };
   const banks = new Set<string>();
   const now = new Date().toISOString();
@@ -1043,8 +1046,7 @@ export async function removeDocument(db: Db, ctx: FirmContext, extractionId: str
   if (!doc) throw new PracticeError("not_found", "File not found.");
   const filename = String(doc.original_filename ?? "this file");
   if (doc.side === "bank" && !(await import("./db.server")).canSignOff(ctx)) throw new PracticeError("forbidden", "Only a partner can remove a bank statement. A books file can be removed by anyone on the team.");
-  const { data: lineRows } = await db.from("ca_txns").select("id, side").eq("extraction_id", extractionId).limit(50_000);
-  const lines = (lineRows ?? []) as { id: string; side: string }[];
+  const lines = await fetchAll<{ id: string; side: string }>((a, b) => db.from("ca_txns").select("id, side").eq("extraction_id", extractionId).order("id").range(a, b) as never, 50_000);
   const ids = lines.map((l) => l.id);
   const now = new Date().toISOString();
   let reversed = 0;
@@ -1107,12 +1109,8 @@ async function autoResolveChases(
     .order("created_at", { ascending: true });
   if (!openAll?.length) return;
   // A chase for a named month closes only when this document covers that month.
-  const { data: dates } = await db
-    .from("ca_txns")
-    .select("txn_date")
-    .eq("extraction_id", doc.id)
-    .limit(5000);
-  const covered = new Set(periodsOf((dates ?? []).map((d) => d.txn_date as string)));
+  const dates = await fetchAll<{ txn_date: string }>((a, b) => db.from("ca_txns").select("txn_date").eq("extraction_id", doc.id).order("id").range(a, b) as never, 20_000);
+  const covered = new Set(periodsOf(dates.map((d) => d.txn_date)));
   const open = openAll.filter((r) => {
     if (r.id === doc.request_id) return true;
     if (!r.period) return true;

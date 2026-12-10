@@ -24,7 +24,7 @@ function fakeDb() {
     const b: Record<string, unknown> = {
       select: () => b, insert: (p: unknown) => { op = "insert"; payload = p; return b; }, upsert: (p: unknown) => { op = "upsert"; payload = p; return b; },
       update: (p: unknown) => { op = "update"; payload = p; return b; }, delete: () => { op = "delete"; return b; },
-      eq: () => b, lte: () => b, gte: () => b, in: () => b, order: () => b, limit: () => b,
+      eq: () => b, lte: () => b, gte: () => b, in: () => b, order: () => b, limit: () => b, range: () => b,
       maybeSingle: async () => ({ data: (run().data as Row[] | null)?.[0] ?? null, error: null }),
       then: (ok: (v: unknown) => unknown) => Promise.resolve(run()).then(ok),
     };

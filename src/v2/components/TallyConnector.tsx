@@ -53,7 +53,7 @@ export function TallyConnector({ onChange }: { onChange?: (state: TallyLink) => 
   }, [onChange]);
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => void load(), 30_000);
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => window.clearInterval(t);
   }, [load]);
 

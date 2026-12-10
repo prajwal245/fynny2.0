@@ -825,7 +825,7 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
 
   // Documents from Gmail / WhatsApp and scheduled chaser emails arrive in the
   // background, so the workspace refreshes itself while the tab is open.
-  // Quick (5s) while an agent or a document is mid-work so results appear as they land, calm (60s) otherwise, and
+  // Quick (10s) while an agent or a document is mid-work so results appear as they land, calm (3 min) otherwise, and
   // at once when the person comes back to the tab. A refresh never runs twice at the same time.
   useEffect(() => {
     let busy = false;
@@ -867,8 +867,10 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       const working =
         runsRef.current.some((r) => r.status === "running") ||
         docsRef.current.some((d) => d.status === "Uploading" || d.status === "Processing" || d.status === "Queued");
-      if (working || tick % 12 === 0) void go();
-    }, 5_000);
+      // Every refresh is a server call that reads the whole workspace: ten seconds while something is being read, three minutes when idle
+      // (a returning tab refreshes at once, below). A tab left open in the background costs nothing.
+      if (working || tick % 18 === 0) void go();
+    }, 10_000);
     const onShow = () => void go();
     document.addEventListener("visibilitychange", onShow);
     window.addEventListener("focus", onShow);

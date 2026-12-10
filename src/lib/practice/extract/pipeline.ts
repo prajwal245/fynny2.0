@@ -789,8 +789,9 @@ export async function runExtract(
           error: null,
         };
       }
-      const chosen = deps.sheetsAll
-        ? chooseSheet(deps.sheetsAll(input.bytes), input.clientName, input.side, input.sheetName)
+      // The workbook was opened once above: reuse it. Opening a large one twice doubles the CPU spent on the file.
+      const chosen = allSheets
+        ? chooseSheet(allSheets, input.clientName, input.side, input.sheetName)
         : null;
       if (chosen) {
         rows = chosen.sheet.rows;

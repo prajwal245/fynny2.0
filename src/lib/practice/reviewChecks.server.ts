@@ -35,7 +35,22 @@ export interface DayBookIntegrity {
   problem: string | null;
 }
 
-export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string): Promise<{ vouchers: Voucher[]; files: number; names: string[]; integrity: DayBookIntegrity }> {
+type Loaded = { vouchers: Voucher[]; files: number; names: string[]; integrity: DayBookIntegrity };
+/** Reading a year of Day Book vouchers from Excel costs seconds of CPU: the same files give the same vouchers, so a warm server keeps them for ten minutes. */
+export async function loadVouchers(db: Db, ctx: FirmContext, businessId: string): Promise<Loaded> {
+  const { data: stamp } = await db
+    .from("ca_document_extractions")
+    .select("id, storage_path, extract_finished_at")
+    .eq("ca_firm_id", ctx.firmId)
+    .eq("business_id", businessId)
+    .eq("side", "books")
+    .limit(100);
+  const key = `vouchers|${ctx.firmId}|${businessId}|${((stamp ?? []) as { id: string; storage_path: string | null; extract_finished_at: string | null }[]).map((d) => `${d.id}:${d.storage_path}:${d.extract_finished_at}`).sort().join(",")}`;
+  const { memoAsync } = await import("./memo.server");
+  return memoAsync(key, 10 * 60_000, () => loadVouchersUncached(db, ctx, businessId));
+}
+
+async function loadVouchersUncached(db: Db, ctx: FirmContext, businessId: string): Promise<Loaded> {
   const { data } = await db
     .from("ca_document_extractions")
     .select("id, original_filename, storage_path, side")

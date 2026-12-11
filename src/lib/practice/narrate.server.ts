@@ -405,14 +405,14 @@ export async function generateReport(
   ) {
     push(
       "total_receipts",
-      "Credits in bank",
+      "Credits in bank (matched lines only)",
       n.total_receipts.value,
       "inr",
       ins,
     );
     push(
       "total_payments",
-      "Debits in bank",
+      "Debits in bank (matched lines only)",
       n.total_payments.value,
       "inr",
       outs,

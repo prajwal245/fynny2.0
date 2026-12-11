@@ -62,10 +62,10 @@ export const INPUTS: InputDef[] = [
 
 export const inputDef = (key: string) => INPUTS.find((i) => i.key === key);
 
-export interface CheckDef { id: string; label: string; module: string; needs: string[]; /** Opens in this part of the product. */ opensIn: string }
+export interface CheckDef { id: string; label: string; module: string; needs: string[]; /** Another input that satisfies a need: a bank ledger from Tally is the books side of a reconciliation, though it is not a Day Book. */ alt?: Record<string, string>; /** Opens in this part of the product. */ opensIn: string }
 
 export const CHECKS: CheckDef[] = [
-  { id: "recon", label: "Bank reconciliation", module: "Reconciliation", needs: ["bank_statements", "day_book"], opensIn: "recon" },
+  { id: "recon", label: "Bank reconciliation", module: "Reconciliation", needs: ["bank_statements", "day_book"], alt: { day_book: "bank_ledger" }, opensIn: "recon" },
   { id: "loans", label: "Loan and CC statement review", module: "Reconciliation", needs: ["loan_statements"], opensIn: "documents" },
   { id: "gstr1_3b", label: "GSTR-1 against GSTR-3B", module: "GST", needs: ["gstr1", "gstr3b", "registers"], opensIn: "gst" },
   { id: "itc_2b", label: "Input credit against GSTR-2B", module: "GST", needs: ["gstr2b", "gstr3b", "registers"], opensIn: "gst" },
@@ -102,7 +102,8 @@ const have = (s: InputState | undefined) => s?.status === "received" || s?.statu
  * A check whose every input is marked not applicable is not applicable.
  */
 export function checkState(def: CheckDef, inputs: InputStates, result?: "passed" | "failed" | null): CheckState {
-  const waitingFor = def.needs.filter((k) => !have(inputs[k])).map((k) => inputDef(k)!).filter(Boolean);
+  const got = (k: string) => have(inputs[k]) || (def.alt?.[k] !== undefined && have(inputs[def.alt[k]!]));
+  const waitingFor = def.needs.filter((k) => !got(k)).map((k) => inputDef(k)!).filter(Boolean);
   if (def.needs.every((k) => inputs[k]?.status === "not_applicable")) return { def, status: "not_applicable", waitingFor: [] };
   if (waitingFor.length) return { def, status: "blocked", waitingFor };
   if (result === "passed") return { def, status: "passed", waitingFor: [] };

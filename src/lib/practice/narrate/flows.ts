@@ -295,6 +295,8 @@ const BANK_PREFIX = /^(?:(?:chq|cheque)\s*(?:dep(?:osit)?)?|dep(?:osit)?|clg|nef
 
 /** A bank's party text without the channel words and cheque or reference numbers. */
 export function cleanParty(raw: string | null): string {
+  // Tally's "(as per details)" says the entry touches several ledgers; it is not anyone's name.
+  if (/^\(?\s*as per details\s*\)?$/i.test((raw ?? "").trim())) return "Several ledgers";
   let s = (raw ?? "").trim();
   for (let i = 0; i < 4; i++) {
     const next = s.replace(BANK_PREFIX, "").replace(/^\d{5,}\b[\s:/\-]*/, "").trim();

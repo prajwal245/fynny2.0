@@ -172,6 +172,8 @@ export function detectBooks(docs: { clientId: string; side?: string; source?: st
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
 const tallyDate = (iso: string) => iso.slice(0, 10).replace(/-/g, "");
+const CREDIT_INTEREST = /\b(int\.?\s*pd|interest\s*(paid|credit|credited|received)|int\s*cr(edit)?|sb\s*int(erest)?|savings?\s*(bank\s*)?interest|interest\s*on\s*(savings|fd|deposit))\b/i;
+const LOAN_INTEREST = /\b(int\.?\s*coll|loan\s*int|interest\s*(debit|debited|charged|on\s*(od|cc|loan|overdraft)))\b/i;
 const CASH_MOVE = /\b(atm\s*(wdl|withdrawal|cash)|self\s*(wdl|withdrawal)|cash\s*(wdl|withdrawal|deposit|dep)|cdm\b)/i;
 /** A payee printed in capitals on the statement, as a name a person would write ("RAJ TRADERS" to "Raj Traders"). */
 const titleCase = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()) : s);
@@ -213,8 +215,17 @@ export function buildTallyExport(
     const out = e.amount < 0;
     // Cash taken from or put into the bank is a Contra with the Cash ledger, never a payment to an expense or a party.
     const contra = CASH_MOVE.test(e.narration);
-    const other = contra ? "Cash" : out ? (TALLY_NAMES[expenseAccount(e.narration)] ?? expenseAccount(e.narration)) : titleCase(partyOf(e.narration)) || "Unidentified Receipts (Suspense)";
-    if (!contra && !masters.has(other)) masters.set(other, out ? "Indirect Expenses" : /suspense/i.test(other) ? "Suspense A/c" : "Sundry Debtors");
+    // Audit rule: the other side of a bank line is chosen by what the line IS. Interest the bank credits is the client's income; interest it
+    // charges is an expense; a payment to a named person is that person's account; only a line nothing identifies waits in suspense.
+    const party = titleCase(partyOf(e.narration));
+    const interestIn = !out && CREDIT_INTEREST.test(e.narration);
+    const interestOut = out && LOAN_INTEREST.test(e.narration);
+    const account = expenseAccount(e.narration);
+    // A bank transfer (NEFT, RTGS, IMPS, UPI) names the payee; free text does not, and is not turned into a creditor.
+    const namedPayee = out && !contra && account === "Other Expenses" && !interestOut && party && /\b(neft|rtgs|imps|upi|ach|nach|ecs)\b/i.test(e.narration);
+    const other = contra ? "Cash" : interestIn ? "Interest Received" : interestOut ? "Interest Paid" : namedPayee ? party : out ? (TALLY_NAMES[account] ?? account) : party || "Unidentified Receipts (Suspense)";
+    const group = interestIn ? "Indirect Incomes" : namedPayee ? "Sundry Creditors" : out ? "Indirect Expenses" : /suspense/i.test(other) ? "Suspense A/c" : "Sundry Debtors";
+    if (!contra && !masters.has(other)) masters.set(other, group);
     const amt = money(e.amount);
     const narr = xml(clean(e.narration).slice(0, 200));
     const type = contra ? "Contra" : out ? "Payment" : "Receipt";

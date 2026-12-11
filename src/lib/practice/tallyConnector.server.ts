@@ -27,6 +27,30 @@ import {
 } from "./tallyConnector";
 
 export const MAX_LEDGER_BYTES = 25 * 1024 * 1024;
+
+/** Unpacks a gzip upload, stopping as soon as it grows past `limit` bytes (a small file can be built to unpack into gigabytes). */
+export async function gunzipLimited(data: Uint8Array, limit: number): Promise<Uint8Array> {
+  const stream = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(data); c.close(); } }).pipeThrough(new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) { await reader.cancel(); throw new PracticeError("too_large", "Files larger than 25 MB cannot be processed."); }
+      parts.push(value);
+    }
+  } catch (e) {
+    if (e instanceof PracticeError) throw e;
+    throw new PracticeError("bad_upload", "The compressed upload could not be unpacked.");
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
 export const SYNC_INTERVAL_MINUTES = 60;
 
 export interface ConnectorRow {
@@ -66,7 +90,7 @@ export async function missingTallyColumns(db: Db): Promise<string[]> {
 export async function hello(
   db: Db,
   c: ConnectorRow,
-  body: { version?: unknown; host?: unknown; companies?: unknown; error?: unknown; companyInfo?: unknown },
+  body: { version?: unknown; host?: unknown; companies?: unknown; error?: unknown; companyInfo?: unknown; syncErrors?: unknown },
 ) {
   const names = cleanCompanyNames(body.companies);
   const now = new Date();
@@ -90,6 +114,16 @@ export async function hello(
   // Connector 1.7.0 and later also send each company's financial year. Older ones do not, and the year then comes from a partner.
   if (names.length && Array.isArray(body.companyInfo))
     await import("./tallyPosting.server").then((m) => m.ingestCompanyPeriods(db, c, body.companyInfo)).catch(() => 0);
+  // Months the connector could not send since the last check-in. The Tally card shows them against the company, so a failed sync is never silent.
+  if (Array.isArray(body.syncErrors)) {
+    for (const e of body.syncErrors.slice(0, 20) as Record<string, unknown>[]) {
+      const company = typeof e?.company === "string" ? e.company : "";
+      const month = typeof e?.month === "string" && validMonth(e.month) ? e.month : "";
+      const message = typeof e?.message === "string" ? e.message.replace(/\s+/g, " ").slice(0, 160) : "";
+      if (!company || !month || !message) continue;
+      await db.from("ca_tally_companies").update({ last_sync_note: `${monthLabel(month)}: not received. ${message}` }).eq("connector_id", c.id).eq("company_name", company);
+    }
+  }
   await db
     .from("ca_tally_connectors")
     .update({

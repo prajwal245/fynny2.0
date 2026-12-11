@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FynHelp Connector for TallyPrime (version 1.7.0)
+ * FynHelp Connector for TallyPrime (version 1.7.1)
  *
  * Runs on the PC where TallyPrime is open. It asks Tally (on this PC) for each linked company's
  * Day Book and sends it to FynHelp over HTTPS. It only makes outbound connections, never opens a
@@ -35,11 +35,14 @@
  */
 import { readFileSync, existsSync, appendFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { hostname } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VERSION = "1.7.0";
+export const VERSION = "1.7.1";
+// 1.7.1: a month of Day Book above 1 MB is sent compressed (a busy month was refused as too big by the web host), and every month that failed to send
+// is reported to FynHelp at the next check-in, so the Tally card shows it instead of "Waiting for the first sync".
 // 1.7.0: reads each company's financial year and refuses an entry dated outside it; says where a failed write stopped (never sent, or sent
 // with no answer) and looks the entry up by its id before FynHelp decides anything; reads Tally's whole reply, not only CREATED.
 
@@ -595,6 +598,13 @@ async function askTally(tallyUrl, body, timeoutMs) {
   return sanitizeTallyXml(decodeTally(await res.arrayBuffer()));
 }
 
+/** A body above 1 MB is sent gzip-compressed: Tally XML shrinks about ten times, which keeps it under the web host's request-size limit. */
+export function packBody(body, headers = {}) {
+  const raw = typeof body === "string" ? Buffer.from(body, "utf8") : Buffer.from(body);
+  if (raw.length <= 1024 * 1024) return { body: raw, headers };
+  return { body: gzipSync(raw), headers: { ...headers, "Content-Encoding": "gzip" } };
+}
+
 const FYNHELP_HOSTS = new Set(["fynhelp.com", "www.fynhelp.com"]);
 
 async function fynhelp(cfg, path, init) {
@@ -1010,12 +1020,13 @@ async function round(cfg, state, forceSync) {
     reply = await fynhelp(cfg, "/api/public/tally-hello", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ version: VERSION, host: hostname(), companies, companyInfo: years, error: tallyProblem }),
+      body: JSON.stringify({ version: VERSION, host: hostname(), companies, companyInfo: years, error: tallyProblem, syncErrors: state.syncErrors ?? [] }),
     });
   } catch (e) {
     status({ internetReachable: false, update: state.update });
     throw e;
   }
+  state.syncErrors = []; // delivered with this check-in
   // Updates: a newer build is downloaded and checked beside this one; a build below the lowest accepted one stops writing into Tally until it is replaced.
   const decision = updateDecision(VERSION, reply);
   if (decision.state === "available" && decision.offer && state.stagedVersion !== decision.offer.version) {
@@ -1059,15 +1070,17 @@ async function round(cfg, state, forceSync) {
         const xml = await fetchDayBook((body) => askTally(cfg.tallyUrl, body, 10 * 60_000), co.name, month, (a) => log(`  ${co.name} ${month}: period honoured by Tally via "${a.id}" (${a.style})`));
         const err = tallyError(xml);
         if (err) throw new Error(`Tally said: ${err}`);
+        const packed = packBody(xml, { "Content-Type": "application/xml" });
         const r = await fynhelp(cfg, `/api/public/tally-ledger?company=${encodeURIComponent(co.name)}&month=${month}${(co.force ?? []).includes(month) ? "&force=1" : ""}`, {
           method: "POST",
-          headers: { "Content-Type": "application/xml" },
-          body: xml,
+          headers: packed.headers,
+          body: packed.body,
         });
         log(`✓ ${co.name} ${month}: ${r.note}`);
         sent++;
       } catch (e) {
         log(`✗ ${co.name} ${month}: ${e.message}`);
+        (state.syncErrors ??= []).push({ company: co.name, month, message: String(e.message).slice(0, 200) });
       }
     }
   }

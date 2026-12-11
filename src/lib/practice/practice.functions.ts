@@ -443,7 +443,9 @@ export const getPracticePeriodStatus = createServerFn({ method: "POST" })
 /** Whether writing to Tally is allowed on this deployment. It is off for the QC offering; the screens that write are hidden when it is. */
 export const getPostingMode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => ({ tally: (await import("./posting")).tallyPostingEnabled() }));
+  .handler(async ({ context }) =>
+    withWork(context.userId, async (_db, ctx) => ({ tally: (await import("./posting")).tallyPostingEnabled(ctx.firmId) })),
+  );
 
 export const saveGstResult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -488,11 +490,16 @@ export const retryDuePracticeDocuments = createServerFn({ method: "POST" })
         const { READER_VERSION } = await import("./orchestrate");
         const { data: stale } = await db
           .from("ca_document_extractions")
-          .select("id, extracted")
+          .select("id, extracted, txn_count, row_count")
           .eq("ca_firm_id", ctx.firmId)
           .in("extract_status", ["failed", "needs_review"])
           .limit(30);
-        const todo = ((stale ?? []) as { id: string; extracted: { reader_version?: number } | null }[]).filter((r) => (r.extracted?.reader_version ?? 0) < READER_VERSION).slice(0, 2);
+        // Audit rule: a read that worked is never repeated by itself. A file that already filed lines (even with some rows waiting for a person) was
+        // read; only a file that yielded nothing is offered to the newer reader. A person can still ask for "Read again" on any file.
+        const todo = ((stale ?? []) as { id: string; extracted: { reader_version?: number } | null; txn_count?: number | null; row_count?: number | null }[])
+          .filter((r) => (r.extracted?.reader_version ?? 0) < READER_VERSION)
+          .filter((r) => !(Number(r.txn_count ?? 0) > 0 || Number(r.row_count ?? 0) > 0))
+          .slice(0, 2);
         for (const row of todo) {
           await db.from("ca_document_extractions").update({ extract_status: "queued", extract_attempts: 0, extract_next_attempt_at: null }).eq("id", row.id);
           await processExtraction(db, row.id, { trigger: "retry", userId: ctx.userId });

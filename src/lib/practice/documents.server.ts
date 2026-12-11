@@ -9,7 +9,7 @@ import { compareOwner, gstinOwnership, judgeOwnership, statementAccount } from "
 import { periodOutsideBooks } from "./extract/registers";
 import { tallyCompanyName, titleCompany } from "./extract/xmlOwner";
 import { tieOut } from "./extract/bankSummary";
-import { checkStatement, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
+import { checkStatement, tieToPrinted, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
   PracticeError,
   dedupeKey,
@@ -156,7 +156,7 @@ export async function registerDocument(
       storage_path: input.storage_path,
       classification: side === "bank" ? "bank_statement" : "document",
       confidence: 0,
-      extracted: { source: input.channel },
+      extracted: { source: input.channel, ...(input.side ? { side_by: "user" } : {}) },
       review_state: "pending",
       source_type:
         input.channel === "Manual" ? "upload" : input.channel.toLowerCase(),
@@ -549,6 +549,14 @@ async function processExtractionCore(
   // Tax and return files that cannot be read (a scan, an odd layout) are references too, not failures. Passwords still ask for the password.
   if (outcome.error && TAX_REFERENCE_FILE.test(filename) && !/^password/.test(outcome.error.code) && outcome.error.code !== "unsupported_type") return keepAsReference();
   if (outcome.error) return failWith(outcome.error.message, outcome.error.code, outcome.error.adminNote);
+  // The content decides, unless a person chose. A bank PDF named "110801516566_2025-04-01_2025-04-30.pdf" says nothing about itself
+  // in its name, and a filename guess must never file a statement beside the books it is to be reconciled against.
+  const sideBy = ((doc.extracted ?? {}) as { side_by?: string }).side_by;
+  if (!outcome.side && side === "books" && sideBy !== "user" && outcome.documentKind === "bank_statement") {
+    side = "bank";
+    await db.from("ca_document_extractions").update({ side, classification: "bank_statement" }).eq("id", doc.id);
+    await logActivity(db, doc.ca_firm_id, doc.business_id, "extract", `${filename} is a bank statement (read from its content), so it was filed as Bank, not Books.`);
+  }
   if (outcome.side && outcome.side !== side) {
     // The content decides: a Tally ledger is the books even when its name says "bank".
     side = outcome.side;
@@ -680,6 +688,15 @@ async function processExtractionCore(
       );
     }
     statementReport = { ...check, overlap };
+    // The statement's own printed opening (B/F) and closing balance anchor the lines: a dropped line fails here, never "Passed".
+    const anchored = tieToPrinted(check, outcome.sourceText ?? "");
+    if (anchored.checks.length) {
+      statementReport.checks.push(...anchored.checks);
+      if (anchored.failure) {
+        statementReport.status = "fail";
+        statementReport.headline = anchored.failure;
+      }
+    }
 
     // What the bank itself prints (counts, totals, line numbers, pages) against what was read. A difference is evidence for a person,
     // never a reason to change a line. A bank that prints nothing to compare adds nothing.
@@ -987,7 +1004,9 @@ async function processExtractionCore(
       row_count: rows.length,
       txn_count: Math.max(inserted, storedTxns ?? 0),
       review_count: openReview ?? 0,
-      duplicate_count: outcome.duplicateRows + crossDocDuplicates + reReadSkipped,
+      // Lines this file already holds, kept on a re-read, are not duplicates: counting them made a clean re-read of a 4,058-line Day Book
+      // report "4058 duplicates skipped".
+      duplicate_count: outcome.duplicateRows + crossDocDuplicates,
       error_message:
         rows.length === 0
           ? "No transactions were found in this file."
@@ -1293,23 +1312,25 @@ export async function assignDocument(
 ) {
   const { data: doc } = await db
     .from("ca_document_extractions")
-    .select("id, business_id, source_type, gmail_sender_email, gmail_match_method")
+    .select("id, business_id, side, extracted, source_type, gmail_sender_email, gmail_match_method")
     .eq("id", extractionId)
     .eq("ca_firm_id", ctx.firmId)
     .maybeSingle();
   if (!doc) throw new PracticeError("not_found", "Document not found.");
+  const sideChanged = Boolean(side && side !== doc.side);
   const { count: matched } = await db
     .from("ca_txns")
     .select("id", { count: "exact", head: true })
     .eq("extraction_id", extractionId)
     .neq("match_status", "unmatched");
-  if (matched && doc.business_id !== businessId)
+  if (matched && (doc.business_id !== businessId || sideChanged))
     throw new PracticeError(
       "conflict",
       "This document already has reconciled transactions. Reverse those matches before moving it.",
     );
-  // Confirmed review rows carry the old client; re-extraction recreates them under the new one.
-  if (doc.business_id !== businessId) {
+  // Confirmed review rows carry the old client (and the old side); re-extraction recreates them under the new ones. A line keeps the
+  // key of the side it was read on, so a re-read that kept the old lines would skip every one as a "duplicate" and leave the file where it was.
+  if (doc.business_id !== businessId || sideChanged) {
     await db.from("ca_txns").delete().eq("extraction_id", extractionId);
     await db.from("ca_review_items").delete().eq("extraction_id", extractionId);
   }
@@ -1317,7 +1338,7 @@ export async function assignDocument(
     .from("ca_document_extractions")
     .update({
       business_id: businessId,
-      ...(side ? { side } : {}),
+      ...(side ? { side, extracted: { ...((doc.extracted ?? {}) as Record<string, unknown>), side_by: "user" } } : {}),
       extract_status: "queued",
       extract_attempts: 0,
       extract_next_attempt_at: null,

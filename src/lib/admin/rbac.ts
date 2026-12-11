@@ -5,12 +5,12 @@
  * Database role names are kept from the earlier admin: ops_admin is the
  * Operations Manager. The legacy "admin" role has Super Admin rights.
  */
-export type AdminRole = "super_admin" | "ops_admin" | "support_agent" | "finance_manager" | "admin" | "analyst" | "content_collaborator";
+export type AdminRole = "super_admin" | "ops_admin" | "support_agent" | "finance_manager" | "admin" | "analyst" | "content_collaborator" | "sales_manager" | "sales_rep";
 
-export const ADMIN_ROLES: AdminRole[] = ["super_admin", "admin", "ops_admin", "support_agent", "finance_manager", "analyst", "content_collaborator"];
+export const ADMIN_ROLES: AdminRole[] = ["super_admin", "admin", "ops_admin", "support_agent", "finance_manager", "analyst", "content_collaborator", "sales_manager", "sales_rep"];
 
 /** Roles a Super Admin can hand out from Admin Team. */
-export const ASSIGNABLE_ROLES: AdminRole[] = ["super_admin", "ops_admin", "support_agent", "finance_manager", "content_collaborator"];
+export const ASSIGNABLE_ROLES: AdminRole[] = ["super_admin", "ops_admin", "support_agent", "finance_manager", "content_collaborator", "sales_manager", "sales_rep"];
 
 export const ROLE_LABEL: Record<AdminRole, string> = {
   super_admin: "Super Admin",
@@ -20,6 +20,8 @@ export const ROLE_LABEL: Record<AdminRole, string> = {
   finance_manager: "Finance Manager",
   analyst: "Analyst (read only)",
   content_collaborator: "Content Collaborator",
+  sales_manager: "Sales Manager",
+  sales_rep: "Sales Rep",
 };
 
 export type Permission =
@@ -39,11 +41,15 @@ export type Permission =
   | "billing.adjust"
   | "coupons.manage"
   | "support.manage"
-  | "audit.view";
+  | "audit.view"
+  | "sales.view_own"
+  | "sales.view_all"
+  | "sales.manage";
 
 const ALL: Permission[] = [
   "dashboard.view", "team.manage", "firms.view", "firms.update", "firms.delete", "press.manage", "kyc.review", "ops.view", "ops.retry",
   "billing.view", "billing.refund", "billing.refund.unlimited", "billing.export", "billing.adjust", "coupons.manage", "support.manage", "audit.view",
+  "sales.view_own", "sales.view_all", "sales.manage",
 ];
 
 export const PERMISSIONS: Record<AdminRole, Permission[]> = {
@@ -55,6 +61,9 @@ export const PERMISSIONS: Record<AdminRole, Permission[]> = {
   analyst: ["dashboard.view"],
   // Writes the blog, press and resources. No customers, billing, firms or support data.
   content_collaborator: ["press.manage"],
+  // Sales sees the sign-up funnel and nothing else: no billing amounts, documents, clients, MIS, AI usage, audit logs or settings.
+  sales_manager: ["sales.view_own", "sales.view_all", "sales.manage"],
+  sales_rep: ["sales.view_own"],
 };
 
 /** The most a Support Agent may refund in one go, in rupees. */

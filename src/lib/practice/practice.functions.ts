@@ -1164,6 +1164,8 @@ export const savePracticeFirm = createServerFn({ method: "POST" })
         settings: z.boolean().optional(),
         /** First and last click campaign tags. Used only when the firm is created. */
         lead: leadSchema.optional(),
+        /** Optional: the handle of the FynHelp person who helped (the sign-up form's last, optional question). */
+        helpedBy: z.string().max(40).optional(),
         /** First-touch source from the browser. Used only when the firm is created. */
         attribution: z
           .object({
@@ -1267,35 +1269,19 @@ export const savePracticeFirm = createServerFn({ method: "POST" })
       await db.from("ca_firms").delete().eq("id", firm.id);
       throw new Error(`Could not create the practice: ${memberErr.message}`);
     }
-    // Where the firm came from. Best effort: a failure here (for example before the database change is
-    // applied) must never stop a sign-up.
-    if (data.lead && (Object.keys(data.lead.first ?? {}).length || Object.keys(data.lead.last ?? {}).length)) {
-      try {
-        await db.from("ca_firms").update({ lead_attribution: data.lead } as never).eq("id", firm.id);
-      } catch (e) {
-        console.error(`[lead] not saved on the firm: ${(e as Error).message}`);
+    // Where the firm came from, written in one update so the first/last click and the first-touch copies never disagree.
+    // Best effort: a failure here (for example before the database change is applied) must never stop a sign-up.
+    try {
+      const { firmAttributionColumns } = await import("@/lib/sales/firmAttribution");
+      let handles: Set<string> | undefined;
+      if (data.helpedBy) {
+        const { data: reps } = await db.from("sales_reps").select("handle").eq("active", true).limit(200);
+        handles = new Set(((reps ?? []) as { handle: string }[]).map((r) => r.handle));
       }
-    }
-    if (data.attribution) {
-      const a = data.attribution;
-      try {
-        await db
-          .from("ca_firms")
-          .update({
-            signup_channel: a.channel,
-            signup_source: a.source ?? null,
-            signup_medium: a.medium ?? null,
-            signup_campaign: a.campaign ?? null,
-            signup_content: a.content ?? null,
-            signup_term: a.term ?? null,
-            signup_landing: a.landing ?? null,
-            signup_referrer_host: a.referrerHost ?? null,
-            signup_attributed_at: new Date().toISOString(),
-          } as never)
-          .eq("id", firm.id);
-      } catch (e) {
-        console.error(`[attribution] not saved: ${(e as Error).message}`);
-      }
+      const cols = firmAttributionColumns({ attribution: data.attribution, lead: data.lead as never, helpedBy: data.helpedBy, activeHandles: handles });
+      if (Object.keys(cols).length) await db.from("ca_firms").update(cols as never).eq("id", firm.id);
+    } catch (e) {
+      console.error(`[attribution] not saved on the firm: ${(e as Error).message}`);
     }
     return { id: firm.id as string, created: true };
   });

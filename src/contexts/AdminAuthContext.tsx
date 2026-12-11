@@ -2,9 +2,9 @@ import { createContext, useContext, useEffect, useState, ReactNode, useCallback 
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
-export type AdminRole = "super_admin" | "admin" | "ops_admin" | "support_agent" | "finance_manager" | "analyst" | "content_collaborator" | "user";
+export type AdminRole = "super_admin" | "admin" | "ops_admin" | "support_agent" | "finance_manager" | "analyst" | "content_collaborator" | "sales_manager" | "sales_rep" | "user";
 
-const ADMIN_ROLES: AdminRole[] = ["super_admin", "admin", "ops_admin", "support_agent", "finance_manager", "analyst", "content_collaborator"];
+const ADMIN_ROLES: AdminRole[] = ["super_admin", "admin", "ops_admin", "support_agent", "finance_manager", "analyst", "content_collaborator", "sales_manager", "sales_rep"];
 
 interface AdminAuthContextType {
   user: User | null;
@@ -18,7 +18,7 @@ interface AdminAuthContextType {
 }
 
 const ROLE_RANK: Record<AdminRole, number> = {
-  super_admin: 6, admin: 5, ops_admin: 4, finance_manager: 4, support_agent: 3, content_collaborator: 2, analyst: 2, user: 1,
+  super_admin: 6, admin: 5, ops_admin: 4, finance_manager: 4, support_agent: 3, content_collaborator: 2, analyst: 2, sales_manager: 2, sales_rep: 1, user: 1,
 };
 
 const AdminAuthContext = createContext<AdminAuthContextType>({

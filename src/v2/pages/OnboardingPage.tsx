@@ -5,6 +5,7 @@ import PasswordInput from "../components/PasswordInput";
 import { PASSWORD_HINT, PASSWORD_MIN } from "@/lib/passwordPolicy";
 import { GoogleSignIn } from "../components/GoogleSignIn";
 import { track } from "@/lib/analytics";
+import { HelpedByField } from "../components/HelpedByField";
 /**
  * FynHelp — first run journey, value first and short:
  * account (no confirmation email) → firm → first client → first document
@@ -417,6 +418,7 @@ export default function OnboardingPage() {
                       <input type="checkbox" checked={account.whatsappOk} onChange={(e) => setAccount({ ...account, whatsappOk: e.target.checked })} style={{ marginTop: 3 }} />
                       <span id="mobile-why">Receive updates and alerts on WhatsApp</span>
                     </label>
+                    <HelpedByField />
                   </>
                 )}
                 {(mode !== "signup" || signupPage === 0) && <Field label="Work email"><input className="v2-input" type="email" required autoFocus={mode !== "signup"} autoComplete="email" value={account.email} onChange={(e) => setAccount({ ...account, email: e.target.value })} placeholder="you@firm.com" /></Field>}

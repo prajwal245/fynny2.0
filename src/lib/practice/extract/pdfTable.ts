@@ -584,7 +584,11 @@ export function rowsFromPositioned(
             if (k === cols.length - 1) {
               if (balance === null) minus = /^\(?-/.test(it.str);
               balance = balance ?? v;
-            } else if (moneyVals[k] === null) moneyVals[k] = Math.abs(v);
+            } else if (moneyVals[k] === null && v !== 0) {
+              // A bank that prints both a Withdrawals and a Deposits column fills the idle one with 0.00. That is no amount: it must
+              // never be taken as the line's amount ahead of the figure that is.
+              moneyVals[k] = Math.abs(v);
+            }
             continue;
           }
         }

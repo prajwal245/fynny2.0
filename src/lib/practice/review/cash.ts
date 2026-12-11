@@ -22,10 +22,6 @@ export interface CashBreach {
   amount: number;
   vouchers: string[];
   kind: "payment" | "receipt";
-  /** False when the voucher has several non-cash ledgers (six expense heads, say): the Day Book does not say which of them is the payee. */
-  payeeKnown: boolean;
-  /** For such a voucher, how its amount splits across the ledgers, so no single ledger is shown carrying the whole voucher. */
-  legs?: { ledger: string; amount: number }[];
 }
 export interface CashReview {
   ledgers: string[];
@@ -62,24 +58,32 @@ export function reviewCash(vouchers: Voucher[], opts: { opening?: number | null;
     const persons = others.filter((l) => !NOT_A_PERSON.test(l.ledger));
     const party = others[0]?.ledger ?? "(no other ledger)";
     const payer = persons[0]?.ledger ?? "(no named party)";
-    // A payment that touches several ledgers (rent, salary, repairs... in one voucher) does not say which is the payee, and the whole amount must not be given to the
-    // biggest head: it is one voucher with its split, and a person reads the payee from the narration.
-    const real = others.filter((l) => l.debit > 0 || l.credit > 0);
-    const single = real.length <= 1;
-    const payParty = single ? party : `${real.length} ledgers in one voucher`;
-    const legs = single ? undefined : real.map((l) => ({ ledger: l.ledger, amount: r2(Math.max(l.debit, l.credit)) }));
-    const keyParty = single ? party : `${payParty}#${v.type} ${v.no}`;
+    // AUDIT RULE: each ledger line of a voucher stands on its own. A payment spread over several ledgers is tested ledger by ledger, each with its own share of the
+    // cash paid; the whole voucher is never given to its biggest ledger. Receipts: each person's credit line stands alone the same way.
+    const heads = others.filter((l) => l.debit > 0 || l.credit > 0);
+    const share = (c: number, side: "debit" | "credit", of: typeof heads) => {
+      const lines = of.filter((l) => l[side] > 0);
+      const total = lines.reduce((n, l) => n + l[side], 0);
+      return lines.length <= 1 ? lines.map((l) => ({ ledger: l.ledger, amount: c })) : lines.map((l) => ({ ledger: l.ledger, amount: r2(c * (l[side] / total)) }));
+    };
     if (/^contra$/i.test(v.type)) continue;
     for (const c of cash) {
       if (c.credit) {
-        const k = `${v.date}|${keyParty}`;
-        const b = pay.get(k) ?? { date: v.date, party: payParty, amount: 0, vouchers: [], kind: "payment" as const, payeeKnown: single, legs };
-        b.amount = r2(b.amount + c.credit); b.vouchers.push(`${v.type} ${v.no}`); pay.set(k, b);
+        const parts = heads.some((l) => l.debit > 0) ? share(c.credit, "debit", heads) : [{ ledger: party, amount: c.credit }];
+        for (const p of parts) {
+          const k = `${v.date}|${p.ledger}`;
+          const b = pay.get(k) ?? { date: v.date, party: p.ledger, amount: 0, vouchers: [], kind: "payment" as const };
+          b.amount = r2(b.amount + p.amount); b.vouchers.push(`${v.type} ${v.no}`); pay.set(k, b);
+        }
       }
       if (c.debit) {
-        const k = `${v.date}|${payer}`;
-        const b = rec.get(k) ?? { date: v.date, party: payer, amount: 0, vouchers: [], kind: "receipt" as const, payeeKnown: true };
-        b.amount = r2(b.amount + c.debit); b.vouchers.push(`${v.type} ${v.no}`); rec.set(k, b);
+        const people = persons.filter((l) => l.credit > 0);
+        const parts = people.length ? share(c.debit, "credit", people) : [{ ledger: payer, amount: c.debit }];
+        for (const p of parts) {
+          const k = `${v.date}|${p.ledger}`;
+          const b = rec.get(k) ?? { date: v.date, party: p.ledger, amount: 0, vouchers: [], kind: "receipt" as const };
+          b.amount = r2(b.amount + p.amount); b.vouchers.push(`${v.type} ${v.no}`); rec.set(k, b);
+        }
       }
     }
   }

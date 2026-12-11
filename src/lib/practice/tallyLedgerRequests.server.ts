@@ -76,7 +76,7 @@ export async function requestLedger(
     allowSimilar?: boolean;
   },
 ) {
-  if (!tallyPostingEnabled()) throw new PracticeError("posting_off", POSTING_OFF_MESSAGE);
+  if (!tallyPostingEnabled(ctx.firmId)) throw new PracticeError("posting_off", POSTING_OFF_MESSAGE);
   if (!canApprove(ctx))
     throw new PracticeError(
       "forbidden",
@@ -187,7 +187,7 @@ export async function cancelLedgerRequest(
 
 /** Queued ledger requests for this connector, each with its ready XML. Only a connector that can create ledgers gets any. */
 export async function claimLedgerRequests(db: Db, c: ConnectorRow) {
-  if (!tallyPostingEnabled()) return [];
+  if (!tallyPostingEnabled(c.ca_firm_id)) return [];
   const { data: me } = await db
     .from("ca_tally_connectors")
     .select("agent_version")

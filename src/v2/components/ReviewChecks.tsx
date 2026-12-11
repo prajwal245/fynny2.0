@@ -109,7 +109,7 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
                     </div>
                   )}
                   {r.cash.paymentsOverLimit.length > 0 && (
-                    <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one party, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => b.payeeKnown ? `${b.date} ${b.party} ${inr(b.amount)}` : `${b.date} ${b.vouchers.join(", ")} ${inr(b.amount)} across ${(b.legs ?? []).map((l) => `${l.ledger} ${inr(l.amount)}`).join(", ")} (payee not named in the voucher: read it from the narration)`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
+                    <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one ledger, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => `${b.date} ${b.party} ${inr(b.amount)}`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
                   )}
                 </div>
               )}

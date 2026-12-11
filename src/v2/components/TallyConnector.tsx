@@ -79,7 +79,7 @@ export function TallyConnector({ onChange }: { onChange?: (state: TallyLink) => 
       <div style={{ fontWeight: 600, fontSize: 13.5 }}>Live connection</div>
       <div style={{ fontSize: 12.5, color: V.body, lineHeight: 1.6 }}>
         Install the FynHelp Connector on the PC where TallyPrime is open. It reads Tally on that PC and sends each month's Day Book to FynHelp over the internet.
-        Nothing is installed in Tally and no port is opened to the internet. Reading is automatic. Writing approved entries into Tally is off until the person at that PC turns it on in the connector's settings, and FynHelp only writes lines your team has approved.
+        Nothing is installed in Tally and no port is opened to the internet. Reading is automatic. Writing approved entries into Tally needs two switches: FynHelp must have posting turned on for your firm (the Tally statement page says when it is off), and the person at that PC must allow writing in the connector's settings. FynHelp only writes lines your team has approved.
       </div>
 
       {pair && (

@@ -146,5 +146,5 @@ describe("looking an entry up by its id", () => {
 });
 
 describe("the connector announces itself as the year-aware version", () => {
-  it("is 1.7.0", () => expect(connector.VERSION).toBe("1.7.0"));
+  it("is 1.7.1", () => expect(connector.VERSION).toBe("1.7.1"));
 });

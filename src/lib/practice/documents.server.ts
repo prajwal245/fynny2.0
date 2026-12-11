@@ -938,8 +938,17 @@ async function processExtractionCore(
   }
   const crossDocDuplicates = Math.max(0, txnRows.length - inserted);
 
+  // Audit rule: a re-read never turns a line the file already holds into a question. A line sent to review that has the same date, direction and
+  // amount as a line this file already stored is the same line read a second way ("(as per details)" over a bill and its taxes), so it is not
+  // asked again. Applies only to a re-read: on a first read nothing is stored yet.
+  const heldAlready = new Set<string>();
+  if (alreadyStored.size || reReadSkipped) {
+    const held = await fetchAll<{ txn_date: string; direction: string; amount: number }>((a, b) => db.from("ca_txns").select("txn_date, direction, amount").eq("extraction_id", doc.id).order("id").range(a, b) as never, 50_000);
+    for (const k of held) heldAlready.add(`${String(k.txn_date).slice(0, 10)}|${k.direction}|${Math.round(Number(k.amount) * 100)}`);
+  }
   const reviewRows = rows
     .filter((r) => r.route === "review")
+    .filter((r) => !(r.date && r.direction && r.amount && heldAlready.has(`${String(r.date).slice(0, 10)}|${r.direction}|${Math.round(Number(r.amount) * 100)}`)))
     .map((r) => ({
       ca_firm_id: doc.ca_firm_id,
       business_id: doc.business_id,

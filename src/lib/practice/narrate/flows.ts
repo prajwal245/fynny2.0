@@ -145,6 +145,38 @@ export function relinkAdvanceReturns(
   };
   pass("advance_paid", "in");
   pass("advance_received", "out");
+  // Money paid to a party and then coming back from the same party is a return of that payment, not a sale. When the payment was an
+  // advance the return nets inside Advances; otherwise it is a refund. Guards: the party must have been paid first, no single
+  // credit exceeds a single payment, and all that party's credits together do not exceed what was paid, so a regular
+  // customer-and-supplier keeps its sales as revenue.
+  const paidOut = new Map<string, { total: number; max: number; advance: boolean }>();
+  for (const l of lines) {
+    const b = bucketOf.get(l.id);
+    if (l.direction !== "out" || (b !== "advance_paid" && b !== "expense")) continue;
+    const k = partyKey(l.counterparty);
+    if (k.length < 4 || GENERIC_PARTY.test(k)) continue;
+    const cur = paidOut.get(k) ?? { total: 0, max: 0, advance: false };
+    cur.total += l.amount;
+    cur.max = Math.max(cur.max, l.amount);
+    cur.advance = cur.advance || b === "advance_paid";
+    paidOut.set(k, cur);
+  }
+  const creditsIn = new Map<string, number>();
+  for (const l of lines) {
+    const b = bucketOf.get(l.id);
+    if (l.direction !== "in" || (b !== "revenue" && b !== "refund")) continue;
+    const k = partyKey(l.counterparty);
+    creditsIn.set(k, (creditsIn.get(k) ?? 0) + l.amount);
+  }
+  for (const l of lines) {
+    const b = bucketOf.get(l.id);
+    if (l.direction !== "in" || (b !== "revenue" && b !== "refund")) continue;
+    const k = partyKey(l.counterparty);
+    const paid = paidOut.get(k);
+    if (!paid || l.amount > paid.max + 0.5 || (creditsIn.get(k) ?? 0) > paid.total + 0.5) continue;
+    bucketOf.set(l.id, paid.advance ? "advance_paid" : "refund");
+    moved.push(l.id);
+  }
   return moved;
 }
 

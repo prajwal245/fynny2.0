@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
+    "release:gate": "RELEASE_GATE=1 vitest run tests/regression",
     "test:watch": "vitest",
     "real:gate": "node scripts/real-gate.mjs",
     "cap:build": "vite build && npx cap sync",

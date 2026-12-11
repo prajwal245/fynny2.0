@@ -328,7 +328,7 @@ export async function approvePosting(
     overrideReason?: string;
   },
 ) {
-  if (!tallyPostingEnabled()) throw new PracticeError("posting_off", POSTING_OFF_MESSAGE);
+  if (!tallyPostingEnabled(ctx.firmId)) throw new PracticeError("posting_off", POSTING_OFF_MESSAGE);
   if (!canApprove(ctx))
     throw new PracticeError(
       "forbidden",
@@ -565,7 +565,7 @@ export async function expireStaleLeases(db: Db, firmId: string, nowMs: number, c
 
 /** Queued lines for this connector's companies, each with its ready XML. Interrupted lines are held, not resent. */
 export async function claimPostings(db: Db, c: ConnectorRow) {
-  if (!tallyPostingEnabled()) return [];
+  if (!tallyPostingEnabled(c.ca_firm_id)) return [];
   const nowMs = Date.now();
   const lease = new Date(nowMs - LEASE_MINUTES * 60_000).toISOString();
   const { data: cos } = await db
@@ -880,7 +880,7 @@ export async function requestRecheck(db: Db, ctx: FirmContext, id: string) {
 
 /** Held entries a person asked to have looked up, for this connector's companies. Each is handed out once. */
 export async function claimLookups(db: Db, c: ConnectorRow) {
-  if (!tallyPostingEnabled()) return [];
+  if (!tallyPostingEnabled(c.ca_firm_id)) return [];
   const { data: cos } = await db.from("ca_tally_companies").select("id, company_name").eq("connector_id", c.id);
   const byId = new Map((cos ?? []).map((x) => [x.id as string, x.company_name as string]));
   if (!byId.size) return [];

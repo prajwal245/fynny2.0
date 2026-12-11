@@ -101,7 +101,7 @@ export const needsPause = (id: string): boolean => riskOf(id).gate !== "light";
 export interface Undoable { cancel: () => boolean; done: Promise<"ran" | "cancelled"> }
 
 /** Runs `run` after `seconds`, unless cancelled first. Timers are injectable so the window is tested without waiting. */
-export function undoable(run: () => void | Promise<void>, seconds: number, timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = { set: setTimeout, clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }): Undoable {
+export function undoable(run: () => void | Promise<void>, seconds: number, timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = { set: (f, ms) => setTimeout(f, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }): Undoable {
   let state: "waiting" | "ran" | "cancelled" = "waiting";
   let finish!: (v: "ran" | "cancelled") => void;
   const done = new Promise<"ran" | "cancelled">((r) => { finish = r; });

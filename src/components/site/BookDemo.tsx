@@ -6,7 +6,19 @@
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { CALENDLY_URL, trackCta } from "./cta";
 import { track } from "@/lib/analytics";
-import { calendlyUtm } from "@/lib/leadAttribution";
+import { calendlyUtm, getLeadAttribution } from "@/lib/leadAttribution";
+import { isQaMode } from "@/lib/qa";
+
+/** Counts the booking against the rep named on the visitor's link. Best effort; never blocks the booking. */
+async function recordDemo() {
+  try {
+    if (isQaMode()) return;
+    const { recordDemoBooked } = await import("@/lib/salesPublic.functions");
+    await recordDemoBooked({ data: { lead: getLeadAttribution() } });
+  } catch {
+    /* the dashboard misses one demo; the visitor's booking is unaffected */
+  }
+}
 
 type CalendlyApi = { initPopupWidget: (o: { url: string; utm?: Record<string, string> }) => void };
 declare global {
@@ -46,7 +58,7 @@ export function openDemo(location: string) {
   if (!listening) {
     listening = true;
     window.addEventListener("message", (e) => {
-      if (e.origin === "https://calendly.com" && e.data?.event === "calendly.event_scheduled") track("demo_requested", { location });
+      if (e.origin === "https://calendly.com" && e.data?.event === "calendly.event_scheduled") { track("demo_requested", { location }); track("demo_booked", { location }); void recordDemo(); }
     });
   }
   loadCalendly()

@@ -12,6 +12,7 @@ import { WorkspaceUnavailable, loadWorkspaceWithRetry, messageOf } from "./lib/w
 import { mergeRows, windowOfPeriod } from "./lib/rowsMerge";
 import { stepsDone, workflowFor, type WorkflowStep } from "./lib/closeWorkflow";
 import { signupAttribution } from "@/lib/attribution";
+import { getHelpedBy } from "./components/HelpedByField";
 import { getLeadAttribution } from "@/lib/leadAttribution";
 import {
   createContext,
@@ -940,6 +941,7 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
             // Where this firm came from; only used when the firm is first created.
             attribution: signupAttribution(),
             lead: getLeadAttribution(),
+            helpedBy: getHelpedBy(),
           },
         });
         firmId.current = res.id;

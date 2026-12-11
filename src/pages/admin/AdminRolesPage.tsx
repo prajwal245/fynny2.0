@@ -17,6 +17,8 @@ const ROLE_CATALOG: { role: string; label: string; blurb: string; tone: string }
   { role: "admin", label: "Admin", blurb: "Broad admin access without CEO view or role management.", tone: "#A93838" },
   { role: "ops_admin", label: "Ops Admin", blurb: "Day-to-day operations: users, billing, content, approvals.", tone: "#8B6914" },
   { role: "support_agent", label: "Support Agent", blurb: "Support tickets and user lookups only.", tone: "#8B6914" },
+  { role: "sales_manager", label: "Sales Manager", blurb: "The sales dashboard for every rep, targets, and correcting who gets credit for a firm. No billing, documents or client data.", tone: "#1F5A46" },
+  { role: "sales_rep", label: "Sales Rep", blurb: "Their own sign-ups and activations only. No billing, documents or client data.", tone: "#1F5A46" },
   { role: "analyst", label: "Analyst", blurb: "Read-only analytics and monitoring dashboards.", tone: "#1F5A46" },
   { role: "blog_admin", label: "Blog Admin", blurb: "Blog authoring and publishing.", tone: "#1F5A46" },
   { role: "intern", label: "Intern", blurb: "Limited content assistance. Lowest elevated role.", tone: "#1F5A46" },

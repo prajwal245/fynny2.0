@@ -9,6 +9,22 @@
   `waitlist_signup`, `cta_click`, `tutorial_complete` (onboarding done), `subscription_upgraded`.
   Plain traffic with no campaign tags sends none, so it is not mislabelled.
 
+### Added for the sales campaign (signups-dec26)
+- New events: `trial_started` (the firm's first document upload; sent once per firm, guarded on the server),
+  `client_added` (from `ca_client_added`) and `demo_booked` (counted as `generate_lead`, not double counted). All carry
+  the campaign tags.
+- `sales_rep` (the credited handle, for example `vaibhav`) is sent on `sign_up`, `trial_started` and the demo events.
+  No email, phone or firm name is ever sent, and GA `user_id` is not set.
+- Tag values are tidied before sending (lower case, hyphens kept), matching the database.
+- Google Ads conversions for `sign_up` and `trial_started` fire only with marketing consent and only when
+  `VITE_GOOGLE_ADS_SIGNUP_LABEL` / `VITE_GOOGLE_ADS_TRIAL_LABEL` are set (see `DEPLOY.md`).
+
+**GA4 admin steps (once):**
+1. Admin, Events: mark `sign_up`, `trial_started` and `generate_lead` as **key events**.
+2. Admin, Custom definitions: create **event-scoped** dimensions for `utm_content`, `utm_medium`, `utm_campaign` and `sales_rep`.
+3. Explore, Free form: rows = `sales_rep`, values = the three key events, filter `utm_campaign` = `signups-dec26`.
+4. Note: GA4 counts **consenting visitors only**. The Sales dashboard counts every sign-up from the database, so the two will differ; use the dashboard for who brought which firm.
+
 ## Set up in GA4 (Admin, about 10 minutes)
 1. **Check it receives data:** Admin → DebugView. Open `https://www.fynhelp.com/?utm_source=test&utm_medium=test&utm_campaign=test&utm_content=test`,
    accept cookies, create a test account. You should see `page_view` and `sign_up` with `utm_content = test`.

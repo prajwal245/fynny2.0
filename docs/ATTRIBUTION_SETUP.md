@@ -49,6 +49,20 @@ Google passes IDs, not names: keep a two-column tab in the lead sheet that maps 
 - **Book a demo** passes the last click to Calendly, so each booking carries its campaign. Connect Calendly to the
   sheet with its own integration to get demo rows.
 
+## Source of truth and the credit rule (Sales dashboard)
+- The Sales dashboard reads **`ca_firms.lead_attribution`** only (tidied first and last click, with the click time).
+  `signup_*` columns stay for the older channel report. For a new firm both are written in one update from the same visit
+  (`src/lib/sales/firmAttribution.ts`, tested), so they cannot disagree.
+- **Credit rule** (`src/lib/sales/credit.ts`, one function used everywhere):
+  1. a manager's correction, if one was set (kept apart from the captured tags, audit-logged, reason required);
+  2. the `utm_content` of the **last tagged click within 30 days before sign-up**, if it matches an active rep;
+  3. otherwise the **first click**, if it matches an active rep;
+  4. otherwise the optional "Did someone from FynHelp help you?" answer (`signup_helped_by`);
+  5. an SDR-medium tag with a name that matches no active rep goes to **Unknown handle** (shown raw, never guessed);
+  6. otherwise **Unattributed**, shown separately and never given to anyone.
+- Values are tidied (lower case, a-z 0-9 _ - .) before they reach the database **and** GA4, so `Vaibhav` and `vaibhav`
+  are one name everywhere.
+
 ## Lead sheet (Google Sheets)
 1. Create a sheet. In it: Extensions → Apps Script, paste the script below, Deploy → New deployment → Web app
    (execute as you, access: anyone). Copy the web app address.

@@ -1,3 +1,5 @@
+import { tidyTag } from "./leadAttribution";
+
 const KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "ref"] as const;
 const STORAGE_KEY = "fynhelp-attribution";
 
@@ -50,7 +52,11 @@ const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"
  */
 export function campaignParams(attr: Attribution = getAttribution()): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const k of CAMPAIGN_KEYS) if (attr[k]) out[k] = attr[k]!;
+  // Tidied exactly as the database copy is (lower case, no stray characters), so "Vaibhav" and "vaibhav" are one row in GA4.
+  for (const k of CAMPAIGN_KEYS) {
+    const v = attr[k] ? tidyTag(attr[k]!) : "";
+    if (v) out[k] = v;
+  }
   if (Object.keys(out).length && attr.landing_page) out.landing_page = attr.landing_page;
   return out;
 }

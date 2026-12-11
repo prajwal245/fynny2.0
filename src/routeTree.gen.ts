@@ -161,6 +161,7 @@ import { Route as AdminAuthAdminProtectedMediaRouteImport } from './routes/_admi
 import { Route as AdminAuthAdminProtectedOperationsRouteImport } from './routes/_adminAuth/admin/_protected/operations'
 import { Route as AdminAuthAdminProtectedPressRouteImport } from './routes/_adminAuth/admin/_protected/press'
 import { Route as AdminAuthAdminProtectedRolesRouteImport } from './routes/_adminAuth/admin/_protected/roles'
+import { Route as AdminAuthAdminProtectedSalesRouteImport } from './routes/_adminAuth/admin/_protected/sales'
 import { Route as AdminAuthAdminProtectedSecurityLogRouteImport } from './routes/_adminAuth/admin/_protected/security-log'
 import { Route as AdminAuthAdminProtectedSettingsRouteImport } from './routes/_adminAuth/admin/_protected/settings'
 import { Route as AdminAuthAdminProtectedSubscriptionsRouteImport } from './routes/_adminAuth/admin/_protected/subscriptions'
@@ -1039,6 +1040,12 @@ const AdminAuthAdminProtectedRolesRoute =
     path: '/roles',
     getParentRoute: () => AdminAuthAdminProtectedRoute,
   } as any)
+const AdminAuthAdminProtectedSalesRoute =
+  AdminAuthAdminProtectedSalesRouteImport.update({
+    id: '/sales',
+    path: '/sales',
+    getParentRoute: () => AdminAuthAdminProtectedRoute,
+  } as any)
 const AdminAuthAdminProtectedSecurityLogRoute =
   AdminAuthAdminProtectedSecurityLogRouteImport.update({
     id: '/security-log',
@@ -1626,6 +1633,7 @@ export interface FileRoutesByFullPath {
   '/admin/operations': typeof AdminAuthAdminProtectedOperationsRoute
   '/admin/press': typeof AdminAuthAdminProtectedPressRoute
   '/admin/roles': typeof AdminAuthAdminProtectedRolesRoute
+  '/admin/sales': typeof AdminAuthAdminProtectedSalesRoute
   '/admin/security-log': typeof AdminAuthAdminProtectedSecurityLogRoute
   '/admin/settings': typeof AdminAuthAdminProtectedSettingsRoute
   '/admin/subscriptions': typeof AdminAuthAdminProtectedSubscriptionsRoute
@@ -1846,6 +1854,7 @@ export interface FileRoutesByTo {
   '/admin/operations': typeof AdminAuthAdminProtectedOperationsRoute
   '/admin/press': typeof AdminAuthAdminProtectedPressRoute
   '/admin/roles': typeof AdminAuthAdminProtectedRolesRoute
+  '/admin/sales': typeof AdminAuthAdminProtectedSalesRoute
   '/admin/security-log': typeof AdminAuthAdminProtectedSecurityLogRoute
   '/admin/settings': typeof AdminAuthAdminProtectedSettingsRoute
   '/admin/subscriptions': typeof AdminAuthAdminProtectedSubscriptionsRoute
@@ -2077,6 +2086,7 @@ export interface FileRoutesById {
   '/_adminAuth/admin/_protected/operations': typeof AdminAuthAdminProtectedOperationsRoute
   '/_adminAuth/admin/_protected/press': typeof AdminAuthAdminProtectedPressRoute
   '/_adminAuth/admin/_protected/roles': typeof AdminAuthAdminProtectedRolesRoute
+  '/_adminAuth/admin/_protected/sales': typeof AdminAuthAdminProtectedSalesRoute
   '/_adminAuth/admin/_protected/security-log': typeof AdminAuthAdminProtectedSecurityLogRoute
   '/_adminAuth/admin/_protected/settings': typeof AdminAuthAdminProtectedSettingsRoute
   '/_adminAuth/admin/_protected/subscriptions': typeof AdminAuthAdminProtectedSubscriptionsRoute
@@ -2304,6 +2314,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/press'
     | '/admin/roles'
+    | '/admin/sales'
     | '/admin/security-log'
     | '/admin/settings'
     | '/admin/subscriptions'
@@ -2524,6 +2535,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/press'
     | '/admin/roles'
+    | '/admin/sales'
     | '/admin/security-log'
     | '/admin/settings'
     | '/admin/subscriptions'
@@ -2754,6 +2766,7 @@ export interface FileRouteTypes {
     | '/_adminAuth/admin/_protected/operations'
     | '/_adminAuth/admin/_protected/press'
     | '/_adminAuth/admin/_protected/roles'
+    | '/_adminAuth/admin/_protected/sales'
     | '/_adminAuth/admin/_protected/security-log'
     | '/_adminAuth/admin/_protected/settings'
     | '/_adminAuth/admin/_protected/subscriptions'
@@ -3944,6 +3957,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAuthAdminProtectedRolesRouteImport
       parentRoute: typeof AdminAuthAdminProtectedRoute
     }
+    '/_adminAuth/admin/_protected/sales': {
+      id: '/_adminAuth/admin/_protected/sales'
+      path: '/sales'
+      fullPath: '/admin/sales'
+      preLoaderRoute: typeof AdminAuthAdminProtectedSalesRouteImport
+      parentRoute: typeof AdminAuthAdminProtectedRoute
+    }
     '/_adminAuth/admin/_protected/security-log': {
       id: '/_adminAuth/admin/_protected/security-log'
       path: '/security-log'
@@ -4502,6 +4522,7 @@ interface AdminAuthAdminProtectedRouteChildren {
   AdminAuthAdminProtectedOperationsRoute: typeof AdminAuthAdminProtectedOperationsRoute
   AdminAuthAdminProtectedPressRoute: typeof AdminAuthAdminProtectedPressRoute
   AdminAuthAdminProtectedRolesRoute: typeof AdminAuthAdminProtectedRolesRoute
+  AdminAuthAdminProtectedSalesRoute: typeof AdminAuthAdminProtectedSalesRoute
   AdminAuthAdminProtectedSecurityLogRoute: typeof AdminAuthAdminProtectedSecurityLogRoute
   AdminAuthAdminProtectedSettingsRoute: typeof AdminAuthAdminProtectedSettingsRoute
   AdminAuthAdminProtectedSubscriptionsRoute: typeof AdminAuthAdminProtectedSubscriptionsRoute
@@ -4554,6 +4575,7 @@ const AdminAuthAdminProtectedRouteChildren: AdminAuthAdminProtectedRouteChildren
       AdminAuthAdminProtectedOperationsRoute,
     AdminAuthAdminProtectedPressRoute: AdminAuthAdminProtectedPressRoute,
     AdminAuthAdminProtectedRolesRoute: AdminAuthAdminProtectedRolesRoute,
+    AdminAuthAdminProtectedSalesRoute: AdminAuthAdminProtectedSalesRoute,
     AdminAuthAdminProtectedSecurityLogRoute:
       AdminAuthAdminProtectedSecurityLogRoute,
     AdminAuthAdminProtectedSettingsRoute: AdminAuthAdminProtectedSettingsRoute,

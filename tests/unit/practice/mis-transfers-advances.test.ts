@@ -43,3 +43,31 @@ describe("own transfers need no wording when two statements prove them", () => {
     ])).toHaveLength(0);
   });
 });
+
+describe("MIS: returns of a payment and contra postings (DH-28/29/30)", () => {
+  it("credits from a party we paid first are refunds or advance returns, not receipts", async () => {
+    const { relinkAdvanceReturns } = await import("@/lib/practice/narrate/flows");
+    const lines = [
+      { id: "o1", direction: "out" as const, amount: 200000, counterparty: "Deepti Art", txn_date: "2025-08-02" },
+      { id: "o2", direction: "out" as const, amount: 200000, counterparty: "Deepti Art", txn_date: "2025-08-03" },
+      { id: "i1", direction: "in" as const, amount: 50000, counterparty: "Deepti Art", txn_date: "2025-08-20" },
+      { id: "i2", direction: "in" as const, amount: 50000, counterparty: "Deepti Art", txn_date: "2025-08-21" },
+      { id: "s1", direction: "in" as const, amount: 900000, counterparty: "Other Customer", txn_date: "2025-08-22" },
+    ];
+    const b = new Map<string, import("@/lib/practice/narrate/flows").MisBucket>([["o1", "advance_paid"], ["o2", "advance_paid"], ["i1", "revenue"], ["i2", "revenue"], ["s1", "revenue"]]);
+    relinkAdvanceReturns(lines, b);
+    expect(b.get("i1")).toBe("advance_paid");
+    expect(b.get("i2")).toBe("advance_paid");
+    expect(b.get("s1")).toBe("revenue");
+  });
+  it("a customer who is also a supplier keeps a sale larger than any payment as revenue", async () => {
+    const { relinkAdvanceReturns } = await import("@/lib/practice/narrate/flows");
+    const lines = [
+      { id: "o1", direction: "out" as const, amount: 10000, counterparty: "Acme Traders", txn_date: "2025-08-02" },
+      { id: "i1", direction: "in" as const, amount: 500000, counterparty: "Acme Traders", txn_date: "2025-08-20" },
+    ];
+    const b = new Map<string, import("@/lib/practice/narrate/flows").MisBucket>([["o1", "expense"], ["i1", "revenue"]]);
+    relinkAdvanceReturns(lines, b);
+    expect(b.get("i1")).toBe("revenue");
+  });
+});

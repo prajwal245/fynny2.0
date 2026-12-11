@@ -21,6 +21,7 @@ import {
 import AddClientModal from "../components/AddClientModal";
 import { openExceptionsIn } from "../lib/exceptions";
 import { ValueCard } from "../components/ValueCard";
+import { TallyAutomationCard } from "../components/TallyAutomationCard";
 
 const PANEL_KEY = "fynhelp.v2.homepanel";
 
@@ -169,6 +170,7 @@ export default function PortfolioPage() {
                 className="today-aside"
                 aria-label="Setup and agent activity"
               >
+                <TallyAutomationCard />
                 {guide.done < guide.steps.length ? (
                   <FirstCloseCard />
                 ) : (

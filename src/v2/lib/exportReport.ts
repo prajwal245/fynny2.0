@@ -166,7 +166,7 @@ export async function downloadExcel(report: Report, meta: ExportMeta) {
     ["Line", "Amount (₹)"],
     ["Receipts", report.revenue],
     ["Expenses", report.expenses],
-    ["Net", report.revenue - report.expenses],
+    ["Net", Math.round((report.revenue - report.expenses) * 100) / 100],
     ...(report.otherFlows ?? []).map((f) => [`${f.label} (not revenue/expense, net)`, flowMoney(f).net]),
     [],
     ["Unmatched lines left out", report.excluded],

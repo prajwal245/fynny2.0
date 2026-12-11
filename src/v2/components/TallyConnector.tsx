@@ -23,10 +23,10 @@ const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "S
 /** none: no connector online. connected: online but no books have arrived. active: books have arrived. */
 export type TallyLink = "none" | "connected" | "active";
 
-/** The last 12 months, newest first, for fetching an older month again from Tally. */
+/** The last 36 months, newest first, for fetching an older month again from Tally. */
 const lastMonths = (): { value: string; label: string }[] => {
   const now = new Date();
-  return Array.from({ length: 12 }, (_, i) => {
+  return Array.from({ length: 36 }, (_, i) => {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     return { value: d.toISOString().slice(0, 7), label: d.toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) };
   });

@@ -162,7 +162,11 @@ const GENERIC_WORDS = new Set([
   "tax", "gst", "tds", "pf", "esi", "rent", "interest",
 ]);
 /** A real party name: at least one word of 4+ letters that is not a generic banking or month word. */
+/** Tally's "(as per details)" and similar placeholders name nothing: a rule learned from them would apply to every multi-ledger entry. */
+export const PLACEHOLDER_NARRATION = /^\(?\s*(as per details|various|sundry|na|n\/a|nil|none)\s*\)?$/i;
+
 export function isDistinctiveName(name: string): boolean {
+  if (PLACEHOLDER_NARRATION.test(name.trim())) return false;
   const words = name.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
   return words.some((w) => w.length >= 4 && !GENERIC_WORDS.has(w));
 }
@@ -170,5 +174,5 @@ export function isDistinctiveName(name: string): boolean {
 /** The memory key for a recon decision: side, direction and the narration without dates, amounts or references. */
 export function decisionPattern(t: { side: string; direction: string; description: string | null; counterparty?: string | null }): string {
   const p = narrationPattern(t.description) || narrationPattern(t.counterparty ?? "");
-  return p ? `${t.side}:${t.direction}:${p}` : "";
+  return p && !PLACEHOLDER_NARRATION.test(p.trim()) ? `${t.side}:${t.direction}:${p}` : "";
 }

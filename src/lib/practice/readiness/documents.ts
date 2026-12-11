@@ -49,8 +49,9 @@ export function inputKeyOfDoc(d: DocFact): string | null {
   if (rk === "gst_sales_register" || rk === "gst_purchase_register") return "registers";
   if (d.side === "books" && d.source !== "Zoho Books") {
     // A bank or party ledger extract is not a Day Book: it does not supply one.
-    if (d.booksKind === "ledger") return null;
-    if (d.booksKind == null && /\bledger\b/i.test(d.filename ?? "")) return null;
+    // It is still the books side of a bank reconciliation when it is the ledger of a bank account, so it supplies that, and only that.
+    const isLedger = d.booksKind === "ledger" || (d.booksKind == null && /\bledger\b/i.test(d.filename ?? ""));
+    if (isLedger) return /\b(bank|cash credit|cc|ca|od)\b/i.test(d.filename ?? "") ? "bank_ledger" : null;
     return "day_book";
   }
   return null;

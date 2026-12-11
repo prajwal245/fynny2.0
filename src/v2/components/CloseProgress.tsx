@@ -149,7 +149,7 @@ export function CloseProgress({
           gap: 10,
         }}
       >
-        <span style={{ fontSize: 15, fontWeight: 600 }}>Close progress</span>
+        <span style={{ fontSize: 15, fontWeight: 600 }} title="Where the agents are in the monthly workflow. The month-end close checklist above is the sign-off list.">Agent workflow progress</span>
         <span className="num" style={{ fontSize: 13.5, fontWeight: 600 }}>
           {state.percent} percent
         </span>

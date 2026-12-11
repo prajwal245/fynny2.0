@@ -7,6 +7,8 @@
  * Tally's official documentation in this repo yet: prove it on a TEST company before any live use.
  */
 
+import { parseTallyReply, type TallyReply } from "./tallyReply";
+
 export type VoucherKind = "Payment" | "Receipt" | "Contra";
 
 export interface Split {
@@ -342,22 +344,12 @@ export interface ImportResult {
   created: number;
   errors: number;
   message: string | null;
+  /** The complete reading of Tally's answer: every counter, every refusal, and what it means. */
+  reply: TallyReply;
 }
 
-/** Reads Tally's import reply. Anything other than a clear single creation is NOT treated as posted. */
+/** Reads Tally's answer to an import. Success is exactly one voucher created and nothing else: see tallyReply.ts. */
 export function parseImportReply(xml: string): ImportResult {
-  const num = (tag: string) => {
-    const m = new RegExp(`<${tag}>\\s*(\\d+)\\s*</${tag}>`, "i").exec(xml);
-    return m ? Number(m[1]) : 0;
-  };
-  const created = num("CREATED");
-  const errors = num("ERRORS");
-  const line = /<LINEERROR>([^<]*)<\/LINEERROR>/i.exec(xml);
-  const message = line ? line[1].trim() : null;
-  return {
-    ok: created === 1 && errors === 0 && !message,
-    created,
-    errors,
-    message,
-  };
+  const reply = parseTallyReply(xml);
+  return { ok: reply.ok, created: reply.created, errors: reply.errors, message: reply.message ?? (reply.ok ? null : reply.detail), reply };
 }

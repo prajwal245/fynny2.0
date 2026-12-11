@@ -81,6 +81,13 @@ export const ACTIONS: ActionRisk[] = [
   },
   { id: "mis_signoff", label: "Sign off an MIS", reversible: false, gate: "confirm", note: "Partner only; a correction can be requested after." },
   { id: "period_lock", label: "Lock a month", reversible: false, gate: "confirm", note: "Partner only; the lock records a fingerprint and goes stale if inputs change." },
+  { id: "tally_period_override", label: "Post into a signed-off month", reversible: false, gate: "confirm", note: "Partner only, with a written reason that is kept with the entry." },
+  { id: "tally_year_confirm", label: "Confirm a company's financial year", reversible: true, gate: "confirm", note: "Partner or manager. Until the year is known, nothing is sent to Tally; confirming again changes it." },
+  { id: "tally_recheck", label: "Check in Tally whether an entry is there", reversible: true, gate: "confirm", note: "Read-only lookup by the entry's id. It writes nothing and never marks anything as posted on its own." },
+  { id: "tally_manual_export", label: "Export approved entries as a Tally import file", reversible: true, gate: "light", note: "A file for a person to import. FynHelp closes the entries only after the Day Book shows them." },
+  { id: "tally_auto_retry", label: "Try an entry again after Tally was proven not to have it", reversible: true, gate: "light", note: "At most 3 times, with the same id, so a retry can never make a second voucher." },
+  { id: "tally_agent_notice", label: "Tell the firm what is stuck in Tally", reversible: true, gate: "light", note: "A notice, at most one a day. The agent never approves, queues or writes an entry." },
+  { id: "tally_settle_manual", label: "Close an entry imported by hand once the Day Book shows it", reversible: true, gate: "light", note: "Only after the entry is found in Tally by its id." },
   { id: "books_post", label: "Write an entry into Tally or Zoho", reversible: false, gate: "confirm", note: "Off by default; preview, partner approval, and the client's own switch are all needed." },
 ];
 
@@ -94,7 +101,7 @@ export const needsPause = (id: string): boolean => riskOf(id).gate !== "light";
 export interface Undoable { cancel: () => boolean; done: Promise<"ran" | "cancelled"> }
 
 /** Runs `run` after `seconds`, unless cancelled first. Timers are injectable so the window is tested without waiting. */
-export function undoable(run: () => void | Promise<void>, seconds: number, timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = { set: setTimeout, clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }): Undoable {
+export function undoable(run: () => void | Promise<void>, seconds: number, timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = { set: (f, ms) => setTimeout(f, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }): Undoable {
   let state: "waiting" | "ran" | "cancelled" = "waiting";
   let finish!: (v: "ran" | "cancelled") => void;
   const done = new Promise<"ran" | "cancelled">((r) => { finish = r; });

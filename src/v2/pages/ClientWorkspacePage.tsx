@@ -1,4 +1,6 @@
 import { CloseChecklist, CloseOverviewLine } from "../components/CloseChecklist";
+import { reconCounters } from "../lib/reconCounts";
+import { BANK_RECON_NOTE, bankReconState } from "../lib/release";
 import { StatusPageSwitch } from "../components/StatusPageSwitch";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -121,6 +123,7 @@ export default function ClientWorkspacePage() {
   const matchedBank = counts.matched;
   const unmatchedN = counts.unmatched;
   const openN = periodEx.length;
+  const counters = reconCounters(bankSide, bookSide, openN);
 
   // "All clear" only once this month has documents and nothing is open.
   const reading = cDocs.some((d) => d.status === "Uploading" || d.status === "Processing" || d.status === "Queued");
@@ -176,7 +179,7 @@ export default function ClientWorkspacePage() {
           { value: "data", label: "Data needed", count: dataMissing || undefined },
           { value: "review", label: "Review Queue", count: cReview.length },
           { value: "exceptions", label: "Exception Queue", count: cEx.length },
-          { value: "recon", label: "Recon" },
+          ...(bankReconState() === "off" ? [] : [{ value: "recon", label: "Recon" }]),
           { value: "close", label: "Month-end close" },
           { value: "mis", label: "MIS", count: cReports.filter((r) => r.period === period).length },
           { value: "chaser", label: "Chaser", count: cChases.length },
@@ -244,13 +247,15 @@ export default function ClientWorkspacePage() {
 
       {tab === "recon" && (
         <>
+          {bankReconState() === "preview" && <div role="note" data-testid="recon-preview-note" style={{ margin: "0 0 14px", padding: "10px 14px", borderRadius: 14, background: V.warnBg, color: V.warnFg, fontSize: 13 }}>{BANK_RECON_NOTE}</div>}
           <ReconGuide clientId={client.id} onUpload={() => setTab("documents")} onTab={setTab} />
           <div className="v2-grid-cards" style={{ marginBottom: 18 }}>
             <Stat label="Bank transactions" value={<AnimatedCounter value={bankSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Book transactions" value={<AnimatedCounter value={bookSide.length} />} hint={`Dated in ${period}`} />
             <Stat label="Matched" value={<AnimatedCounter value={matchedBank} />} tone="good" hint={result ? `Last run ${formatDate(result.at)}` : matchedBank ? `Matched in ${period}` : "Run recon to match"} />
-            <Stat label="Unmatched" value={<AnimatedCounter value={unmatchedN} />} tone={unmatchedN ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
+            <Stat label="Bank lines left" value={<AnimatedCounter value={counters.bank.left} />} tone={counters.bank.left ? "bad" : "neutral"} hint={unmatchedN > openN ? `${openN} to decide, ${unmatchedN - openN} explained or waiting for a statement` : `${openN} open exception${openN === 1 ? "" : "s"} in ${period}`} onClick={() => setTab("exceptions")} />
           </div>
+          <p data-testid="recon-counters" style={{ margin: "0 0 14px", fontSize: 13, color: V.body }}>{counters.sentence}</p>
           {result?.proof && (
             result.proof.ok ? (
               <p data-testid="recon-proof-ok" style={{ margin: "0 0 14px", fontSize: 12.5, color: V.muted }}>Self-check passed: each line is used once, every match nets to zero, both sides move the same way, and the counters equal the lists.</p>

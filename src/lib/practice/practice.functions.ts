@@ -172,11 +172,7 @@ export const registerPracticeUpload = createServerFn({ method: "POST" })
         };
       }
       // Which months the file's lines fall in, so the app can say when none is the month on screen.
-      const { data: dated } = await db
-        .from("ca_txns")
-        .select("txn_date")
-        .eq("extraction_id", res.extraction_id)
-        .limit(5000);
+      const dated = await (await import("./db.server")).fetchAll<{ txn_date: string }>((a, b) => db.from("ca_txns").select("txn_date").eq("extraction_id", res.extraction_id).order("id").range(a, b) as never, 20_000);
       const months: Record<string, number> = {};
       for (const t of dated ?? []) {
         const m = String(t.txn_date ?? "").slice(0, 7);
@@ -447,7 +443,9 @@ export const getPracticePeriodStatus = createServerFn({ method: "POST" })
 /** Whether writing to Tally is allowed on this deployment. It is off for the QC offering; the screens that write are hidden when it is. */
 export const getPostingMode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => ({ tally: (await import("./posting")).tallyPostingEnabled() }));
+  .handler(async ({ context }) =>
+    withWork(context.userId, async (_db, ctx) => ({ tally: (await import("./posting")).tallyPostingEnabled(ctx.firmId) })),
+  );
 
 export const saveGstResult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -492,11 +490,16 @@ export const retryDuePracticeDocuments = createServerFn({ method: "POST" })
         const { READER_VERSION } = await import("./orchestrate");
         const { data: stale } = await db
           .from("ca_document_extractions")
-          .select("id, extracted")
+          .select("id, extracted, txn_count, row_count")
           .eq("ca_firm_id", ctx.firmId)
           .in("extract_status", ["failed", "needs_review"])
           .limit(30);
-        const todo = ((stale ?? []) as { id: string; extracted: { reader_version?: number } | null }[]).filter((r) => (r.extracted?.reader_version ?? 0) < READER_VERSION).slice(0, 2);
+        // Audit rule: a read that worked is never repeated by itself. A file that already filed lines (even with some rows waiting for a person) was
+        // read; only a file that yielded nothing is offered to the newer reader. A person can still ask for "Read again" on any file.
+        const todo = ((stale ?? []) as { id: string; extracted: { reader_version?: number } | null; txn_count?: number | null; row_count?: number | null }[])
+          .filter((r) => (r.extracted?.reader_version ?? 0) < READER_VERSION)
+          .filter((r) => !(Number(r.txn_count ?? 0) > 0 || Number(r.row_count ?? 0) > 0))
+          .slice(0, 2);
         for (const row of todo) {
           await db.from("ca_document_extractions").update({ extract_status: "queued", extract_attempts: 0, extract_next_attempt_at: null }).eq("id", row.id);
           await processExtraction(db, row.id, { trigger: "retry", userId: ctx.userId });
@@ -1782,10 +1785,10 @@ export const tallyWorkbench = createServerFn({ method: "POST" })
 
 export const tallyApprove = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ txn_id: uuid, party_ledger: z.string().min(1).max(200), bank_ledger: z.string().min(1).max(200), kind: z.literal("Contra").optional(), splits: z.array(z.object({ ledger: z.string().min(1).max(200), amount: z.number().positive().max(1e10) })).min(2).max(10).optional(), confirm_bank: z.boolean().optional(), confirm_not_duplicate: z.boolean().optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ txn_id: uuid, party_ledger: z.string().min(1).max(200), bank_ledger: z.string().min(1).max(200), kind: z.literal("Contra").optional(), splits: z.array(z.object({ ledger: z.string().min(1).max(200), amount: z.number().positive().max(1e10) })).min(2).max(10).optional(), confirm_bank: z.boolean().optional(), confirm_not_duplicate: z.boolean().optional(), override_reason: z.string().max(300).optional() }).parse(d))
   .handler(async ({ context, data }) =>
     withFirm(context.userId, async (db, ctx) =>
-      (await import("./tallyPosting.server")).approvePosting(db, ctx, { txnId: data.txn_id, partyLedger: data.party_ledger, bankLedger: data.bank_ledger, kind: data.kind, splits: data.splits, confirmBank: data.confirm_bank, confirmNotDuplicate: data.confirm_not_duplicate }),
+      (await import("./tallyPosting.server")).approvePosting(db, ctx, { txnId: data.txn_id, partyLedger: data.party_ledger, bankLedger: data.bank_ledger, kind: data.kind, splits: data.splits, confirmBank: data.confirm_bank, confirmNotDuplicate: data.confirm_not_duplicate, overrideReason: data.override_reason }),
     ),
   );
 
@@ -1814,6 +1817,38 @@ export const tallyMarkPosted = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: uuid, note: z.string().min(3).max(200) }).parse(d))
   .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallyPosting.server")).markPostedByHand(db, ctx, data.id, data.note)));
+
+export const tallyConfirmYear = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ business_id: uuid, fy_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(d))
+  .handler(async ({ context, data }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./tallyPosting.server")).confirmCompanyYear(db, ctx, data.business_id, data.fy_start);
+    }),
+  );
+
+export const tallyRecheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallyPosting.server")).requestRecheck(db, ctx, data.id)));
+
+export const tallyManualExport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ business_id: uuid }).parse(d))
+  .handler(async ({ context, data }) =>
+    withFirm(context.userId, async (db, ctx) => {
+      const { assertClient } = await import("./db.server");
+      await assertClient(db, ctx, data.business_id);
+      return (await import("./tallyPosting.server")).exportManualImport(db, ctx, data.business_id);
+    }),
+  );
+
+export const tallySyncHistory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallySyncEvents.server")).syncHistory(db, ctx, data.id)));
 
 /* ── Tally posting pages (a second credit type, next to WhatsApp credits) ── */
 

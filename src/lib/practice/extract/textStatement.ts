@@ -23,12 +23,14 @@ const FOOTER =
   /computer[- ]generated|system[- ]generated|(does|do) not (require|need)(?: a)? signature|needs? no signature|no signature (is )?(required|needed)|end of statement|statement ends|registered office|\bpage \d+ of \d+\b|toll[- ]free|customer care|www\.[a-z0-9-]+\.[a-z]{2,}|if you notice any discrepanc|kindly (inform|notify)|unless the constituent|this is an? [a-z ]{0,30}statement/i;
 const FOOTER_TAIL = /\s*[\/|-]?\s*(this is an? [a-z ]{0,30}statement|computer[- ]generated|system[- ]generated)[^]*$/i;
 const SKIP =
-  /\b(opening balance|closing balance|balance b\/?f|brought forward|carried forward|total)\b|(?:^|\s)(?:b\/f|b\/fwd|b\/d|bal\.? ?b\/?f|c\/f|bf|cf)(?:\s|$)/i;
-/** A line that only carries the balance brought forward: it seeds the running balance and is never a transaction. */
-const BROUGHT_FORWARD = /(?:^|\s)(?:b\/f|b\/fwd|bal\.? ?b\/?f|brought forward|opening balance)(?:\s|$)/i;
+  /\b(opening balance|closing balance|balance b\/?f|brought forward|carried forward|total)\b/i;
+/** A carried-forward row: what a line's text is when the bank prints "B/F" or "C/F" (alone or with "balance") where a narration would be. */
+const CARRY_ROW = /^(?:balance\s+)?(?:b\/?f|c\/?f|b\/?fwd|c\/?fwd|brought\s+forward|carried\s+forward|opening\s+balance|closing\s+balance)\b/i;
 
 export interface TextStatementResult {
   rows: ExtractedRow[];
+  /** The balance the bank prints as brought forward before the first line, when there is one. A check, never a transaction. */
+  printedOpening?: number | null;
   /** Share of rows whose amount was confirmed by the running balance. */
   verifiedShare: number;
 }
@@ -40,10 +42,11 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     .filter(Boolean);
   const rows: ExtractedRow[] = [];
   let prevBalance: number | null = null;
+  let printedOpening: number | null = null;
   let verified = 0;
 
   // Opening balance line, when printed, seeds the balance chain.
-  const opening = lines.find((l) => BROUGHT_FORWARD.test(l) && (l.match(MONEY)?.length ?? 0) >= 1);
+  const opening = lines.find((l) => /opening balance/i.test(l));
   if (opening) {
     const m = opening.match(MONEY);
     if (m?.length) {
@@ -74,6 +77,20 @@ export function rowsFromStatementText(text: string): TextStatementResult {
       }
       return;
     }
+    const afterDate = line.slice(dm[0].length).trim();
+    if (CARRY_ROW.test(afterDate)) {
+      // "01-08-2025 B/F 1,14,705.31 Cr": the balance brought forward. It starts the chain; it is not a transaction.
+      const m = afterDate.match(MONEY);
+      if (m?.length) {
+        const p = parseMoneyCell(m[m.length - 1]);
+        const v = p.sign === -1 ? -p.value : /\bDr\b/i.test(m[m.length - 1]!) ? -p.value : p.value;
+        if (prevBalance === null && rows.length === 0) {
+          prevBalance = v;
+          printedOpening = v;
+        } else if (prevBalance === null) prevBalance = v;
+      }
+      return;
+    }
     if (SKIP.test(line)) return;
     const date = parseDate(dm[1]);
     const monies = line.match(MONEY) ?? [];
@@ -84,23 +101,18 @@ export function rowsFromStatementText(text: string): TextStatementResult {
       return p.sign === -1 ? -p.value : p.value;
     });
     let balance = monies.length >= 2 ? values[values.length - 1] : null;
-    // Banks that print both a Withdrawals and a Deposits column fill the idle one with 0.00 ("7,85,458.00 Dr 0.00 Cr 3,29,247.31 Cr",
-    // "0.00 Dr 10,00,000.00 Cr 11,14,705.31 Cr"). The amount is the one that is not zero, wherever it sits.
-    const candidates = (monies.length >= 2 ? monies.slice(0, -1) : monies.slice(0, 1))
-      .map((token, i) => ({ token, value: Math.abs(values[i]) }))
-      .filter((c) => c.value > 0);
-    if (!candidates.length) return;
-    let chosen = candidates[0];
-    let bothFilled = false;
-    if (candidates.length > 1) {
-      bothFilled = true;
-      // Both columns hold a figure: the one that moves the running balance is the amount; else the larger, flagged.
-      const fit = prevBalance !== null && balance !== null
-        ? candidates.find((c) => Math.abs(Math.abs(toPaise(balance as number) - toPaise(prevBalance as number)) - toPaise(c.value)) === 0)
-        : undefined;
-      chosen = fit ?? candidates.reduce((a, b) => (b.value > a.value ? b : a));
+    // Amount columns before the balance. A bank prints "0.00" in the column a line does not use (ICICI: "0.00 10,00,000.00 11,14,705.31"
+    // for a deposit, "7,85,458.00 0.00 3,29,247.31" for a withdrawal), so the amount is the one that is not zero, and where more than
+    // one is, the one the running balance moved by.
+    const cols = monies.length >= 2 ? values.slice(0, -1) : [values[0]!];
+    const nonZero = cols.filter((v) => v !== 0);
+    let picked = nonZero.length === 1 ? nonZero[0]! : (cols.at(-1) ?? 0);
+    if (nonZero.length > 1 && balance !== null && prevBalance !== null) {
+      const hit = nonZero.find((v) => Math.abs(toPaise(balance as number) - toPaise(prevBalance as number)) === toPaise(Math.abs(v)));
+      if (hit !== undefined) picked = hit;
     }
-    const amount = chosen.value;
+    const amount = Math.abs(picked);
+    if (!amount) return;
     // An overdrawn balance is sometimes printed without its sign (a savings account with a sweep-in FD: "4,48,711.00" after
     // 51,289.00 less 5,00,000.00). When the printed balance only follows from the last one with its sign flipped, that is what it is.
     let unsigned = false;
@@ -121,7 +133,6 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     description = description.replace(DATE_AT_START, "").trim();
 
     const issues: string[] = [];
-    if (bothFilled) issues.push("Both a debit and a credit figure are printed on this line; the one the balance follows was taken");
     if (unsigned) issues.push("The printed balance has no minus sign; it follows from the last balance as an overdrawn amount");
     let direction: "in" | "out" | null = null;
     let confidence = 0.55;
@@ -139,7 +150,7 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     }
     if (!direction) {
       // A Dr or Cr printed against the amount itself (from the Debit/Credit column it sat in) beats guessing from words.
-      const amountToken = chosen.token;
+      const amountToken = monies.length >= 2 ? monies[monies.length - 2] : monies[0];
       const mark = /\b(Cr|Dr)\s*$/i.exec(amountToken ?? "")?.[1]?.toLowerCase();
       if (mark) {
         direction = mark === "cr" ? "in" : "out";
@@ -200,7 +211,7 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     }
   }
 
-  return { rows, verifiedShare: rows.length ? verified / rows.length : 0 };
+  return { rows, verifiedShare: rows.length ? verified / rows.length : 0, printedOpening };
 }
 
 /* ── Overdraft and cash-credit layout with split cells ─────────────────────────────────────────────────────────────────────────

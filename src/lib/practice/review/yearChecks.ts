@@ -44,7 +44,6 @@ export interface Gstr1Month { month: string; taxable: number; tax: number }
 
 /** Sales in the books (credit less debit on sales ledgers) and output tax, month by month, against what GSTR-1 reported. */
 const TAX_HEAD = /\b(c|s|i|u)gst\b/i;
-const CHARGES = /loading|unloading|freight|packing|packaging|forwarding|cartage|delivery|insurance|handling|service charge|other charges|transportation/i;
 const NOT_TAXABLE = /tcs|tds|round|discount|advance/i;
 const isSalesVoucher = (t: string) => /^(sales?|sale)\b/i.test(t.trim()) && !/order|return/i.test(t);
 
@@ -64,8 +63,9 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
       else if (f === "output_tax") m.tax += l.credit - l.debit;
       // A tax ledger named only by its head and rate ("CGST @9%") is output tax when it is credited in a sales voucher: the voucher says which way it runs.
       else if (sales && TAX_HEAD.test(l.ledger) && f !== "input_tax" && f !== "input_tax_carry_forward" && f !== "rcm_input" && f !== "rcm_liability" && !NOT_TAXABLE.test(l.ledger)) m.tax += l.credit - l.debit;
-      // Loading, freight and other charges billed to the customer in the same sales voucher are part of the value of the supply, so they are in GSTR-1.
-      else if (sales && f !== "round_off" && CHARGES.test(l.ledger) && !NOT_TAXABLE.test(l.ledger) && l.credit > l.debit) { m.taxable += l.credit - l.debit; m.charges += l.credit - l.debit; chargeLedgers.add(l.ledger); }
+      // AUDIT RULE: in a sales voucher every credit that is not tax, TCS/TDS, an advance or round-off is part of the value of the supply and is reported in
+      // GSTR-1 (goods, loading, freight, transport, packing, installation, anything else billed on the invoice). The rule is the test; no list of charge names.
+      else if (sales && f !== "round_off" && !NOT_TAXABLE.test(l.ledger) && l.credit > l.debit) { m.taxable += l.credit - l.debit; m.charges += l.credit - l.debit; chargeLedgers.add(l.ledger); }
       else continue;
       books.set(ym(v.date), m);
     }
@@ -95,7 +95,7 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
   rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the ${compared} month${compared === 1 ? "" : "s"} compared: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
   const charged = [...chargeLedgers];
   const partial = notInFile.length ? ` The GSTR-1 file has figures for only ${months.length - notInFile.length} of ${months.length} months (not in it: ${notInFile.join(", ")}). The file is partial, so those months are not compared and the year is not concluded.` : "";
-  const note = (compareTax ? "" : " Output tax is not compared: no tax ledger is credited in the sales vouchers, so the books' output tax could not be read.") + (charged.length ? ` Sales include charges billed in the vouchers (${charged.slice(0, 4).join(", ")}).` : "");
+  const note = (compareTax ? "" : " Output tax is not compared: no tax ledger is credited in the sales vouchers, so the books' output tax could not be read.") + (charged.length ? ` Sales include other credits billed in the sales vouchers (${charged.slice(0, 4).join(", ")}).` : "");
   if (!anyDiff) return { id: "sales_vs_gstr1", label, status: notInFile.length ? "findings" : "clear", needs: [], summary: notInFile.length ? `No difference in the ${compared} months the file covers.${partial}${note}` : `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: notInFile.length ? rows : [] };
   const off = rows.slice(0, -1).filter((r) => Math.abs(r.amount ?? 0) > TOL).length;
   return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${compared} compared months differ; those months net to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${partial}${note}`, rows };
@@ -185,7 +185,7 @@ export function aisVsBooks(vouchers: Voucher[], ais: Ais | null, tdsInBooks: num
 
 export type Entity = "company" | "llp" | "partnership" | "proprietorship" | "trust" | "unknown";
 const ENTITY_WORDS: [Entity, RegExp][] = [
-  ["company", /share capital|equity share|securities premium|director'?s? (loan|remuneration)|\bpvt\b|private limited/i],
+  ["company", /share capital|equity share|securities premium|director'?s? (loan|remuneration)/i],
   ["partnership", /partner'?s?'? (capital|current)|capital.*partner|partner'?s? (salary|interest)|interest to partner/i],
   ["proprietorship", /proprietor|owner'?s? capital|drawings?\b/i],
 ];
@@ -212,8 +212,12 @@ export function entityFromName(clientName: string | null | undefined, declared?:
 }
 
 /** Ledger names against the entity type: capital ledgers that do not belong to it, ones that should exist and do not, duplicates and unmapped ledgers. */
-export function chartReview(ledgers: { name: string; group?: string | null }[], entity: Entity, complete = true): YearCheck {
+export function chartReview(allLedgers: { name: string; group?: string | null }[], entity: Entity, complete = true): YearCheck {
   const label = "Chart of accounts and entity type";
+  // A customer or supplier called "X Pvt Ltd" says nothing about the client's own constitution: judge capital only from ledgers that are not parties.
+  const PARTY_GROUP = /sundry|debtor|creditor|customer|supplier|vendor/i;
+  const ledgers = allLedgers.filter((l) => !PARTY_GROUP.test(l.group ?? ""));
+  if (!allLedgers.length) return blocked("chart_of_accounts", label, ["the Day Book or the Trial Balance"]);
   if (!ledgers.length) return blocked("chart_of_accounts", label, ["the Day Book or the Trial Balance"]);
   const rows: YearRow[] = [];
   const has = (re: RegExp) => ledgers.some((l) => re.test(l.name) || re.test(l.group ?? ""));

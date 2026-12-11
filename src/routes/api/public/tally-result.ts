@@ -32,7 +32,8 @@ export const Route = createFileRoute("/api/public/tally-result")({
             const l = await import("@/lib/practice/tallyLedgerRequests.server");
             return json(await l.reportLedgerResult(db, connector, String(body.id ?? ""), { reply: body.reply, error: body.error, verified: body.verified, verifyNote: body.verifyNote }));
           }
-          return json(await p.reportResult(db, connector, String(body.id ?? ""), { reply: body.reply, error: body.error, verified: body.verified, verifyNote: body.verifyNote }));
+          if (body.kind === "lookup") return json(await p.reportLookup(db, connector, String(body.id ?? ""), { lookup: body.lookup, verified: body.verified, verifyNote: body.verifyNote }));
+          return json(await p.reportResult(db, connector, String(body.id ?? ""), { reply: body.reply, error: body.error, verified: body.verified, verifyNote: body.verifyNote, phase: body.phase, lookup: body.lookup }));
         } catch (e) {
           return json({ error: (e as Error).message }, 422);
         }

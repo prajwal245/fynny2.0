@@ -137,15 +137,21 @@ export async function assertClient(
   notes: string | null;
   do_not_disturb: boolean;
 }> {
-  const { data } = await db
-    .from("ca_clients")
-    .select(
-      "id, client_name, client_email, client_phone, notes, do_not_disturb",
-    )
-    .eq("ca_firm_id", ctx.firmId)
-    .eq("business_id", businessId)
-    .limit(1)
-    .maybeSingle();
+  // A client created a moment ago may not be visible yet on every connection (the browser saves it, then the first upload arrives on another).
+  // Look again briefly before saying it is not there; a client that truly does not exist still gets the same answer, about a second later.
+  let data = null;
+  for (let attempt = 0; attempt < 3 && !data; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, attempt * 350));
+    ({ data } = await db
+      .from("ca_clients")
+      .select(
+        "id, client_name, client_email, client_phone, notes, do_not_disturb",
+      )
+      .eq("ca_firm_id", ctx.firmId)
+      .eq("business_id", businessId)
+      .limit(1)
+      .maybeSingle());
+  }
   if (!data)
     throw new PracticeError("not_found", "Client not found in your practice.");
   return data;

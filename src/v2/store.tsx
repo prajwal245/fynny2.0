@@ -1215,12 +1215,17 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
         toast.error("Choose a file to upload.");
         return;
       }
+      // A file that cannot be taken in still leaves a row that says why: a toast alone is gone in seconds and the file looks as if it vanished.
+      const rejectAtDoor = (why: string) => {
+        toast.error(`${name}: ${why}`);
+        setDocs((p) => [{ id: uid(), name, clientId, source, status: "Failed", date: today(), rows: [], error: why }, ...p]);
+      };
       if (file.size === 0) {
-        toast.error(`${name} is empty.`);
+        rejectAtDoor("the file is empty (0 bytes). Export it again from the source and upload the new file.");
         return;
       }
       if (file.size > 25 * 1024 * 1024) {
-        toast.error(`${name} is larger than 25 MB. Split it or export a smaller range.`);
+        rejectAtDoor("larger than 25 MB. Split it or export a smaller range.");
         return;
       }
       const tempId = uid();
@@ -1294,6 +1299,9 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
           // The live Extract card already shows the outcome; only problems also toast.
           if (res.duplicate) {
             const ex = res.existing;
+            // The file was not added a second time, but it must not look as if it vanished: its row stays, with where the first copy is.
+            const where = ex ? (ex.clientId ? `${ex.sameClient ? "this client" : (ex.clientName ?? "another client")}` : "Unassigned") : "an earlier upload";
+            setDocs((p) => p.map((d) => (d.id === tempId ? { ...d, status: "Failed", error: `Not added: the same file is already filed under ${where}${ex?.filename ? ` as ${ex.filename}` : ""}${ex?.at ? ` (${ex.at})` : ""}. Open that copy, or move it to this client from its row.` } : d)));
             const open = () => {
               if (ex?.clientId) void router.navigate({ to: "/app/clients/$clientId", params: { clientId: ex.clientId }, search: { tab: "documents", doc: ex.id } as never });
               else void router.navigate({ to: "/app/documents" });

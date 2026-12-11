@@ -1,0 +1,12 @@
+file,measure,value,period_start,period_end
+ICICI CA 110805500646 - Aug 2025.pdf,side,bank,,
+ICICI CA 110805500646 - Aug 2025.pdf,lines,0,,
+ICICI CA 110805500646 - Aug 2025.pdf,opening,0.00,,
+ICICI CA 110805500646 - Aug 2025.pdf,debits,0.00,,
+ICICI CA 110805500646 - Aug 2025.pdf,credits,0.00,,
+ICICI CA 110805500646 - Aug 2025.pdf,closing,0.00,,
+Day Book.xlsx,vouchers,0,,
+,matched_bank_lines,0,2025-08-01,2025-08-31
+,bank_lines_left,0,2025-08-01,2025-08-31
+,gst_cash_ledger_closing,0,,
+,gst_credit_ledger_closes,yes,,

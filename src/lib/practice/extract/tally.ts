@@ -41,7 +41,7 @@ interface LedgerEntry {
 
 const NOT_BANK = /\b(charges?|interest|commission|fees?|gst|tds|loan)\b/i;
 const BANK_HINT =
-  /\b(bank|hdfc|icici|sbi|axis|kotak|yes bank|idfc|indusind|federal|canara|pnb|bob|union bank|cash)\b/i;
+  /\b(bank|hdfc|icici|sbi|axis|kotak|yes bank|idfc|indusind|federal|canara|pnb|bob|union bank|cash|kvb|karur|vysya|ubi|iob|uco|tmb|rbl|dbs|hsbc|citi|bandhan|csb|dcb|dhanlaxmi|apgb|apgvb|apcob|dccb)\b|\b(?:ca|sb|od|cc|savings?|current)\b[\s\-./:]*(?:a\/c|ac|account)?[\s\-./:]*\d{4,}/i;
 
 /** True for the name of a bank account ledger ("Indian bank CA 7856871247", "HDFC Bank"), not for bank charges, interest or a loan. */
 export const isBankLedgerName = (name: string) => BANK_HINT.test(name) && !NOT_BANK.test(name);

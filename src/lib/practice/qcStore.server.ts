@@ -80,7 +80,7 @@ export async function getInputStates(db: Db, ctx: FirmContext, businessId: strin
   for (const f of facts) {
     const key = inputKeyOfDoc(f);
     if (!key) continue;
-    if (inputDef(key)?.pack === "monthly" && !coversMonth(f, month)) continue;
+    if ((inputDef(key)?.pack === "monthly" || key === "bank_ledger") && !coversMonth(f, month)) continue;
     (byKey.get(key) ?? byKey.set(key, []).get(key)!).push(f);
   }
   for (const [key, list] of byKey) {

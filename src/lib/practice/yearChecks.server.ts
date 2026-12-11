@@ -27,7 +27,7 @@ async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promis
 
 async function gstr1MonthsUncached(db: Db, ctx: FirmContext, businessId: string): Promise<G1> {
   const { data } = await db.from("ca_document_extractions").select("original_filename, storage_path").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).not("extract_status", "in", "(archived,failed)").order("created_at", { ascending: false }).limit(200);
-  const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /gstr[\s_-]?1|sales/i.test(d.original_filename ?? "") && /\.xlsx?$/i.test(d.original_filename ?? ""));
+  const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /gstr[\s_-]?1|sales|party|invoice|outward/i.test(d.original_filename ?? "") && /\.xlsx?$/i.test(d.original_filename ?? ""));
   const XLSX = await import("xlsx");
   for (const d of docs) {
     const dl = await db.storage.from(BUCKET).download(d.storage_path!);

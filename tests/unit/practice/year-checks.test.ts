@@ -30,6 +30,19 @@ describe("sales against GSTR-1", () => {
   });
 });
 
+describe("audit rule: every non-tax credit in a sales voucher is sales", () => {
+  it("counts any charge billed on the invoice, whatever it is called", () => {
+    const books = [v("2025-04-05", "Sales", "1", [["Customer A", 1180 + 300 + 80, 0], ["Sales", 0, 1000], ["Transport Charges", 0, 300], ["Installation Fee", 0, 80], ["Output CGST", 0, 90], ["Output SGST", 0, 90]])];
+    const c = salesVsGstr1(books, [{ month: "2025-04", taxable: 1380, tax: 180 }]);
+    expect(c.status).toBe("clear");
+  });
+  it("does not count tax, TCS, an advance or round-off as sales", () => {
+    const books = [v("2025-04-05", "Sales", "1", [["Customer A", 1180, 0], ["Sales", 0, 1000], ["Output CGST", 0, 90], ["Output SGST", 0, 90], ["TCS Payable", 0, 5], ["Round Off", 0, 0.4]])];
+    const c = salesVsGstr1(books, [{ month: "2025-04", taxable: 1000, tax: 180 }]);
+    expect(c.status).toBe("clear");
+  });
+});
+
 describe("reverse charge", () => {
   it("flags credit taken with no liability, and liability with no credit", () => {
     const c = rcmReview([
@@ -81,6 +94,9 @@ describe("chart of accounts and entity type", () => {
   });
   it("does not say a ledger is missing when the list is only what moved this year", () => {
     expect(chartReview([{ name: "Sales" }], "company", false).status).toBe("clear");
+    // a customer or supplier named "… Pvt Ltd" is not a capital ledger
+    const parties = chartReview([{ name: "Acme Traders Pvt Ltd", group: "Sundry Debtors" }, { name: "Beta Foods Private Limited", group: "Sundry Creditors" }, { name: "Proprietor Capital", group: "Capital Account" }], "proprietorship");
+    expect(parties.rows.some((r) => r.ref === "Capital ledgers")).toBe(false);
   });
   it("infers entity from the name", () => {
     expect(entityFromName("Satkaarika Enterprises Pvt Ltd")).toBe("company");

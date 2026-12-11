@@ -9,6 +9,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, ChevronDown, Clock, Link2Off, Loader2, RefreshCw, Send, ShieldCheck, TriangleAlert, Undo2 } from "lucide-react";
 import { tallyApprove, tallyCancel, tallyCancelLedger, tallyCreateLedger, tallyMarkPosted, tallyWorkbench } from "@/lib/practice/practice.functions";
 import { splitGstInclusive, type Split } from "@/lib/practice/tallyVoucher";
+import { EntryStatus, ManualExport, PeriodBanner } from "./TallyPostingStatus";
+import { ConfidenceBadge } from "./kit/Kit";
 import { PagesChip, PagesTopUpModal } from "./PagesPanel";
 import { refreshPages } from "../lib/pages";
 import { Badge, Card, SortTh, V, formatDate, formatINR, useSort } from "../ui";
@@ -40,6 +42,7 @@ const STATUS: Record<string, { label: string; tone: "info" | "good" | "warn" | "
   sent: { label: "Writing to Tally", tone: "info" },
   posted: { label: "In Tally", tone: "good" },
   failed: { label: "Needs a look", tone: "warn" },
+  manual: { label: "Exported, waiting for your import", tone: "info" },
 };
 
 /**
@@ -366,6 +369,9 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<"all" | "missing" | "partial" | "matched">("all");
   const [unavailable, setUnavailable] = useState(false);
+  /** Lines that need a partner's reason to post into a signed-off month, and the reason typed so far. */
+  const [needReason, setNeedReason] = useState<Record<string, boolean>>({});
+  const [reason, setReason] = useState<Record<string, string>>({});
   const setOpt = (id: string, o: Opts) => setOpts((cur) => ({ ...cur, [id]: { ...cur[id], ...o } }));
 
   const load = useCallback(async () => {
@@ -421,11 +427,12 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
         const g = splitGstInclusive(l.amount, o.rate ?? 18, !o.igst);
         splits = [{ ledger, amount: g.base }, ...(o.igst ? [{ ledger: o.tax1 ?? "", amount: g.igst }] : [{ ledger: o.tax1 ?? "", amount: g.cgst }, { ledger: o.tax2 ?? "", amount: g.sgst }])];
       }
-      await tallyApprove({ data: { txn_id: l.txn_id, party_ledger: ledger, bank_ledger: bank, kind: o.contra ? "Contra" : undefined, splits, confirm_bank: confirmBank || undefined, confirm_not_duplicate: notDup[l.txn_id] || undefined } });
+      await tallyApprove({ data: { txn_id: l.txn_id, party_ledger: ledger, bank_ledger: bank, kind: o.contra ? "Contra" : undefined, splits, confirm_bank: confirmBank || undefined, override_reason: reason[l.txn_id]?.trim() || undefined, confirm_not_duplicate: notDup[l.txn_id] || undefined } });
       return null;
     } catch (e) {
       const m = errMsg(e);
       if (/Add pages/i.test(m)) setAddPages(true);
+      if (/signed off/i.test(m) && !/Only a partner/i.test(m)) setNeedReason((cur) => ({ ...cur, [l.txn_id]: true }));
       return m;
     }
   };
@@ -539,15 +546,24 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
                   <Badge tone={st.tone}>{st.label}</Badge>
                   <span style={{ fontSize: 13 }}>Ledger: <b>{l.posting!.party_ledger}</b></span>
                   {l.posting!.status === "posted" && <CheckCircle2 size={16} color={V.green} />}
+                  {l.posting!.status !== "posted" && (l.posting!.attempts ?? 0) > 1 && <span style={{ fontSize: 12, color: V.muted }}>attempt {l.posting!.attempts}</span>}
                   {l.posting!.status === "queued" && (
                     <button className="v2-btn v2-btn-ghost" disabled={busy === l.posting!.id} onClick={() => void cancel(l.posting!.id)}><Undo2 size={14} /> Cancel</button>
                   )}
                 </div>
+              ) : null}
+              {l.posting && l.posting.status !== "failed" && l.posting.status !== "posted" ? (
+                <EntryStatus p={l.posting} reload={load} />
+              ) : done ? null : l.posting?.status === "failed" ? (
+                <EntryStatus p={l.posting} reload={load} />
+              ) : null}
+              {done && st ? (
+                <></>
               ) : (
                 <>
                   {l.posting?.status === "failed" && (
                     <div role="alert" style={{ background: "rgba(169,56,56,.07)", borderRadius: 10, padding: "8px 12px", fontSize: 12.5, color: V.maroon }}>
-                      {l.posting.last_error || "This entry did not reach Tally."} {/already has/i.test(l.posting.last_error ?? "") ? "" : "Check Tally for this entry before approving again."}
+                      {/already has/i.test(l.posting.last_error ?? "") ? "" : "Check Tally for this entry before approving again."}
                       {/already has/i.test(l.posting.last_error ?? "") && (
                         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 6, color: V.ink }}>
                           <input type="checkbox" checked={Boolean(notDup[l.txn_id])} onChange={(e) => setNotDup((cur) => ({ ...cur, [l.txn_id]: e.target.checked }))} style={{ marginTop: 3 }} />
@@ -579,6 +595,12 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
                       {busy === l.txn_id ? <Loader2 size={15} className="fh-spin" /> : <Send size={15} />} Approve for Tally
                     </button>
                   </div>
+                  {needReason[l.txn_id] && (
+                    <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                      <span>This month is already signed off. A partner can post into it with a reason, which is kept with the entry.</span>
+                      <input className="v2-input" value={reason[l.txn_id] ?? ""} maxLength={300} placeholder="Why this entry belongs in a signed-off month" aria-label="Reason for posting into a signed-off month" onChange={(e) => setReason((cur) => ({ ...cur, [l.txn_id]: e.target.value }))} />
+                    </label>
+                  )}
                   {typed.trim() && !exists && <CreateLedgerBox clientId={clientId} name={typed} linked={linked} reload={load} />}
                   <button type="button" className="v2-btn v2-btn-ghost" style={{ justifySelf: "start", padding: "4px 10px", fontSize: 12.5 }} aria-expanded={!!opts[l.txn_id]?.open} onClick={() => setOpt(l.txn_id, { open: !opts[l.txn_id]?.open })}>
                     <ChevronDown size={14} style={{ transform: opts[l.txn_id]?.open ? "rotate(180deg)" : "none", transition: "transform .2s" }} /> More options
@@ -639,6 +661,9 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
         <button className="v2-btn v2-btn-ghost" onClick={() => void load()} aria-label="Refresh"><RefreshCw size={14} /> Refresh</button>
       </div>
       <PagesTopUpModal open={addPages} onClose={() => setAddPages(false)} />
+
+      <PeriodBanner clientId={clientId} company={linked.company} period={linked.period} connectorOutdated={linked.connectorOutdated} reload={load} />
+      {(!online || linked.connectorOutdated) && linked.lines.some((x) => x.posting?.status === "queued") && <ManualExport clientId={clientId} reload={load} />}
 
       {!online && (
         <div role="status" style={{ background: "rgba(217,160,43,.12)", borderRadius: 12, padding: "10px 14px", fontSize: 13, color: V.body, display: "flex", gap: 8 }}>

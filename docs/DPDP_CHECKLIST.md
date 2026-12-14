@@ -63,7 +63,7 @@ The rule we build to: **collect the least, keep it where the firm already has it
 ## SQL to apply (once, in this order, by someone with database access)
 
 1. `supabase/migrations/20261205110000_match_audits.sql` (precision audit)
-2. `supabase/migrations/20261205100000_value_assumption.sql` (value card assumption)
+2. `supabase/migrations/20261205100001_value_assumption.sql` (value card assumption)
 3. `supabase/migrations/20261206100000_statement_layouts.sql` (layout memory)
 
 Each is additive and safe to run again. The app works without them; the feature it belongs to stays quiet until it is applied.

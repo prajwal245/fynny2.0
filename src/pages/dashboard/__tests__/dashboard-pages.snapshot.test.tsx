@@ -85,9 +85,9 @@ const renderPage = (ui: ReactNode) => {
 };
 
 beforeEach(() => {
-    // Pages show dates relative to today ("92 days ago"): pin the clock so the stored snapshot does not drift daily.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-15T10:00:00Z"));
+  // Pages show dates relative to today ("92 days ago"): pin the clock so the stored snapshot does not drift daily.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-15T10:00:00Z"));
   fromMock.mockReset();
   // Default: every table returns empty so pages render their empty/disconnected
   // states, these are the most stable snapshots and exercise the shared

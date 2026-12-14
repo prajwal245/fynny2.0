@@ -5,7 +5,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Permission } from "./rbac";
+import { ASSIGNABLE_ROLES, type AdminRole, type Permission } from "./rbac";
 
 type Ctx = { userId: string; claims: Record<string, unknown> };
 
@@ -289,7 +289,8 @@ export const adminTeam = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => (await import("./admin.server")).team(await gate(context, "team.manage")));
 
-const ROLE = z.enum(["super_admin", "ops_admin", "support_agent", "finance_manager"]);
+// Every role the Team screen offers. It used to be a shorter list, so inviting someone as a Sales rep or Sales manager was refused.
+const ROLE = z.enum(ASSIGNABLE_ROLES as [AdminRole, ...AdminRole[]]);
 
 export const adminSetRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -390,3 +391,9 @@ export const adminSalesSaveRep = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => (await import("./sales.server")).saveRep(await gate(context, "sales.manage"), data));
+
+/** One step for a person with no account or role yet: invites them as a Sales rep and sets their handle. Needs the right to manage the team. */
+export const adminSalesInviteRep = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ email: z.string().email().max(200), displayName: z.string().max(80), handle: z.string().min(2).max(40) }).parse(d))
+  .handler(async ({ data, context }) => (await import("./sales.server")).inviteRep(await gate(context, "team.manage"), data));

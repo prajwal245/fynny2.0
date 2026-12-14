@@ -39,6 +39,15 @@ A tester ran bank reconciliation on two clients, three more Day Books, the GST t
 | 18 | Half-year Day Book re-read timed out | Re-read ran inside one request | Rule 6 (queued over 600 rows) | `documents.server.ts` |
 | 19 | "1000 of 1688 bank lines" | 1,000-row cap | Rule 4 across value, close, workspace, recon and document reads | `row-cap.test.ts` |
 
+## Second pass (14 Dec): reading the 19 fixes against other bank layouts
+
+Each fix above was re-tried on layouts the tester did not send (State Bank style with an abbreviated "OPENING BAL", signed single-column amounts, credit-before-debit headings, overdrawn "Dr" statements, balances carried onto each page, wrapped narrations). Three real faults were found and fixed; all are guarded by `statement-direction-no-opening.test.ts`.
+
+11. **A line with no balance before it takes its direction from the column the amount sat in** (the heading says whether Debit or Credit comes first), or from a sign printed on the amount (`-2,500.00`, `+10,000.00`). The balance's own "Cr" or "Dr" is no longer read as a hint about the line: on a Cr-balance statement with no opening balance, the first withdrawal used to be read as money in. Such lines stay at 0.8 to 0.85 confidence and say why.
+12. **"OPENING BAL", "BAL B/F", "BALANCE FORWARD" are opening balances, not transactions.** Only the full words were recognised, so an abbreviated opening line became a ₹1,00,000 line of unclear direction.
+13. **Dead code removed:** the unused account-link helper (`recon/accountLinks.ts`); the same job is done by the evidence rule in item 5.
+14. **Dev dependency:** `@testing-library/dom` (a peer of `@testing-library/react`) was not declared, so three UI test files could not start on a clean install.
+
 ## What could not be proved here (do these on the tester's account)
 
 - The SBI/KVB/ICICI 6566 files and the GST portal ledgers were not available in this environment. Statement fixes were proved on the real ICICI August 2025 layout; the portal credit and cash ledger readers read by heading and were tested on a synthetic file of that shape. **Upload the real portal credit and cash ledger for Sree Ayyappa Sai Enterprises and confirm the closing is nil (cash) and the credit ledger closes.**

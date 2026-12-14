@@ -138,7 +138,7 @@ export async function listRepsForManager(ctx: AdminCtx) {
     const { data: u } = await ctx.db.auth.admin.getUserById(id);
     if (u?.user?.email) candidates.push({ userId: id, email: u.user.email });
   }
-  return { reps: reps.map((r) => ({ ...r, hasRole: haveRole.has(r.user_id) })), candidates };
+  return { reps: reps.map((r) => ({ ...r, hasRole: haveRole.has(r.user_id) })), candidates, canInvite: can(ctx.roles, "team.manage") };
 }
 
 export async function saveRep(ctx: AdminCtx, input: { userId: string; handle: string; displayName: string; active: boolean; dailyTargets: { links: number; signups: number; demos: number } }) {
@@ -150,4 +150,20 @@ export async function saveRep(ctx: AdminCtx, input: { userId: string; handle: st
   if (error) throw new PracticeError(/duplicate|unique/i.test(error.message) ? "handle_taken" : "db_error", /duplicate|unique/i.test(error.message) ? "That handle belongs to someone else." : error.message);
   await audit(ctx, "sales_rep_saved", "user", input.userId, { handle, active: input.active, dailyTargets: input.dailyTargets });
   return { ok: true };
+}
+
+/**
+ * Invites a new person as a Sales rep and sets their handle in one step, so a firm with no reps yet can start from this screen.
+ * The handle is checked first: nothing is sent when it cannot be used. Needs the right to manage the team (the caller checks it).
+ */
+export async function inviteRep(ctx: AdminCtx, input: { email: string; displayName: string; handle: string }) {
+  if (!can(ctx.roles, "team.manage")) throw new PracticeError("forbidden", "Your role does not allow this.");
+  const handle = input.handle.trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,40}$/.test(handle) || /-group-\d+$/.test(handle)) throw new PracticeError("bad_handle", "A handle is lower-case letters, numbers and hyphens, like vaibhav.");
+  const { data: taken } = await ctx.db.from("sales_reps").select("user_id").eq("handle", handle).limit(1);
+  if (taken?.length) throw new PracticeError("handle_taken", "That handle belongs to someone else.");
+  const { inviteAdmin } = await import("./admin.server");
+  const { userId } = await inviteAdmin(ctx, input.email, "sales_rep");
+  await saveRep(ctx, { userId, handle, displayName: input.displayName, active: true, dailyTargets: { links: 15, signups: 1, demos: 1 } });
+  return { userId };
 }

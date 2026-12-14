@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_ROLES, ASSIGNABLE_ROLES, can, PERMISSIONS, type AdminRole, type Permission } from "@/lib/admin/rbac";
 import { buildDashboard, FIRM_ROW_KEYS, type FirmIn, type RepIn } from "@/lib/sales/dashboard";
-import { salesDashboard, salesScope, setCreditedRep, saveRep, listRepsForManager } from "@/lib/admin/sales.server";
+import { salesDashboard, salesScope, setCreditedRep, saveRep, listRepsForManager, inviteRep } from "@/lib/admin/sales.server";
 import type { AdminCtx } from "@/lib/admin/security.server";
 
 const ALL_PERMS = Object.values(PERMISSIONS).flat() as Permission[];
@@ -165,5 +165,21 @@ describe("buildDashboard on its own", () => {
     expect(out.firms[0]).toMatchObject({ handle: "vaibhav", credit: "credited" });
     expect(out.unknownHandles).toEqual([]);
     expect(out.team!.signups).toBe(1);
+  });
+});
+
+describe("adding the first rep from the Sales screen", () => {
+  const input = { email: "new.rep@example.com", displayName: "New Rep", handle: "newrep" };
+  it("is refused for anyone who may not manage the team, so a manager cannot hand out admin access", async () => {
+    await expect(inviteRep(ctxOf("u1", ["sales_manager"]), input)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(inviteRep(ctxOf("u1", ["sales_rep"]), input)).rejects.toMatchObject({ code: "forbidden" });
+  });
+  it("checks the handle before anything is sent", async () => {
+    await expect(inviteRep(ctxOf("u1", ["super_admin"]), { ...input, handle: "New Rep!" })).rejects.toMatchObject({ code: "bad_handle" });
+    await expect(inviteRep(ctxOf("u1", ["super_admin"]), { ...input, handle: "samiksha-group-2" })).rejects.toMatchObject({ code: "bad_handle" });
+  });
+  it("tells the screen whether the person may invite", async () => {
+    expect((await listRepsForManager(ctxOf("u1", ["super_admin"]))).canInvite).toBe(true);
+    expect((await listRepsForManager(ctxOf("u1", ["sales_manager"]))).canInvite).toBe(false);
   });
 });

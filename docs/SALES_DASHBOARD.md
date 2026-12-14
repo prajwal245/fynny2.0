@@ -32,9 +32,12 @@ never overwritten and the change is audit-logged and shown as "(set by Name)".
   (`tests/unit/sales-access.test.ts`); hiding the menu is not the control.
 
 ## Add a new SDR
-1. Create the user (Admin, Team, invite) and give the role **Sales rep**.
-2. On Admin, Sales, Reps: add a row with the handle (their lower-case first name, the same as `utm_content`), display name and targets.
+1. A Super Admin or Admin opens Admin, Sales, Reps and uses **Invite and add rep**: work email, name and handle (their lower-case first
+   name, the same as `utm_content`). One step: the person gets an email to set a password, is given the Sales rep role, and gets the handle.
+2. Someone who already has a Sales role (given in Admin, Team) appears in the "Add a person with a sales role" list instead.
 3. Give them their six links from `SOCIAL_TEAM_LINKS.md` (section signups-dec26).
+A Sales manager can edit reps and targets but cannot invite: handing out admin access needs the right to manage the team.
+(Before this change the Team screen refused the two Sales roles and the Reps form stayed hidden until someone held one, so a new firm could not add anyone.)
 
 ## Backfill (dry run)
 Credit is computed when the dashboard is read, so nothing is written back. `SUPABASE_ACCESS_TOKEN=... node scripts/sales-backfill.mjs [--list]`

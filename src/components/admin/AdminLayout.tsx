@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "@/lib
 import {
   BarChart3, Users, CreditCard, FileText, MessageCircle, TrendingUp, Bot,
   Send, Flag, Settings, Activity, ClipboardList, Menu, X, LogOut, ChevronDown,
-  Search, Bell, LayoutDashboard, Lock, UserPlus, Image as ImageIcon, Newspaper, ShieldCheck, Gauge,
+  Search, Bell, LayoutDashboard, Lock, UserPlus, Image as ImageIcon, Newspaper, ShieldCheck, Gauge, Target,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +18,7 @@ type NavItem =
   | { divider?: false; to: string; label: string; icon: typeof BarChart3; roles: AdminRole[]; badgeKey?: string; perm?: Permission };
 
 const NAV_ITEMS: NavItem[] = [
+  { to: "/admin/sales", label: "Sales", icon: Target, roles: [], perm: "sales.view_own" },
   { to: "/admin/control", label: "Control Center", icon: Gauge, roles: [], perm: "dashboard.view" },
   { to: "/admin/firms", label: "Firms", icon: Building2, roles: [], perm: "firms.view" },
   { to: "/admin/follow-ups", label: "Follow-ups", icon: HeartHandshake, roles: [], perm: "support.manage" },
@@ -43,7 +44,7 @@ const SUPPORT_ALLOWED_PATHS = ["/admin/content", "/admin/media", "/admin/communi
 
 const ROLE_LABEL: Record<AdminRole, string> = {
   super_admin: "Super Admin", admin: "Admin", ops_admin: "Ops Admin",
-  support_agent: "Support Agent", finance_manager: "Finance Manager", analyst: "Analyst", content_collaborator: "Content Collaborator", user: "User",
+  support_agent: "Support Agent", finance_manager: "Finance Manager", analyst: "Analyst", content_collaborator: "Content Collaborator", sales_manager: "Sales Manager", sales_rep: "Sales Rep", user: "User",
 };
 
 export function AdminProtected({ children, allowed }: { children?: ReactNode; allowed?: AdminRole[] }) {
@@ -85,6 +86,11 @@ export default function AdminLayout() {
   const rolesReady = !loading && roles.length > 0;
   // A Content Collaborator has no business dashboard: they start in the blog.
   const contentOnly = roles.length > 0 && roles.every((r) => r === "content_collaborator");
+  // Sales roles have one screen. Any other address (typed in, or an old link) goes back to it, whatever the section's own guard says.
+  const salesOnly = roles.length > 0 && roles.every((r) => r === "sales_manager" || r === "sales_rep");
+  useEffect(() => {
+    if (rolesReady && salesOnly && !location.pathname.startsWith("/admin/sales")) nav("/admin/sales", { replace: true });
+  }, [rolesReady, salesOnly, location.pathname, nav]);
   useEffect(() => {
     if (rolesReady && contentOnly && (location.pathname === "/admin" || location.pathname === "/admin/" || location.pathname === "/admin/control")) {
       nav("/admin/blog", { replace: true });

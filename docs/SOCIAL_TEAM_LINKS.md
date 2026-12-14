@@ -55,3 +55,59 @@ Names: lower case, hyphens instead of spaces, no capitals or special characters 
 1. Open your link yourself. The FynHelp home page should load.
 2. If a cookie banner shows, tap Accept. Without it a visit is not counted.
 3. Do not click your own link repeatedly; it inflates your numbers.
+
+
+---
+
+# Campaign links: signups-dec26 (sales team, from 12 Dec 2026)
+
+The sales team is measured on **sign-ups and activated firms**. Every link carries the sender's first name in
+`utm_content`; the Sales dashboard (Admin, Sales) credits each sign-up to that name.
+
+**Naming rule:** all lower case, hyphens only (`call-followup`, not `Call_Followup`). Group links use `name-group-N`
+(for example `vaibhav-group-2`). A typo in the name (`vaibav`) is not guessed: the sign-up shows under *Unknown handle*.
+
+Founders and marketing (tarun, nidhi, prajwal) use the same pattern with their own name.
+
+## Vaibhav
+| Use | Link |
+|---|---|
+| WhatsApp, right after a call | https://fynhelp.com/?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=vaibhav |
+| WhatsApp, first message | https://fynhelp.com/?utm_source=whatsapp&utm_medium=direct&utm_campaign=signups-dec26&utm_content=vaibhav |
+| Email | https://fynhelp.com/?utm_source=email&utm_medium=direct&utm_campaign=signups-dec26&utm_content=vaibhav |
+| LinkedIn DM | https://fynhelp.com/?utm_source=linkedin&utm_medium=dm&utm_campaign=signups-dec26&utm_content=vaibhav |
+| CA WhatsApp group (change the number) | https://fynhelp.com/?utm_source=whatsapp&utm_medium=group&utm_campaign=signups-dec26&utm_content=vaibhav-group-**1** |
+| Samples page, after a call | https://fynhelp.com/samples?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=vaibhav |
+
+## Sanvi
+| Use | Link |
+|---|---|
+| WhatsApp, right after a call | https://fynhelp.com/?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=sanvi |
+| WhatsApp, first message | https://fynhelp.com/?utm_source=whatsapp&utm_medium=direct&utm_campaign=signups-dec26&utm_content=sanvi |
+| Email | https://fynhelp.com/?utm_source=email&utm_medium=direct&utm_campaign=signups-dec26&utm_content=sanvi |
+| LinkedIn DM | https://fynhelp.com/?utm_source=linkedin&utm_medium=dm&utm_campaign=signups-dec26&utm_content=sanvi |
+| CA WhatsApp group (change the number) | https://fynhelp.com/?utm_source=whatsapp&utm_medium=group&utm_campaign=signups-dec26&utm_content=sanvi-group-**1** |
+| Samples page, after a call | https://fynhelp.com/samples?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=sanvi |
+
+## Samiksha
+| Use | Link |
+|---|---|
+| WhatsApp, right after a call | https://fynhelp.com/?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=samiksha |
+| WhatsApp, first message | https://fynhelp.com/?utm_source=whatsapp&utm_medium=direct&utm_campaign=signups-dec26&utm_content=samiksha |
+| Email | https://fynhelp.com/?utm_source=email&utm_medium=direct&utm_campaign=signups-dec26&utm_content=samiksha |
+| LinkedIn DM | https://fynhelp.com/?utm_source=linkedin&utm_medium=dm&utm_campaign=signups-dec26&utm_content=samiksha |
+| CA WhatsApp group (change the number) | https://fynhelp.com/?utm_source=whatsapp&utm_medium=group&utm_campaign=signups-dec26&utm_content=samiksha-group-**1** |
+| Samples page, after a call | https://fynhelp.com/samples?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=samiksha |
+
+## Neil
+| Use | Link |
+|---|---|
+| WhatsApp, right after a call | https://fynhelp.com/?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=neil |
+| WhatsApp, first message | https://fynhelp.com/?utm_source=whatsapp&utm_medium=direct&utm_campaign=signups-dec26&utm_content=neil |
+| Email | https://fynhelp.com/?utm_source=email&utm_medium=direct&utm_campaign=signups-dec26&utm_content=neil |
+| LinkedIn DM | https://fynhelp.com/?utm_source=linkedin&utm_medium=dm&utm_campaign=signups-dec26&utm_content=neil |
+| CA WhatsApp group (change the number) | https://fynhelp.com/?utm_source=whatsapp&utm_medium=group&utm_campaign=signups-dec26&utm_content=neil-group-**1** |
+| Samples page, after a call | https://fynhelp.com/samples?utm_source=whatsapp&utm_medium=call-followup&utm_campaign=signups-dec26&utm_content=neil |
+
+Other media: `referral` (source `referral`), `qr` (source `offline`, campaign `ny-letter-dec26`), `organic-social`.
+Optional `utm_term=<firm-slug>` when a link goes to one known firm.

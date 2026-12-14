@@ -42,6 +42,14 @@ Leave **Framework Preset** as *Other*, with the output directory empty.
 
 ### Environment variables
 
+Google Ads conversions (optional; skipped when unset). Create a conversion action for `sign_up` and one for
+`trial_started` in Google Ads, then copy each label (the part after the slash in `AW-…/label`):
+
+| Name | Value |
+| --- | --- |
+| `VITE_GOOGLE_ADS_SIGNUP_LABEL` | label of the sign-up conversion action |
+| `VITE_GOOGLE_ADS_TRIAL_LABEL` | label of the trial-started conversion action |
+
 Required:
 
 | Name | Value |

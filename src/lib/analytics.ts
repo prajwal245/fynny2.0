@@ -1,6 +1,8 @@
 import posthog from "posthog-js";
-import { analyticsAllowed, GA_MEASUREMENT_ID, marketingAllowed, onConsentChange } from "./consent";
+import { analyticsAllowed, GA_MEASUREMENT_ID, GOOGLE_ADS_ID, marketingAllowed, onConsentChange } from "./consent";
 import { campaignParams } from "./utm";
+import { getLeadAttribution } from "./leadAttribution";
+import { creditedTouch, isSdrMedium, repHandleOf } from "./sales/credit";
 import { applyQaFromUrl, isQaMode } from "./qa";
 
 // PostHog project keys are public (they ship in every browser bundle); env overrides.
@@ -91,11 +93,30 @@ const META_EVENT: Partial<Record<string, string>> = {
   demo_requested: "Lead",
   waitlist_signup: "Lead",
   subscription_upgraded: "Subscribe",
+  demo_booked: "Lead",
 };
+
+/**
+ * Google Ads conversion actions for sign_up and trial_started. The label is the part after the slash in the Ads "send_to" value;
+ * leave an env value unset and that conversion is not sent. Only with the visitor's advertising consent.
+ */
+const ADS_LABEL: Partial<Record<string, string | undefined>> = {
+  sign_up: import.meta.env.VITE_GOOGLE_ADS_SIGNUP_LABEL as string | undefined,
+  trial_started: import.meta.env.VITE_GOOGLE_ADS_TRIAL_LABEL as string | undefined,
+};
+function sendAdsConversion(event: FynHelpEvent) {
+  const label = ADS_LABEL[event];
+  if (!label || typeof window === "undefined" || !window.gtag || !marketingAllowed()) return;
+  window.gtag("event", "conversion", { send_to: `${GOOGLE_ADS_ID}/${label}` });
+}
 
 /** GA4 conversion names for our events (the rest are sent as they are). */
 const GA_EVENT: Partial<Record<string, string>> = {
   demo_requested: "generate_lead",
+  // The firm's first upload: the 14-day trial starts here.
+  trial_started: "trial_started",
+  // The same product event as ca_client_added, under the name the reports use.
+  ca_client_added: "client_added",
   sign_up: "sign_up",
   onboarding_completed: "tutorial_complete",
 };
@@ -216,6 +237,8 @@ export type FynHelpEvent =
   | "report_downloaded"
   | "ca_login"
   | "ca_client_added"
+  | "trial_started"
+  | "demo_booked"
   | "ca_bulk_filing_started"
   | "ca_gstr2b_uploaded"
   | "gst_filing_marked_filed"
@@ -235,13 +258,34 @@ export const ATTRIBUTED_EVENTS: readonly FynHelpEvent[] = [
   "launch_cta_demo_click",
   "onboarding_completed",
   "subscription_upgraded",
+  "trial_started",
+  "ca_client_added",
+  "demo_booked",
 ];
+
+/** Events that also carry which sales rep's link brought the visitor. A handle only: no name, email, phone or firm. */
+const SALES_REP_EVENTS: readonly FynHelpEvent[] = ["sign_up", "trial_started", "demo_requested", "demo_booked"];
+
+/** GA4 already counts a booked demo as generate_lead (from demo_requested); demo_booked goes to PostHog and Meta only, so it is not counted twice. */
+const GA_SILENT: readonly FynHelpEvent[] = ["demo_booked"];
+
+/** The rep whose personal link the visitor came by (last tagged click within 30 days, else first), or nothing. */
+export function salesRepParam(): string | undefined {
+  try {
+    const { touch } = creditedTouch(getLeadAttribution(), Date.now());
+    if (!touch || !isSdrMedium(touch.utm_medium)) return undefined;
+    return repHandleOf(touch.utm_content) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** An event's properties with the visitor's campaign tags added when the event is a conversion. */
 export function withCampaign(event: FynHelpEvent, properties?: Record<string, unknown>): Record<string, unknown> {
   if (!ATTRIBUTED_EVENTS.includes(event)) return properties ?? {};
+  const rep = SALES_REP_EVENTS.includes(event) ? salesRepParam() : undefined;
   // Tags captured at the visitor's landing; anything the caller passes wins.
-  return { ...campaignParams(), ...properties };
+  return { ...campaignParams(), ...(rep ? { sales_rep: rep } : {}), ...properties };
 }
 
 export function track(event: FynHelpEvent, properties?: Record<string, unknown>) {
@@ -251,7 +295,8 @@ export function track(event: FynHelpEvent, properties?: Record<string, unknown>)
     console.debug("[qa] event not sent:", event, props);
     return;
   }
-  if (typeof window !== "undefined" && window.gtag && GA_ID) window.gtag("event", GA_EVENT[event] ?? event, props);
+  if (typeof window !== "undefined" && window.gtag && GA_ID && !GA_SILENT.includes(event)) window.gtag("event", GA_EVENT[event] ?? event, props);
+  sendAdsConversion(event);
   if (pixelLoaded && marketingAllowed() && window.fbq && META_EVENT[event]) window.fbq("track", META_EVENT[event]);
   if (!POSTHOG_KEY) return;
   posthog.capture(event, { ...props, timestamp: new Date().toISOString() });

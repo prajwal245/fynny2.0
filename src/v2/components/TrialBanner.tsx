@@ -1,4 +1,9 @@
+import { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
+import { track } from "@/lib/analytics";
+import { analyticsAllowed } from "@/lib/consent";
+import { isQaMode } from "@/lib/qa";
+import { claimTrialStartedEvent } from "@/lib/practice/trialEvent.functions";
 import { V } from "../ui";
 import { useBilling } from "../lib/billing";
 import { CALENDLY_URL } from "@/components/site/cta";
@@ -10,9 +15,25 @@ const demoLink = (
   </a>
 );
 
+let askedAboutTrialEvent = false;
+
 /** One line above every page: days left in the trial, or why new work is paused. */
 export function TrialBanner({ partnerView }: { partnerView: boolean }) {
   const b = useBilling();
+  const running = Boolean(b && b.access.state === "trial" && !b.access.trialNotStarted && b.access.trialDaysLeft != null);
+  // The trial began with the firm's first upload: tell analytics once per firm (the server hands the claim to the first browser to ask).
+  useEffect(() => {
+    // Claim only when the event can really be sent: a claim spent on a visitor who declined cookies (or a tester) would lose it for good.
+    if (!running || askedAboutTrialEvent || isQaMode() || !analyticsAllowed()) return;
+    askedAboutTrialEvent = true;
+    void claimTrialStartedEvent()
+      .then((r) => {
+        if (r.claimed) track("trial_started", r.salesRep ? { sales_rep: r.salesRep } : {});
+      })
+      .catch(() => {
+        askedAboutTrialEvent = false;
+      });
+  }, [running]);
   if (!b) return null;
   const a = b.access;
   const action = (

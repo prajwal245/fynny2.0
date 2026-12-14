@@ -18,7 +18,21 @@ export interface ClientGstFiles {
 /** Large sheets (a full-year Day Book) are not sent whole to the browser; the challan match then waits for the file to be dropped. */
 const MAX_ROWS = 40_000;
 
+/** The same stored files give the same reports: a warm server keeps them for ten minutes, keyed by the files and when they were read. */
 export async function clientGstFiles(db: Db, ctx: FirmContext, businessId: string, only?: LedgerFileKind[]): Promise<ClientGstFiles> {
+  const { data: stamp } = await db
+    .from("ca_document_extractions")
+    .select("id, extract_status, extract_finished_at")
+    .eq("ca_firm_id", ctx.firmId)
+    .eq("business_id", businessId)
+    .not("extract_status", "in", "(archived,failed)")
+    .limit(200);
+  const key = `gstfiles|${ctx.firmId}|${businessId}|${(only ?? ["*"]).join("+")}|${((stamp ?? []) as { id: string; extract_finished_at: string | null }[]).map((d) => `${d.id}:${d.extract_finished_at}`).sort().join(",")}`;
+  const { memoAsync } = await import("./memo.server");
+  return memoAsync(key, 10 * 60_000, () => clientGstFilesUncached(db, ctx, businessId, only));
+}
+
+async function clientGstFilesUncached(db: Db, ctx: FirmContext, businessId: string, only?: LedgerFileKind[]): Promise<ClientGstFiles> {
   const { data } = await db
     .from("ca_document_extractions")
     .select("id, original_filename, storage_path, extract_status, created_at")

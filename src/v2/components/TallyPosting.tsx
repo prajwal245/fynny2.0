@@ -411,7 +411,7 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
     setLoading(true);
     void load();
     // Entries move from "waiting" to "in Tally" on their own while the connector works.
-    const t = window.setInterval(() => void load(), 20_000);
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => window.clearInterval(t);
   }, [load]);
 

@@ -348,3 +348,45 @@ export const adminFollowUpAct = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => (await import("./admin.server")).followUpAct(await gate(context, "support.manage"), data.id, data));
+
+/* ── sales ───────────────────────────────────────────────── */
+
+const salesParams = z
+  .object({
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
+    campaign: z.string().max(60).optional(),
+    rep: z.string().max(60).optional(),
+    medium: z.string().max(60).optional(),
+  })
+  .partial();
+
+/** The sales dashboard. What a rep may see is decided on the server from their own role, never from these inputs. */
+export const adminSalesDashboard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => salesParams.parse(d ?? {}))
+  .handler(async ({ data, context }) => (await import("./sales.server")).salesDashboard(await gate(context, "sales.view_own"), data));
+
+export const adminSalesSetCredit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ firmId: z.string().uuid(), handle: z.string().max(40).nullable(), reason: z.string().max(300) }).parse(d))
+  .handler(async ({ data, context }) => (await import("./sales.server")).setCreditedRep(await gate(context, "sales.manage"), data.firmId, data.handle, data.reason));
+
+export const adminSalesReps = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => (await import("./sales.server")).listRepsForManager(await gate(context, "sales.manage")));
+
+export const adminSalesSaveRep = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        userId: z.string().uuid(),
+        handle: z.string().min(2).max(40),
+        displayName: z.string().max(80),
+        active: z.boolean(),
+        dailyTargets: z.object({ links: z.number().int().min(0).max(500), signups: z.number().min(0).max(100), demos: z.number().min(0).max(100) }),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => (await import("./sales.server")).saveRep(await gate(context, "sales.manage"), data));

@@ -17,7 +17,15 @@ import { dayBookAgainstTrialBalance, entityFromName, readAis, runYearChecks, typ
 
 export interface YearChecksResult { checks: YearCheck[]; from: Record<string, string>; vouchers: number; notes: string[] }
 
-async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<{ months: Gstr1Month[]; name: string; read?: string } | null> {
+type G1 = { months: Gstr1Month[]; name: string; read?: string } | null;
+async function gstr1Months(db: Db, ctx: FirmContext, businessId: string): Promise<G1> {
+  const { data: stamp } = await db.from("ca_document_extractions").select("id, extract_finished_at").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).not("extract_status", "in", "(archived,failed)").limit(200);
+  const key = `gstr1|${ctx.firmId}|${businessId}|${((stamp ?? []) as { id: string; extract_finished_at: string | null }[]).map((d) => `${d.id}:${d.extract_finished_at}`).sort().join(",")}`;
+  const { memoAsync } = await import("./memo.server");
+  return memoAsync(key, 10 * 60_000, () => gstr1MonthsUncached(db, ctx, businessId));
+}
+
+async function gstr1MonthsUncached(db: Db, ctx: FirmContext, businessId: string): Promise<G1> {
   const { data } = await db.from("ca_document_extractions").select("original_filename, storage_path").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).not("extract_status", "in", "(archived,failed)").order("created_at", { ascending: false }).limit(200);
   const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /gstr[\s_-]?1|sales|party|invoice|outward/i.test(d.original_filename ?? "") && /\.xlsx?$/i.test(d.original_filename ?? ""));
   const XLSX = await import("xlsx");

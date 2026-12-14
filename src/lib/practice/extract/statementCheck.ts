@@ -293,3 +293,57 @@ export const overlapSentence = (o: Overlap, total: number): string | null =>
   o.count || o.differentBalance
     ? `${o.count ? `${o.count} of ${total} lines (${dateLabel(o.from)} to ${dateLabel(o.to)}) are already in an earlier statement of this account and are counted once.` : ""}${o.differentBalance ? ` ${o.differentBalance} line${o.differentBalance === 1 ? " has" : "s have"} the same date and amount as an earlier line but a different balance, so ${o.differentBalance === 1 ? "it is" : "they are"} a separate transaction. Check ${o.differentBalance === 1 ? "it was" : "they were"} kept.` : ""}`.trim()
     : null;
+
+const PRINTED_MONEY = /\(?-?[\d,]+\.\d{2}\)?(?:\s?(?:Cr|Dr|CR|DR))?/g;
+const printedNumber = (raw: string): number => {
+  const neg = /\bDr$/i.test(raw.trim()) || /^\(|^-/.test(raw.trim());
+  const n = Number(raw.replace(/[^\d.]/g, ""));
+  return neg ? -n : n;
+};
+
+/**
+ * The opening and closing balance a statement prints about itself (a "B/F" or "Opening Balance" line, a "Closing Balance" line),
+ * read from its text. Null for a figure it does not print: a bank that prints nothing gets no check, never a guess.
+ */
+export function printedBalances(text: string): { opening: number | null; closing: number | null } {
+  let opening: number | null = null;
+  let closing: number | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    const m = line.match(PRINTED_MONEY);
+    if (!m?.length) continue;
+    // Only a line with no transaction in it: a B/F or opening line carries one figure after its label.
+    if (opening === null && /(?:^|\s)(?:b\/f|b\/fwd|brought forward|opening balance|opening bal)(?:\s|$)/i.test(line) && m.length === 1) opening = printedNumber(m[0]!);
+    if (closing === null && /\bclosing balance\b/i.test(line) && m.length >= 1) closing = printedNumber(m[m.length - 1]!);
+  }
+  return { opening, closing };
+}
+
+/**
+ * The lines read must start where the statement says it starts and end where it says it ends. A deposit dropped from the top of a
+ * month shifts the implied opening by exactly its amount, and a chain that only checks itself cannot see that: the balance still
+ * "follows" from the first line on. The statement's own printed B/F is the anchor.
+ */
+export function tieToPrinted(check: StatementCheck, text: string): { ok: boolean | null; checks: StatementCheck["checks"]; failure: string | null } {
+  const p = printedBalances(text);
+  const checks: StatementCheck["checks"] = [];
+  let failure: string | null = null;
+  if (p.opening !== null && check.opening !== null) {
+    const ok = toPaise(p.opening) === toPaise(check.opening);
+    checks.push({
+      ok,
+      label: "Opening balance",
+      detail: ok
+        ? `The statement's own opening balance (${inr(p.opening)}) is where the lines start.`
+        : `The statement opens at ${inr(p.opening)} but the lines read start from ${inr(check.opening)}: ${inr(Math.abs(check.opening - p.opening))} is unaccounted for. A line near the start was not read, or was read with the wrong amount.`,
+    });
+    if (!ok) failure = checks[checks.length - 1]!.detail;
+  }
+  if (p.closing !== null && check.closing !== null) {
+    const ok = toPaise(p.closing) === toPaise(check.closing);
+    checks.push({ ok, label: "Closing balance", detail: ok ? `The statement's own closing balance (${inr(p.closing)}) is where the lines end.` : `The statement closes at ${inr(p.closing)} but the last line read shows ${inr(check.closing)}.` });
+    if (!ok && !failure) failure = checks[checks.length - 1]!.detail;
+  }
+  return { ok: checks.length ? checks.every((c) => c.ok) : null, checks, failure };
+}

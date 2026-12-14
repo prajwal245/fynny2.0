@@ -602,7 +602,7 @@ export async function updatePipelineSettings(
   if (input.auto_chase_day !== undefined) patch.auto_chase_day = input.auto_chase_day;
   if (input.hand_seconds_per_line !== undefined) patch.hand_seconds_per_line = input.hand_seconds_per_line;
   const { error } = await db.from("ca_firms").update(patch).eq("id", ctx.firmId);
-  if (error) throw new PracticeError("db_error", /hand_seconds_per_line/.test(error.message) ? "Run supabase/migrations/20261205100000_value_assumption.sql once to save this setting." : error.message);
+  if (error) throw new PracticeError("db_error", /hand_seconds_per_line/.test(error.message) ? "Run supabase/migrations/20261205100001_value_assumption.sql once to save this setting." : error.message);
   return getPipelineSettings(db, ctx);
 }
 

@@ -31,7 +31,7 @@ One section per tracker row: what was already there, what was added, the evidenc
   - **The assumption is editable**: Settings, Automation, "Time a person takes per bank line by hand" (10 to 180 seconds, partner only; stored on the firm). The card prints the number it used and links to the setting.
   - **No invented numbers**: with no bank lines the card says "No bank lines dated in <month> yet", and the hours estimate says it is an estimate and shows its basis.
   - **Matches a hand count on a real file**: the real gate now checks the Satkaarika month's card against the run: its bank lines equal the lines the run saw and its percentage is its own matches over the work lines.
-- **SQL to run** (one column): `supabase/migrations/20261205100000_value_assumption.sql`. Without it the card uses 45 seconds and the setting asks for the file.
+- **SQL to run** (one column): `supabase/migrations/20261205100001_value_assumption.sql`. Without it the card uses 45 seconds and the setting asks for the file.
 - Tests: 2,074 passed, 96 skipped, 0 failed; real gate 15 of 15.
 
 ## Day 4: Precision audit: done

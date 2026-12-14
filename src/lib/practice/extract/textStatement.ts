@@ -15,7 +15,7 @@ import { parseDate, round2, toPaise, type ExtractedRow } from "../core";
  */
 const DATE_AT_START =
   /^\s*(?:\d{1,5}\s+(?=\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b))?(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4}|\d{4}-\d{2}-\d{2})\b/;
-const MONEY = /(?:\(?-?[\d,]+\.\d{2}\)?(?:\s?(?:Cr|Dr|CR|DR))?)/g;
+const MONEY = /(?:\(?[-+]?[\d,]+\.\d{2}\)?(?:\s?(?:Cr|Dr|CR|DR))?)/g;
 /** Marks of a pen note beside a printed line ("paid? check w/ Ramesh !!", "personal ->") rather than a wrapped narration. */
 const ANNOTATION = /[?!]|->|=>|<-|~|\bw\/|\bpls\b|\bcheck\b/i;
 /** Printed at the foot of a statement (or a page): never part of a transaction's narration. */
@@ -23,9 +23,9 @@ const FOOTER =
   /computer[- ]generated|system[- ]generated|(does|do) not (require|need)(?: a)? signature|needs? no signature|no signature (is )?(required|needed)|end of statement|statement ends|registered office|\bpage \d+ of \d+\b|toll[- ]free|customer care|www\.[a-z0-9-]+\.[a-z]{2,}|if you notice any discrepanc|kindly (inform|notify)|unless the constituent|this is an? [a-z ]{0,30}statement/i;
 const FOOTER_TAIL = /\s*[\/|-]?\s*(this is an? [a-z ]{0,30}statement|computer[- ]generated|system[- ]generated)[^]*$/i;
 const SKIP =
-  /\b(opening balance|closing balance|balance b\/?f|brought forward|carried forward|total)\b/i;
+  /\b(opening bal(?:ance)?|closing bal(?:ance)?|balance b\/?f|bal b\/?f|balance forward|brought forward|carried forward|total)\b/i;
 /** A carried-forward row: what a line's text is when the bank prints "B/F" or "C/F" (alone or with "balance") where a narration would be. */
-const CARRY_ROW = /^(?:balance\s+)?(?:b\/?f|c\/?f|b\/?fwd|c\/?fwd|brought\s+forward|carried\s+forward|opening\s+balance|closing\s+balance)\b/i;
+const CARRY_ROW = /^(?:bal(?:ance)?\s+)?(?:b\/?f|c\/?f|b\/?fwd|c\/?fwd|forward|brought\s+forward|carried\s+forward|opening\s+bal(?:ance)?|closing\s+bal(?:ance)?)\b/i;
 
 export interface TextStatementResult {
   rows: ExtractedRow[];
@@ -46,12 +46,24 @@ export function rowsFromStatementText(text: string): TextStatementResult {
   let verified = 0;
 
   // Opening balance line, when printed, seeds the balance chain.
-  const opening = lines.find((l) => /opening balance/i.test(l));
+  const opening = lines.find((l) => /opening bal(?:ance)?\b/i.test(l));
   if (opening) {
     const m = opening.match(MONEY);
     if (m?.length) {
       const p = parseMoneyCell(m[m.length - 1]);
       prevBalance = p.sign === -1 ? -p.value : p.value;
+    }
+  }
+
+  // Which of the two amount columns comes first, from the statement's own heading. Where a line has no running balance to prove its
+  // direction (the first line of a statement with no opening balance), the column the amount sat in is better than a guess from words.
+  let debitFirst: boolean | null = null;
+  for (const l of lines) {
+    const d = l.search(/\b(withdrawals?|debits?|paid out|dr)\b/i);
+    const c = l.search(/\b(deposits?|credits?|paid in|cr)\b/i);
+    if (d >= 0 && c >= 0 && /\b(date|narration|particulars|description|details)\b/i.test(l) && !DATE_AT_START.test(l)) {
+      debitFirst = d < c;
+      break;
     }
   }
 
@@ -128,7 +140,7 @@ export function rowsFromStatementText(text: string): TextStatementResult {
     for (const m of monies) description = description.replace(m, " ");
     description = description.replace(/\s+/g, " ").trim();
     // A balance column cut off by the page edge leaves a fragment such as "24,35," at the end.
-    description = description.replace(/\s+\d[\d,]*,$/, "");
+    description = description.replace(/\s+\d[\d,]*,$/, "").replace(/\s[-+(]$/, "");
     // A second date right after the first is the value date.
     description = description.replace(DATE_AT_START, "").trim();
 
@@ -162,9 +174,27 @@ export function rowsFromStatementText(text: string): TextStatementResult {
       }
     }
     if (!direction) {
-      const hint = /\b(cr|credit|deposit|by)\b/i.test(line)
+      // One signed amount column: "-2,500.00" is money out, "+10,000.00" money in.
+      const tok = (monies.length >= 2 ? monies[monies.length - 2] : monies[0]) ?? "";
+      const sign = /^\(|^-/.test(tok) ? "out" : /^\+/.test(tok) ? "in" : null;
+      if (sign && cols.length === 1) {
+        direction = sign;
+        confidence = 0.85;
+        issues.push("Direction from the sign printed on the amount, not confirmed by a running balance");
+      }
+    }
+    if (!direction && debitFirst !== null && cols.length === 2 && nonZero.length === 1) {
+      // "7,85,458.00 0.00 3,29,247.31": the amount sat in the first column, which this statement's heading says is the debit column.
+      direction = (cols[0] !== 0) === debitFirst ? "out" : "in";
+      confidence = 0.8;
+      issues.push("Direction from the amount's column (the heading's Debit and Credit order), not confirmed by a running balance");
+    }
+    if (!direction) {
+      // The balance's own "Cr" or "Dr" says nothing about the line, so it is not read as a hint.
+      const words = monies.reduce((t, m) => t.replace(m, " "), line);
+      const hint = /\b(cr|credit|deposit|by)\b/i.test(words)
         ? "in"
-        : /\b(dr|debit|withdrawal|to)\b/i.test(line)
+        : /\b(dr|debit|withdrawal|to)\b/i.test(words)
           ? "out"
           : null;
       direction = hint;
@@ -191,7 +221,7 @@ export function rowsFromStatementText(text: string): TextStatementResult {
 
   // The statement's own opening and closing balances can prove every direction at once: if the lines add up to the
   // movement between them (to the paisa), no line can be the wrong way round, even with no running balance per line.
-  const closing = lines.find((l) => /closing balance/i.test(l));
+  const closing = lines.find((l) => /closing bal(?:ance)?\b/i.test(l));
   const closingMoney = closing?.match(MONEY);
   if (opening && closingMoney?.length && rows.length && rows.every((r) => r.direction)) {
     const num = (raw: string | undefined) => {

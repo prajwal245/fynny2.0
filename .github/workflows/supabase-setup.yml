@@ -50,4 +50,4 @@ jobs:
           version: latest
 
       - name: Deploy practice-ai edge function
-        run: supabase functions deploy practice-ai --project-ref "$PROJECT_REF" --use-api
+        run: supabase functions deploy practice-ai --project-ref "$PROJECT_REF" --use-api --yes

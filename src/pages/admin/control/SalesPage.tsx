@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { adminSalesDashboard, adminSalesReps, adminSalesSaveRep, adminSalesSetCredit } from "@/lib/admin/admin.functions";
+import { adminSalesDashboard, adminSalesInviteRep, adminSalesReps, adminSalesSaveRep, adminSalesSetCredit } from "@/lib/admin/admin.functions";
 import { adminCall, adminError } from "@/components/admin/adminClient";
 import { CAMPAIGN_DEFAULT, FIRM_ROW_KEYS, type FirmRow } from "@/lib/sales/dashboard";
 import { istDay, istWeek } from "@/lib/sales/credit";
@@ -130,6 +130,17 @@ function RepsPanel() {
       toast.error(adminError(e));
     }
   };
+  const [invite, setInvite] = useState({ email: "", displayName: "", handle: "" });
+  const sendInvite = async () => {
+    try {
+      await adminCall(() => adminSalesInviteRep({ data: invite }));
+      toast.success(`Invite sent to ${invite.email}.`);
+      setInvite({ email: "", displayName: "", handle: "" });
+      await qc.invalidateQueries({ queryKey: ["admin", "sales"] });
+    } catch (e) {
+      toast.error(adminError(e));
+    }
+  };
   const targets = { links: 15, signups: 1, demos: 1 };
   return (
     <Panel title="Reps and targets">
@@ -145,6 +156,24 @@ function RepsPanel() {
           </tr>
         ))}
       </Table>
+      {(q.data?.candidates ?? []).length === 0 && (
+        <div className="mt-3" data-testid="invite-rep">
+          <div className="text-sm font-medium" style={{ color: ink }}>{(q.data?.reps ?? []).length ? "Add another rep" : "Add your first rep"}</div>
+          {q.data?.canInvite ? (
+            <>
+              <div className="text-xs mt-1" style={{ color: muted }}>They get an email to set a password, then sign in at /admin/login. Their handle is their lower-case first name, the same as utm_content in their links.</div>
+              <div className="flex flex-wrap gap-2 items-center mt-2">
+                <input className="rounded-lg px-2 py-1.5 text-sm" style={{ border: `1px solid ${line}` }} placeholder="Work email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} aria-label="Work email" />
+                <input className="rounded-lg px-2 py-1.5 text-sm" style={{ border: `1px solid ${line}` }} placeholder="Name" value={invite.displayName} onChange={(e) => setInvite({ ...invite, displayName: e.target.value })} aria-label="Name" />
+                <input className="rounded-lg px-2 py-1.5 text-sm" style={{ border: `1px solid ${line}` }} placeholder="handle, like vaibhav" value={invite.handle} onChange={(e) => setInvite({ ...invite, handle: e.target.value })} aria-label="Handle" />
+                <Btn kind="primary" disabled={!invite.email.includes("@") || invite.handle.length < 2} onClick={() => void sendInvite()}>Invite and add rep</Btn>
+              </div>
+            </>
+          ) : (
+            <div className="text-xs mt-1" style={{ color: muted }}>Ask a Super Admin to invite the person in Admin, Team with the role Sales rep. They then appear here to get a handle.</div>
+          )}
+        </div>
+      )}
       {(q.data?.candidates ?? []).length > 0 && (
         <div className="flex flex-wrap gap-2 items-center mt-3">
           <select className="rounded-lg px-2 py-1.5 text-sm" style={{ border: `1px solid ${line}` }} value={draft.userId} onChange={(e) => setDraft({ ...draft, userId: e.target.value })} aria-label="Person with a sales role">

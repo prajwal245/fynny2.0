@@ -205,7 +205,7 @@ export function SidePanel({ open, onClose, title, children, width = 560 }: { ope
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 80 }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "var(--v2-overlay)", backdropFilter: "blur(2px)" }} />
-      <div ref={ref} tabIndex={-1} role="dialog" aria-label={title} style={{ position: "absolute", top: 12, right: 12, bottom: 12, width: `min(${width}px, calc(100vw - 24px))`, background: V.bg, borderRadius: 24, border: `1px solid ${V.line}`, boxShadow: "0 30px 80px -30px rgba(20,18,16,.5)", display: "flex", flexDirection: "column", outline: 0 }}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{ position: "absolute", top: 12, right: 12, bottom: 12, width: `min(${width}px, calc(100vw - 24px))`, background: V.bg, borderRadius: 24, border: `1px solid ${V.line}`, boxShadow: "0 30px 80px -30px rgba(20,18,16,.5)", display: "flex", flexDirection: "column", outline: 0 }}>
         <style>{KIT_CSS}</style>
         <header style={{ display: "flex", alignItems: "center", padding: "18px 22px 8px" }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 650, letterSpacing: "-.02em" }}>{title}</h3>

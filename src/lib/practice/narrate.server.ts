@@ -28,7 +28,7 @@ import { practiceLlm, withinAiCap } from "./llm.server";
 import { statutoryDueDates } from "./india";
 import { pairOwnTransfers } from "./recon/ownTransfers";
 import { misConservation } from "./narrate/conservation";
-import { BUCKET_LABELS, cleanParty, gatewayGrossUp, misBucket, relinkAdvanceReturns, returnedChequePairs, settlementsFromRegister, type MisBucket, type OwnAccounts, type Settlement } from "./narrate/flows";
+import { BUCKET_LABELS, cleanParty, gatewayGrossUp, isOwnBankLedgerName, misBucket, OWN_LEDGER_OVERRIDES, relinkAdvanceReturns, returnedChequePairs, settlementsFromRegister, type MisBucket, type OwnAccounts, type Settlement } from "./narrate/flows";
 import { holderName } from "./extract/statementOwner";
 import {
   computeFigures,
@@ -187,7 +187,7 @@ export async function generateReport(
   // not income or a cost. Interest, charges, loans and taxes were decided above and keep their bucket.
   for (const t of matched) {
     const b = bucketOf.get(t.id);
-    if (books.get(t.id)?.bankLedger && (b === "revenue" || b === "expense" || b === "refund")) bucketOf.set(t.id, "transfer");
+    if (books.get(t.id)?.bankLedger && b && OWN_LEDGER_OVERRIDES.has(b)) bucketOf.set(t.id, "transfer");
   }
   // A transfer between two of the client's own accounts is a transfer even when the narration does not say so: the same amount leaves
   // one statement and arrives on another within two days, with a shared reference or an account named. Nothing is written here.
@@ -1036,8 +1036,6 @@ async function ownAccountsOf(db: Db, firmId: string, businessId: string, clientN
 /** A bracketed note naming a bank ledger: it holds at least four digits, as an account number does. */
 export const BANK_LEDGER_NOTE = /\([^()]*\d{4}[^()]*\)/g;
 
-/** A ledger name that is itself a bank, cash-credit or fixed-deposit account: "Indian Bank CC A/c 6407563276", "HDFC FD A/c". */
-const BANK_LEDGER_NAME = /\b(bank|bk)\b.*\b(a\/?c|account|cc|ca|od|fd|cash credit|current|savings)\b|\b(fd|fixed deposit|cash credit)\b.*\b(a\/?c|account|\d{5,})\b/i;
 
 async function bookSideOf(db: Db, firmId: string, bankIds: string[]): Promise<Map<string, { party: string; text: string; bankLedger: boolean }>> {
   const out = new Map<string, { party: string; text: string; bankLedger: boolean }>();
@@ -1075,7 +1073,7 @@ async function bookSideOf(db: Db, firmId: string, bankIds: string[]): Promise<Ma
     // That is the account, not what the payment was for: without this, every payment from a cash-credit account read as a loan.
     const text = rows.map((r) => `${r.counterparty ?? ""} ${(r.description ?? "").replace(BANK_LEDGER_NOTE, " ")} ${r.category ?? ""}`).join(" ");
     // The books post it against another of the client's own bank, cash-credit or fixed-deposit ledgers: a contra, whatever the narration says.
-    const bankLedger = rows.length > 0 && rows.every((r) => BANK_LEDGER_NAME.test(r.counterparty ?? ""));
+    const bankLedger = rows.length > 0 && rows.every((r) => isOwnBankLedgerName(r.counterparty));
     out.set(m.bank_txn_id, { party, text, bankLedger });
   }
   return out;

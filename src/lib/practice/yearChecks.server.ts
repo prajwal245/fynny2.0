@@ -114,7 +114,7 @@ export async function clientYearChecks(db: Db, ctx: FirmContext, businessId: str
     const tie = dayBookAgainstTrialBalance(vouchers, tb);
     for (const n of tb.notes.filter((x) => /Trial Balances one below|group-level/.test(x))) notes.push(n);
     if (tie.groupLevel) return { checks, from, vouchers: vouchers.length, notes };
-    const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}${n < 0 ? " Cr" : " Dr"}`;
+    const inr = (n: number) => `₹${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${n < 0 ? " Cr" : " Dr"}`;
     notes.push(`Day Book against the Trial Balance: ${tie.agree} of ${tie.compared} ledgers agree${tie.notLedgers?.length ? `; ${tie.notLedgers.length} line${tie.notLedgers.length === 1 ? " is" : "s are"} a group or stock figure, not a ledger, and not compared (${tie.notLedgers.slice(0, 4).join(", ")})` : ""}${tie.differ.length ? `; ${tie.differ.length} differ (largest: ${tie.differ.slice(0, 3).map((d) => `${d.ledger} ${inr(d.diff)}`).join(", ")})` : ""}.`);
     if (tie.cash) notes.push(`Cash-in-hand movement: Day Book ${inr(tie.cash.books)}, Trial Balance ${inr(tie.cash.tb)}${Math.abs(tie.cash.books - tie.cash.tb) < 1 ? ", agree" : ", DIFFERENT"}.`);
     if (tie.sales) notes.push(`Sales: Day Book ${inr(tie.sales.books)}, Trial Balance ${inr(tie.sales.tb)}${Math.abs(tie.sales.books - tie.sales.tb) < 1 ? ", agree" : ", DIFFERENT"}.`);

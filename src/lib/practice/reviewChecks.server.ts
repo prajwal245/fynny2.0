@@ -3,6 +3,7 @@
  * the books or to the client's records. Each Day Book file is read once; the same voucher appearing in two overlapping files counts once.
  */
 import { createHash } from "node:crypto";
+import { rupees } from "@/lib/format";
 import { sheetRows } from "@/lib/practice/extract/workbook";
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
@@ -137,7 +138,7 @@ export async function gstLedgerVouchers(db: Db, ctx: FirmContext, businessId: st
   return { vouchers: vouchers.filter((v) => v.legs.some((l) => gst.has(l.ledger))).slice(0, 6000), files };
 }
 
-const inrN = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const inrN = rupees;
 const ASIDE_WORD = { optional: "Optional", memorandum: "Memorandum", cancelled: "Cancelled" } as const;
 
 /** What to tell the user about the Day Book itself: why nothing was calculated, and what was set aside and not counted. */

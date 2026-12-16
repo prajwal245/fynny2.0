@@ -89,16 +89,16 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
     const dT = r2(b.taxable - g.taxable), dX = compareTax ? r2(b.tax - g.tax) : 0;
     cum = r2(cum + dT); yb += b.taxable; yg += g.taxable;
     if (Math.abs(dT) > TOL || Math.abs(dX) > TOL) anyDiff = true;
-    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}${b.charges ? ` (including ${inr(b.charges)} of loading, freight and other charges billed in the sales vouchers)` : ""}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(dT)}`}. Running difference ${cum < 0 ? "−" : ""}${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
+    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}${b.charges ? ` (including ${inr(b.charges)} of loading, freight and other charges billed in the sales vouchers)` : ""}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(Math.abs(dT))}`}. Running difference ${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
   }
   const compared = months.length - notInFile.length;
-  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the ${compared} month${compared === 1 ? "" : "s"} compared: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
+  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the ${compared} month${compared === 1 ? "" : "s"} compared: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(Math.abs(yb - yg))}`}. The CA signs off on this year view.` });
   const charged = [...chargeLedgers];
   const partial = notInFile.length ? ` The GSTR-1 file has figures for only ${months.length - notInFile.length} of ${months.length} months (not in it: ${notInFile.join(", ")}). The file is partial, so those months are not compared and the year is not concluded.` : "";
   const note = (compareTax ? "" : " Output tax is not compared: no tax ledger is credited in the sales vouchers, so the books' output tax could not be read.") + (charged.length ? ` Sales include other credits billed in the sales vouchers (${charged.slice(0, 4).join(", ")}).` : "");
   if (!anyDiff) return { id: "sales_vs_gstr1", label, status: notInFile.length ? "findings" : "clear", needs: [], summary: notInFile.length ? `No difference in the ${compared} months the file covers.${partial}${note}` : `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: notInFile.length ? rows : [] };
   const off = rows.slice(0, -1).filter((r) => Math.abs(r.amount ?? 0) > TOL).length;
-  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${compared} compared months differ; those months net to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${partial}${note}`, rows };
+  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${compared} compared months differ; those months net to ${inr(Math.abs(yb - yg))} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${partial}${note}`, rows };
 }
 
 /* ── 2. Reverse charge ─────────────────────────────────── */

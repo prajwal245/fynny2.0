@@ -43,6 +43,9 @@ function familyOf(vouchers: Voucher[], extra: { name: string; group?: string | n
 export interface Gstr1Month { month: string; taxable: number; tax: number }
 
 /** Sales in the books (credit less debit on sales ledgers) and output tax, month by month, against what GSTR-1 reported. */
+/** "2025-10" as "Oct 2025": a return period is a month, never a day. */
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const monthName = (ym: string): string => { const m = /^(\d{4})-(\d{2})/.exec(ym); return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}` : ym; };
 const TAX_HEAD = /\b(c|s|i|u)gst\b/i;
 const NOT_TAXABLE = /tcs|tds|round|discount|advance/i;
 const isSalesVoucher = (t: string) => /^(sales?|sale)\b/i.test(t.trim()) && !/order|return/i.test(t);
@@ -134,7 +137,7 @@ export function rcmReview(vouchers: Voucher[], ledgers: { name: string; group?: 
   for (const r of reported) {
     const b = liabByMonth.get(r.month);
     const booked = b ? b.liab : 0;
-    if (Math.abs(booked - r.tax) > TOL) rows.push({ ref: r.month, date: `${r.month}-01`, books: r2(booked), other: r2(r.tax), amount: r2(booked - r.tax), detail: `GSTR-3B 3.1(d) reports reverse-charge tax of ${inr(r.tax)}; the books show ${inr(booked)} on reverse-charge ledgers. ${booked === 0 ? "No entry is booked for it: check how the supplier was booked and whether the tax was paid." : "The difference is for the CA to explain."}` });
+    if (Math.abs(booked - r.tax) > TOL) rows.push({ ref: monthName(r.month), books: r2(booked), other: r2(r.tax), amount: r2(booked - r.tax), detail: `GSTR-3B 3.1(d) reports reverse-charge tax of ${inr(r.tax)}; the books show ${inr(booked)} on reverse-charge ledgers. ${booked === 0 ? "No entry is booked for it: check how the supplier was booked and whether the tax was paid." : "The difference is for the CA to explain."}` });
   }
   if (!entries) return done("rcm", label, rows, "", `The books have no reverse-charge entry, but GSTR-3B reports reverse-charge tax in ${reported.length} month${reported.length === 1 ? "" : "s"} (${inr(reported.reduce((n, r) => n + r.tax, 0))}). Which supplies these are is for the client to confirm; nothing is assumed.`);
   for (const [m, t] of [...liabByMonth].sort()) if (t.liab - t.paid > TOL && m !== [...liabByMonth.keys()].sort().at(-1)) rows.push({ ref: m, date: `${m}-01`, amount: r2(t.liab - t.paid), detail: `Reverse-charge liability of ${inr(t.liab)} in ${m} with ${inr(t.paid)} paid in the month: ${inr(t.liab - t.paid)} still to be paid or carried to the next month.` });

@@ -31,3 +31,15 @@ describe("the same Day Book uploaded twice is counted once (D-050)", () => {
     expect(integrityNotes(two.integrity).join(" ")).toMatch(/identical copy of a Day Book was read once/);
   });
 });
+
+describe("set-aside note reads correctly for one voucher and for many (D-024)", () => {
+  it("one voucher: 'voucher', 'was', 'it'", () => {
+    const n = integrityNotes({ inFile: 1, read: 0, unreadableDate: 0, problem: null, setAside: { optional: { count: 0, amount: 0 }, memorandum: { count: 0, amount: 0 }, cancelled: { count: 1, amount: 0 } } });
+    expect(n.join(" ")).toContain("1 Cancelled voucher (₹0.00) was set aside: it does not post to the books");
+    expect(n.join(" ")).not.toMatch(/vouchers \(₹0/);
+  });
+  it("many vouchers: 'vouchers', 'were', 'they'", () => {
+    const n = integrityNotes({ inFile: 3, read: 0, unreadableDate: 0, problem: null, setAside: { optional: { count: 3, amount: 900 }, memorandum: { count: 0, amount: 0 }, cancelled: { count: 0, amount: 0 } } });
+    expect(n.join(" ")).toContain("3 Optional vouchers (₹900.00) were set aside: they do not post");
+  });
+});

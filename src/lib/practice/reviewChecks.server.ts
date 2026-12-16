@@ -147,6 +147,6 @@ export function integrityNotes(i: DayBookIntegrity): string[] {
   if (i.problem) out.push(i.problem);
   else if (i.inFile) out.push(`${i.read.toLocaleString("en-IN")} of ${i.inFile.toLocaleString("en-IN")} vouchers in the file were read.`);
   if (i.identicalCopies?.length) out.push(`${i.identicalCopies.length} identical cop${i.identicalCopies.length === 1 ? "y" : "ies"} of a Day Book ${i.identicalCopies.length === 1 ? "was" : "were"} read once and not counted again: ${i.identicalCopies.join("; ")}.`);
-  for (const k of Object.keys(ASIDE_WORD) as SetAside[]) if (i.setAside[k].count) out.push(`${i.setAside[k].count.toLocaleString("en-IN")} ${ASIDE_WORD[k]} vouchers (${inrN(i.setAside[k].amount)}) were set aside: they do not post to the books, so cash, sales and tax do not include them.`);
+  for (const k of Object.keys(ASIDE_WORD) as SetAside[]) if (i.setAside[k].count) { const n = i.setAside[k].count; out.push(`${n.toLocaleString("en-IN")} ${ASIDE_WORD[k]} voucher${n === 1 ? "" : "s"} (${inrN(i.setAside[k].amount)}) ${n === 1 ? "was" : "were"} set aside: ${n === 1 ? "it does" : "they do"} not post to the books, so cash, sales and tax do not include ${n === 1 ? "it" : "them"}.`); }
   return out;
 }

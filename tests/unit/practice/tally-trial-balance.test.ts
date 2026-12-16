@@ -69,3 +69,27 @@ describe("other layouts the Tally export comes in", () => {
     expect(tb.ledgers.map((l) => [l.name, l.opening, l.closing])).toEqual([["HDFC", 100, 120], ["SBI OD", -40, -50]]);
   });
 });
+
+describe("a heading that names only Opening Balance (D-051)", () => {
+  // The title "Opening Balance" sits over the first amount column; the three columns to its right have no title at all.
+  const ONE_TITLE: string[][] = [
+    ["Client AY"], ["Trial Balance"], [""],
+    ["Particulars", "Opening Balance", "", "", ""],
+    ["Capital Account", "41,14,475.60 Cr", "0.00", "9,98,887.10", "51,13,362.70 Cr"],
+    ["Cash-in-hand", "10,000.00 Dr", "5,000.00", "3,000.00", "12,000.00 Dr"],
+    ["Sundry Debtors", "4,00,000.00 Dr", "9,00,000.00", "1,00,000.00", "12,00,000.00 Dr"],
+  ];
+  it("takes movement and closing from the numbers, so closing is not the opening", () => {
+    const tb = readTrialBalance(ONE_TITLE);
+    const cap = tb.ledgers.find((l) => l.name === "Capital Account")!;
+    expect(cap.opening).toBe(-4114475.6);
+    expect(cap.closing).toBe(-5113362.7);
+    expect(tb.ledgers.find((l) => l.name === "Cash-in-hand")!.closing).toBe(12000);
+    expect(tb.closingStated).toBe(true);
+    expect(tb.notes.join(" ")).toMatch(/names only "Opening Balance"/);
+  });
+  it("leaves a fully titled Trial Balance alone", () => {
+    const tb = readTrialBalance(TB);
+    expect(tb.notes.join(" ")).not.toMatch(/names only/);
+  });
+});

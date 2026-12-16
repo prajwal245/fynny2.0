@@ -2,6 +2,7 @@
  * Review checks on a client's prepared books, read from the Day Books already uploaded (Tally Excel). Read-only: nothing here writes to
  * the books or to the client's records. Each Day Book file is read once; the same voucher appearing in two overlapping files counts once.
  */
+import { createHash } from "node:crypto";
 import { sheetRows } from "@/lib/practice/extract/workbook";
 import type { Db, FirmContext } from "./db.server";
 import { BUCKET } from "./documents.server";
@@ -33,6 +34,8 @@ export interface DayBookIntegrity {
   setAside: Record<SetAside, { count: number; amount: number }>;
   /** Set when the file cannot be trusted; nothing is calculated from it. */
   problem: string | null;
+  /** Files whose content is identical to one already read: read once, not counted again. */
+  identicalCopies?: string[];
 }
 
 type Loaded = { vouchers: Voucher[]; files: number; names: string[]; integrity: DayBookIntegrity };
@@ -60,6 +63,8 @@ async function loadVouchersUncached(db: Db, ctx: FirmContext, businessId: string
     .limit(100);
   const docs = ((data ?? []) as { original_filename: string | null; storage_path: string | null }[]).filter((d) => d.storage_path && /\.(xlsx|xls)$/i.test(d.original_filename ?? ""));
   const byId = new Map<string, Voucher>();
+  const seenFiles = new Map<string, string>();
+  const identicalCopies: string[] = [];
   let files = 0;
   const names: string[] = [];
   const integrity: DayBookIntegrity = { inFile: 0, read: 0, unreadableDate: 0, setAside: { optional: { count: 0, amount: 0 }, memorandum: { count: 0, amount: 0 }, cancelled: { count: 0, amount: 0 } }, problem: null };
@@ -79,6 +84,14 @@ async function loadVouchersUncached(db: Db, ctx: FirmContext, businessId: string
     const got = read.vouchers;
     // A bank or party ledger extract is not a Day Book: its entries are already in the Day Book, so reading it would count them twice.
     if (got.length && booksExportKind(rows, got) === "ledger") continue;
+    // The same Day Book uploaded twice is read once. Its vouchers were already de-duplicated by identity, but its counts
+    // (in file, read, Optional) would otherwise be added a second time.
+    const fingerprint = createHash("sha1")
+      .update(`${read.inFile}|${read.read}|${read.unreadableDate}|${read.setAside.optional.count}|${read.setAside.memorandum.count}|${read.setAside.cancelled.count}|${got.map(voucherIdentity).sort().join("~")}`)
+      .digest("hex");
+    const original = seenFiles.get(fingerprint);
+    if (original) { identicalCopies.push(`${d.original_filename ?? "Day Book"} (same as ${original})`); continue; }
+    seenFiles.set(fingerprint, d.original_filename ?? "Day Book");
     files++;
     names.push(d.original_filename ?? "Day Book");
     integrity.inFile += read.inFile; integrity.read += read.read; integrity.unreadableDate += read.unreadableDate;
@@ -92,6 +105,7 @@ async function loadVouchersUncached(db: Db, ctx: FirmContext, businessId: string
     }
   }
   const vouchers = [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row);
+  if (identicalCopies.length) integrity.identicalCopies = identicalCopies;
   return { vouchers, files, names, integrity };
 }
 
@@ -131,6 +145,7 @@ export function integrityNotes(i: DayBookIntegrity): string[] {
   const out: string[] = [];
   if (i.problem) out.push(i.problem);
   else if (i.inFile) out.push(`${i.read.toLocaleString("en-IN")} of ${i.inFile.toLocaleString("en-IN")} vouchers in the file were read.`);
+  if (i.identicalCopies?.length) out.push(`${i.identicalCopies.length} identical cop${i.identicalCopies.length === 1 ? "y" : "ies"} of a Day Book ${i.identicalCopies.length === 1 ? "was" : "were"} read once and not counted again: ${i.identicalCopies.join("; ")}.`);
   for (const k of Object.keys(ASIDE_WORD) as SetAside[]) if (i.setAside[k].count) out.push(`${i.setAside[k].count.toLocaleString("en-IN")} ${ASIDE_WORD[k]} vouchers (${inrN(i.setAside[k].amount)}) were set aside: they do not post to the books, so cash, sales and tax do not include them.`);
   return out;
 }

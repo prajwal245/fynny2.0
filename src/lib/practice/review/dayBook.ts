@@ -6,6 +6,13 @@
  * narration as a row with text and no amount. Debits and credits are separate columns; an amount may end Dr or Cr.
  */
 const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** A real calendar date as YYYY-MM-DD, or null (31-02-2025 and 45-04-2025 are not dates). */
+const ymd = (y: number, m: number, d: number): string | null => {
+  if (!(y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCMonth() !== m - 1) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+};
 const day = (s: string): string | null => {
   const t = String(s).trim();
   let m = /^(\d{1,2})[-\s]([A-Za-z]{3})[a-z]*[-\s,]+(\d{2,4})$/.exec(t);
@@ -13,16 +20,16 @@ const day = (s: string): string | null => {
     const k = MON.indexOf(m[2]!.toLowerCase());
     if (k < 0) return null;
     const y = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    return `${y}-${String(k + 1).padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
+    return ymd(y, k + 1, Number(m[1]));
   }
   // 01/04/2025 or 01-04-2025 (day first, as Indian software prints it) and 2025-04-01.
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(t);
   if (m) {
     const y = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    return Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${y}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}` : null;
+    return ymd(y, Number(m[2]), Number(m[1]));
   }
   m = /^(20\d{2})-(\d{2})-(\d{2})/.exec(t);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+  return m ? ymd(Number(m[1]), Number(m[2]), Number(m[3])) : null;
 };
 const amt = (v: unknown): number => {
   const s = String(v ?? "").replace(/[₹,\s]/g, "").replace(/(dr|cr)$/i, "");
@@ -45,6 +52,7 @@ export interface DayBookRead {
   dateSample: string | null;
 }
 
+const TALLY_MARKER = /^\*\(?\s*(optional|memo(randum)?|cancel(l)?ed)\s*\)?\*|^\(\s*(optional|memo(randum)?|cancel(l)?ed)\s*\)|^(optional|memo(randum)?|cancel(l)?ed)$/i;
 const ASIDE: [SetAside, RegExp][] = [["optional", /\boptional\b|\(opt\)/i], ["memorandum", /\bmemo(randum)?\b/i], ["cancelled", /\bcancel(l)?ed\b/i]];
 
 /**
@@ -76,7 +84,11 @@ export function readDayBook(rows: string[][]): DayBookRead {
         cur = null; aside = null;
         return;
       }
-      const flag = ASIDE.find(([, re]) => re.test(type) || re.test(name) || re.test(String(r[cN] ?? "")));
+      // The marker lives in the voucher type or number. In the party column it counts only in the forms Tally prints
+      // ("*(cancelled)* X", "(Optional) X", or the word alone), so a customer called "Memo Enterprises" or
+      // "Cancelled Cheque Traders" is never set aside.
+      const markerOnly = TALLY_MARKER.test(name);
+      const flag = ASIDE.find(([, re]) => re.test(type) || (markerOnly && re.test(name)) || re.test(String(r[cN] ?? "")));
       aside = flag ? flag[0] : null;
       cur = { date, type: aside ? type.replace(/\(?\boptional\b\)?|\(opt\)/gi, "").trim() || type : type, no: String(r[cN] ?? "").trim(), narration: "", legs: [], row: head + 2 + i };
       if (aside) out.setAside[aside].count++;

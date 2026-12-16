@@ -192,6 +192,7 @@ export default function DocumentsPage({
     openDocument,
     period,
     refresh,
+    forgetDoc,
     canSignOff,
     ensureDocRows,
   } = useV2();
@@ -994,6 +995,8 @@ export default function DocumentsPage({
                     setRemoving(false);
                     setOpen(null);
                     setRemoveBusy(false);
+                    // The list drops the file now; the refresh only confirms it.
+                    forgetDoc(active.id);
                     void refresh();
                   } catch (e) {
                     toast.error(e instanceof Error ? e.message : "Could not remove it.");

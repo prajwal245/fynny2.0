@@ -46,7 +46,7 @@ const isNumeric = (v: unknown) => signedDrCr(v) !== null && /\d/.test(cell(v));
  * column is a signed closing balance, two are closing debit and credit, four are opening, debit, credit and closing.
  * Null when the sheet is not a Tally Trial Balance.
  */
-function readColumns(rows: string[][]): { head: number; first: number; cols: Col[] } | null {
+function readColumns(rows: string[][]): { head: number; first: number; cols: Col[]; inferred?: string } | null {
   for (let h = 0; h < Math.min(rows.length, 25); h++) {
     const r = rows[h]!;
     const p = r.findIndex((c) => /^(particulars|ledger|ledger name|name of ledger|account|account name|name)$/.test(lc(c)));
@@ -73,8 +73,7 @@ function readColumns(rows: string[][]): { head: number; first: number; cols: Col
       else if (dr && !cr) cols.push({ kind: "closeDr", index: c });
       else if (cr && !dr) cols.push({ kind: "closeCr", index: c });
     }
-    if (cols.length >= 2) return { head: h, first: last + 1, cols };
-    // Nothing usable in the headings: tell the amount columns from the numbers.
+    // The amount columns, told from the numbers under them.
     const data = rows.slice(last + 1, last + 60);
     const numeric: number[] = [];
     for (let c = 0; c < Math.max(...data.map((x) => x.length), 0); c++) {
@@ -82,7 +81,16 @@ function readColumns(rows: string[][]): { head: number; first: number; cols: Col
       const cells = data.filter((x) => cell(x[c]));
       if (cells.length >= 2 && cells.filter((x) => isNumeric(x[c])).length >= cells.length * 0.8) numeric.push(c);
     }
-    const kinds: Col["kind"][] | null = numeric.length === 1 ? ["close"] : numeric.length === 2 ? ["closeDr", "closeCr"] : numeric.length === 4 ? ["open", "mDr", "mCr", "close"] : null;
+    const kinds: Col["kind"][] | null = numeric.length === 1 ? ["close"] : numeric.length === 2 ? ["closeDr", "closeCr"] : numeric.length === 3 ? ["open", "mDr", "mCr"] : numeric.length === 4 ? ["open", "mDr", "mCr", "close"] : null;
+    // A heading that names only "Opening Balance" is carried over every unnamed column to its right, so the movement and closing columns
+    // are never found and closing would equal opening. When the headings leave out movement and closing but the numbers show more
+    // amount columns than the headings account for, the numbers decide.
+    const named = cols.filter((c) => c.kind !== "particulars");
+    if (named.length && named.every((c) => c.kind === "open") && kinds && numeric.length >= 2) {
+      return { head: h, first: last + 1, cols: [cols[0]!, ...kinds.map((kind, k) => ({ kind, index: numeric[k]! }))], inferred: `The heading names only "${named[0]!.kind.startsWith("open") ? "Opening Balance" : "one amount column"}", so the movement and closing columns were taken from the numbers under the unnamed columns (${kinds.join(", ")}).` };
+    }
+    if (cols.length >= 2) return { head: h, first: last + 1, cols };
+    // Nothing usable in the headings.
     if (kinds) return { head: h, first: last + 1, cols: [cols[0]!, ...kinds.map((kind, k) => ({ kind, index: numeric[k]! }))] };
   }
   return null;
@@ -149,6 +157,7 @@ export function readTallyTrialBalance(rows: string[][], indent?: number[], bold?
     const notes = [`${ledgers.length} ledgers in ${groups} groups, read from the Tally Trial Balance as exported (Dr and Cr from the amounts, groups from their indent and totals).`];
     const so = r2(ledgers.reduce((x, l) => x + l.opening, 0)), sc = r2(ledgers.reduce((x, l) => x + l.closing, 0));
     if (Math.abs(so) > 1 || Math.abs(sc) > 1) notes.push(`The ledgers do not net to nil (opening ${so}, closing ${sc}); some group total in this file may have been read as a ledger.`);
+    if (spec.inferred) notes.push(spec.inferred);
     return { ledgers, statedOpeningDiff: null, closingStated: has("close") || has("closeDr") || has("closeCr"), notes };
   }
   const sameAs = (e: Entry, acc: { open: number; mDr: number; mCr: number; close: number }) =>
@@ -196,6 +205,7 @@ export function readTallyTrialBalance(rows: string[][], indent?: number[], bold?
   const closingStated = has("close") || has("closeDr") || has("closeCr");
   const notes: string[] = [`${ledgers.length} ledgers in ${entries.filter((e) => e.group).length} groups, read from the Tally Trial Balance as exported (Dr and Cr from the amounts, groups from their totals).`];
   if (!ledgers.length) notes.unshift("No ledger rows were found under the Trial Balance heading.");
+  if (spec.inferred) notes.push(spec.inferred);
   return { ledgers, statedOpeningDiff: null, closingStated, notes };
 }
 

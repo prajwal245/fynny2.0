@@ -1,0 +1,63 @@
+# Tally testing guide (for Devi's team)
+
+Use a throwaway company in TallyPrime, never a client's live books. Allow about 90 minutes. Record each result in the release tracker (Defect Log for a failure, Regression Pack for a figure). Use client codes only, never real names, GSTINs or amounts.
+
+## Before you start
+1. Install **connector 1.7.1** on the Tally PC (Settings > Integrations > TallyPrime > Download). Older versions do not read the financial year and cannot send a large month.
+2. Open TallyPrime with a test company loaded. Keep it open for the whole test.
+3. In the connector's setup, answer **Y** to "allow writing". Without it nothing is written, and the app says so.
+4. In FynHelp, link the Tally company to a test client (Settings > Integrations > TallyPrime). The connector should show **Online**.
+5. Note the connector version shown on the Tally card. It must read 1.7.1.
+
+## Part A: reading (nothing is written)
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| A1 | Press **Sync now** for one month | The month reads; the Tally card shows the voucher count and no error | |
+| A2 | Sync a **full month with many vouchers** (over 1,000) | It finishes. It does not fail as "too big". If a month fails, the card names the month | |
+| A3 | Look at the company on the card | The **financial year** shows (for example 2025-26). If it shows "confirm the year", a partner confirms it once | |
+| A4 | Sync the same month again | No duplicate lines; the count does not double | |
+| A5 | Compare the voucher count and the bank total for that month with Tally's own Day Book | Equal | |
+| A6 | Add a voucher in Tally, sync again | Only the new voucher arrives | |
+
+## Part B: writing (needs an approval)
+Nothing is written until a person presses approve. Use one test bank line for each case.
+| # | Do this | Expected in Tally | Expected in FynHelp |
+|---|---|---|---|
+| B1 | Approve one **Payment** | One Payment voucher, right ledgers and amount, balanced | "Posted and verified" |
+| B2 | Approve one **Receipt** | One Receipt voucher | "Posted and verified" |
+| B3 | Approve a **cash withdrawal** as a transfer | One Contra voucher | "Posted and verified" |
+| B4 | Approve a **bank charge** with "includes GST" ticked | The charge plus both GST ledger lines | "Posted and verified" |
+| B5 | Approve a line whose narration is **bank interest** | Credited to **Interest Received** (Indirect Incomes), not a new debtor | "Posted and verified" |
+| B6 | Approve a **NEFT/RTGS/UPI payment to a named party** | The party under Sundry Creditors, name kept | "Posted and verified" |
+| B7 | Press approve **twice** (double click, then again after a refresh) | **One** voucher only | One posting |
+| B8 | Stop the connector, approve a line, start the connector | The entry arrives **once** | Posted once |
+| B9 | Close the Tally company, approve a line | Nothing written | A plain reason; **not** marked posted |
+| B10 | Type a payee that is not a ledger yet, choose a group, press **Create in Tally** | The ledger appears under that group | The line becomes approvable |
+| B11 | Ask for the **same ledger** again | Still one ledger | FynHelp refuses |
+| B12 | Ask for a name very close to an existing one | Nothing created | FynHelp stops and names the existing one |
+
+## Part C: things that must NOT happen
+- A voucher posted without an approval.
+- A line marked posted when Tally did not take it.
+- The same line posted twice, including after a re-read of the Tally file.
+- A re-read of a file that already read well bringing in duplicate entries.
+- A new debtor created for bank interest.
+- Posting to a company other than the linked one.
+
+If any of these happens, stop, note the time, the client code and what was on screen, and send it before testing further.
+
+## Part D: other fixes in this release (retest on the same test client)
+| # | Do this | Expected |
+|---|---|---|
+| D1 | Chaser: press **Create** | The chaser is created. No "Illegal invocation" error |
+| D2 | MIS: July, August and September of the Satkaarika client | A transfer to an own bank or FD account is under **own-account transfers**, not Receipts or Expenses. A refund of an advance paid to a party is under **Advances / Refunds**, not Receipts |
+| D3 | Upload a bank statement CSV with a quoted comma and a day-first date (05/04/2025) | The date reads as 5 April. A cell that is not a date or an amount stops posting and is shown |
+| D4 | Upload the **same Day Book twice** on one client | Counts are for one copy; a note says an identical copy was read once |
+| D5 | Upload a Trial Balance whose heading names only "Opening Balance" (Client AY) | Closing is the closing, not the opening |
+| D6 | GSTR-2B against purchases (Client SD, Client AY, Client SH) | Same supplier, date and tax pairs as a mismatch, not "not on 2B". A debit note pairs with the supplier's credit note |
+
+## How to report
+One row per problem in the **Defect Log**: client code, area, severity, the figure on screen, the figure expected, and the **audit rule in one sentence** (for example: "a re-read never adds a line the file already holds"). Attach a screenshot.
+
+## What the app cannot prove
+Posting, year reading and resend behaviour were written without a live TallyPrime. This test is the first real run of them. A pass here is the evidence; the automated tests are not.

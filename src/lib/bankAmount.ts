@@ -186,6 +186,38 @@ export function normaliseAmount(
   return (amt.sign === -1 ? -1 : 1) * amt.value;
 }
 
+export type AmountIssue = "both_sides" | "unsigned_assumed_credit" | "unreadable";
+
+/**
+ * Same result as `normaliseAmount`, plus a note when the reading involved a
+ * guess. Audit rule: a guess is shown to the reviewer, never silent.
+ *   both_sides              debit and credit both hold a value on one row
+ *   unsigned_assumed_credit one unsigned amount with no type, so the
+ *                           direction is a guess
+ *   unreadable              text is present but is not an amount
+ */
+export function normaliseAmountDetailed(
+  rawAmount?: unknown,
+  rawType?: unknown,
+  rawDebit?: unknown,
+  rawCredit?: unknown
+): { value: number; issue?: AmountIssue } {
+  const value = normaliseAmount(rawAmount, rawType, rawDebit, rawCredit);
+  const debit = parseMoneyCell(rawDebit);
+  const credit = parseMoneyCell(rawCredit);
+  if (debit.value > 0 && credit.value > 0) return { value, issue: "both_sides" };
+  if (debit.value > 0 || credit.value > 0) return { value };
+  const text = rawAmount == null ? "" : String(rawAmount).trim();
+  const amt = parseMoneyCell(rawAmount);
+  if (amt.value === 0) {
+    return /[1-9]/.test(text) ? { value: 0, issue: "unreadable" } : { value: 0 };
+  }
+  // The cell declares its own direction by a minus, brackets, + or a Dr/Cr word.
+  const declares = /^\s*[-+(]|[-)]\s*$|\b(dr|cr|debit|credit)\b/i.test(text);
+  if (signFromType(rawType) === 0 && !declares) return { value, issue: "unsigned_assumed_credit" };
+  return { value };
+}
+
 /** Convenience: direction label derived from a signed amount. */
 export const directionFromSigned = (signed: number): "in" | "out" => (signed < 0 ? "out" : "in");
 
@@ -245,19 +277,15 @@ export function detectAmountPattern(headers: string[], sampleRows: unknown[][] =
   return { pattern, debitIdx, creditIdx, amountIdx, typeIdx, label };
 }
 
-/** Dev-tools logging required for import verification. */
+/**
+ * Dev-only note of which amount layout was detected. Row dates, narrations and
+ * amounts are client data and are never written to the console.
+ */
 export function logParsePattern(
   source: string,
   detected: DetectedColumns,
   parsedRows: Array<{ date?: string; description?: string; amount: number }>
 ) {
-  const cols = {
-    debit: detected.debitIdx, credit: detected.creditIdx,
-    amount: detected.amountIdx, type: detected.typeIdx,
-  };
-  console.log(`[import:${source}] detected ${detected.label}`, cols);
-  console.log(
-    `[import:${source}] first ${Math.min(5, parsedRows.length)} parsed rows (signed amounts):`,
-    parsedRows.slice(0, 5).map((r) => ({ date: r.date, description: r.description, amount: r.amount }))
-  );
+  if (!import.meta.env?.DEV) return;
+  console.debug(`[import:${source}] ${detected.label}; ${parsedRows.length} rows`);
 }

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { readWorkbook } from "@/lib/practice/extract/workbook";
+import { workingFy } from "@/lib/practice/review/financialYear";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Upload } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -38,16 +39,20 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
   const [days, setDays] = useState("");
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  // An error stays on the page until it is dismissed: a pop-up alone is gone in seconds, before a person has read the file name.
+  const [problems, setProblems] = useState<string[]>([]);
+  const fail = (message: string, duration?: number) => { setProblems((p) => (p.includes(message) ? p : [...p, message])); toast.error(message, duration ? { duration } : undefined); };
   const input = useRef<HTMLInputElement>(null);
   const { addDoc } = useV2();
 
   const take = async (files: FileList | File[]) => {
     setBusy(true);
+    setProblems([]);
     for (const f of Array.from(files)) {
       try {
         if (/\.pdf$/i.test(f.name)) {
           const r = await read26asPdf({ data: { base64: await toBase64(f) } });
-          if (!r.ok) { toast.error(`${f.name}: ${r.reason}`); continue; }
+          if (!r.ok) { fail(`${f.name}: ${r.reason}`); continue; }
           setAs26({ as26: r.as26 as As26, checks: r.checks as As26Check[] });
           continue;
         }
@@ -62,27 +67,28 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
         if (!t && !d) { tSheet = sheets.find((sh) => readTrialBalance(sh.rows, sh.indent, sh.bold).ledgers.length > 0); t = tSheet?.rows; }
         if (!t && !d && !m) {
           const head = sheets.flatMap((sh) => sh.rows.slice(0, 15)).map((r) => r.map((c) => String(c ?? "").trim()).filter(Boolean)).find((r) => r.length >= 2);
-          toast.error(`${f.name}: not recognised as a Trial Balance, Day Book or ledger masters. Sheets: ${sheets.map((sh) => sh.name).join(", ")}. First heading row: ${head ? head.slice(0, 6).join(" | ") : "none found"}. Please send this file to FynHelp support so its layout can be added.`, { duration: 14000 });
+          fail(`${f.name}: not recognised as a Trial Balance, Day Book or ledger masters. Sheets: ${sheets.map((sh) => sh.name).join(", ")}. First heading row: ${head ? head.slice(0, 6).join(" | ") : "none found"}. Please send this file to FynHelp support so its layout can be added.`, 14000);
           continue;
         }
         let recognised = false;
         if (t) {
           const read = readTrialBalance(t, tSheet?.indent, tSheet?.bold);
           if (read.ledgers.length) { setTb(read); recognised = true; toast.success(`${f.name}: ${read.ledgers.length} ledgers read.`); }
-          else toast.error(`${f.name}: ${read.notes[0] ?? "no ledgers could be read from this Trial Balance."}`);
+          else fail(`${f.name}: ${read.notes[0] ?? "no ledgers could be read from this Trial Balance."}`);
         }
         if (m) { const mr = readLedgerMasters(m); setMasters(mr); if (mr.length) recognised = true; }
-        if (d) { const dr = readDayBook(d); setVouchers(dr.vouchers); recognised = recognised || dr.read > 0; const problem = dayBookProblem(dr, f.name); if (problem) toast.error(problem, { duration: 12000 }); }
+        if (d) { const dr = readDayBook(d); setVouchers(dr.vouchers); recognised = recognised || dr.read > 0; const problem = dayBookProblem(dr, f.name); if (problem) fail(problem, 12000); }
         // A file that was read is kept on the client, so the Year-end checks, the GST page and the Close tab all see the same file.
         if (recognised) addDoc(f.name, clientId, "Manual", f);
       } catch (e) {
-        toast.error(`${f.name}: ${e instanceof Error ? e.message : "could not be read"}`);
+        fail(`${f.name}: ${e instanceof Error ? e.message : "could not be read"}`);
       }
     }
     setBusy(false);
   };
 
-  const fy = as26?.as26.fy ?? "2025-26";
+  // The year comes from the client's own papers (26AS, then the Day Book), never from a fixed year.
+  const { fy } = workingFy({ as26Fy: as26?.as26.fy ?? null, vouchers });
   const asAt = lastDay(fy);
   const ageing = useMemo(() => tb && vouchers ? ageingReport(vouchers, tb, masters, { side, asAt, fyStart: `${fy.slice(0, 4)}-04-01`, creditDays: days ? Number(days) : undefined, tbDate: asAt }) : null, [tb, vouchers, masters, side, days, asAt, fy]);
   const tds = useMemo(() => {
@@ -127,6 +133,16 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
           {as26 && <Badge tone="info">26AS {as26.as26.fy}</Badge>}
         </span>
       </div>
+
+      {problems.length > 0 && (
+        <div role="alert" data-testid="year-end-problems" style={{ marginTop: 12, border: `1px solid ${V.maroon}`, borderRadius: 8, padding: "10px 12px", display: "grid", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+            <strong style={{ fontSize: 13, color: V.maroon }}>{problems.length === 1 ? "A file could not be used" : `${problems.length} files could not be used`}</strong>
+            <button className="v2-btn v2-btn-quiet v2-btn-sm" onClick={() => setProblems([])}>Dismiss</button>
+          </div>
+          {problems.map((m, k) => <p key={k} style={{ margin: 0, fontSize: 13, color: V.body, lineHeight: 1.5 }}>{m}</p>)}
+        </div>
+      )}
 
       {ageing && <div style={{ marginTop: 14 }}><AgeingTable report={ageing} side={side} onSide={setSide} days={days} onDays={setDays} /></div>}
 

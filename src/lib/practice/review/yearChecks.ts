@@ -43,6 +43,9 @@ function familyOf(vouchers: Voucher[], extra: { name: string; group?: string | n
 export interface Gstr1Month { month: string; taxable: number; tax: number }
 
 /** Sales in the books (credit less debit on sales ledgers) and output tax, month by month, against what GSTR-1 reported. */
+/** "2025-10" as "Oct 2025": a return period is a month, never a day. */
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const monthName = (ym: string): string => { const m = /^(\d{4})-(\d{2})/.exec(ym); return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}` : ym; };
 const TAX_HEAD = /\b(c|s|i|u)gst\b/i;
 const NOT_TAXABLE = /tcs|tds|round|discount|advance/i;
 const isSalesVoucher = (t: string) => /^(sales?|sale)\b/i.test(t.trim()) && !/order|return/i.test(t);
@@ -89,16 +92,16 @@ export function salesVsGstr1(vouchers: Voucher[], gstr1: Gstr1Month[] | null, le
     const dT = r2(b.taxable - g.taxable), dX = compareTax ? r2(b.tax - g.tax) : 0;
     cum = r2(cum + dT); yb += b.taxable; yg += g.taxable;
     if (Math.abs(dT) > TOL || Math.abs(dX) > TOL) anyDiff = true;
-    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}${b.charges ? ` (including ${inr(b.charges)} of loading, freight and other charges billed in the sales vouchers)` : ""}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(dT)}`}. Running difference ${cum < 0 ? "−" : ""}${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
+    rows.push({ ref: m, books: r2(b.taxable), other: r2(g.taxable), amount: dT, cumulative: cum, detail: `Books ${inr(b.taxable)}${b.charges ? ` (including ${inr(b.charges)} of loading, freight and other charges billed in the sales vouchers)` : ""}, GSTR-1 ${inr(g.taxable)}: ${Math.abs(dT) <= TOL ? "agree" : `${dT > 0 ? "books higher by" : "GSTR-1 higher by"} ${inr(Math.abs(dT))}`}. Running difference ${inr(cum)}.${compareTax && Math.abs(dX) > TOL ? ` Output tax differs by ${inr(dX)}.` : ""}` });
   }
   const compared = months.length - notInFile.length;
-  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the ${compared} month${compared === 1 ? "" : "s"} compared: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(yb - yg)}`}. The CA signs off on this year view.` });
+  rows.push({ ref: "Year", books: r2(yb), other: r2(yg), amount: r2(yb - yg), cumulative: cum, detail: `Net position for the ${compared} month${compared === 1 ? "" : "s"} compared: books ${inr(yb)}, GSTR-1 ${inr(yg)}, ${Math.abs(yb - yg) <= TOL ? "agree" : `${yb > yg ? "books higher by" : "GSTR-1 higher by"} ${inr(Math.abs(yb - yg))}`}. The CA signs off on this year view.` });
   const charged = [...chargeLedgers];
   const partial = notInFile.length ? ` The GSTR-1 file has figures for only ${months.length - notInFile.length} of ${months.length} months (not in it: ${notInFile.join(", ")}). The file is partial, so those months are not compared and the year is not concluded.` : "";
   const note = (compareTax ? "" : " Output tax is not compared: no tax ledger is credited in the sales vouchers, so the books' output tax could not be read.") + (charged.length ? ` Sales include other credits billed in the sales vouchers (${charged.slice(0, 4).join(", ")}).` : "");
   if (!anyDiff) return { id: "sales_vs_gstr1", label, status: notInFile.length ? "findings" : "clear", needs: [], summary: notInFile.length ? `No difference in the ${compared} months the file covers.${partial}${note}` : `Sales agree with GSTR-1 in all ${months.length} months.${note}`, rows: notInFile.length ? rows : [] };
   const off = rows.slice(0, -1).filter((r) => Math.abs(r.amount ?? 0) > TOL).length;
-  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${compared} compared months differ; those months net to ${inr(yb - yg)} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${partial}${note}`, rows };
+  return { id: "sales_vs_gstr1", label, status: "findings", needs: [], summary: `${off} of ${compared} compared months differ; those months net to ${inr(Math.abs(yb - yg))} (${yb > yg ? "books higher" : "GSTR-1 higher"}). A difference that reverses in a later month is timing: the running column shows it.${partial}${note}`, rows };
 }
 
 /* ── 2. Reverse charge ─────────────────────────────────── */
@@ -134,7 +137,7 @@ export function rcmReview(vouchers: Voucher[], ledgers: { name: string; group?: 
   for (const r of reported) {
     const b = liabByMonth.get(r.month);
     const booked = b ? b.liab : 0;
-    if (Math.abs(booked - r.tax) > TOL) rows.push({ ref: r.month, date: `${r.month}-01`, books: r2(booked), other: r2(r.tax), amount: r2(booked - r.tax), detail: `GSTR-3B 3.1(d) reports reverse-charge tax of ${inr(r.tax)}; the books show ${inr(booked)} on reverse-charge ledgers. ${booked === 0 ? "No entry is booked for it: check how the supplier was booked and whether the tax was paid." : "The difference is for the CA to explain."}` });
+    if (Math.abs(booked - r.tax) > TOL) rows.push({ ref: monthName(r.month), books: r2(booked), other: r2(r.tax), amount: r2(booked - r.tax), detail: `GSTR-3B 3.1(d) reports reverse-charge tax of ${inr(r.tax)}; the books show ${inr(booked)} on reverse-charge ledgers. ${booked === 0 ? "No entry is booked for it: check how the supplier was booked and whether the tax was paid." : "The difference is for the CA to explain."}` });
   }
   if (!entries) return done("rcm", label, rows, "", `The books have no reverse-charge entry, but GSTR-3B reports reverse-charge tax in ${reported.length} month${reported.length === 1 ? "" : "s"} (${inr(reported.reduce((n, r) => n + r.tax, 0))}). Which supplies these are is for the client to confirm; nothing is assumed.`);
   for (const [m, t] of [...liabByMonth].sort()) if (t.liab - t.paid > TOL && m !== [...liabByMonth.keys()].sort().at(-1)) rows.push({ ref: m, date: `${m}-01`, amount: r2(t.liab - t.paid), detail: `Reverse-charge liability of ${inr(t.liab)} in ${m} with ${inr(t.paid)} paid in the month: ${inr(t.liab - t.paid)} still to be paid or carried to the next month.` });

@@ -29,7 +29,7 @@ describe("no new private formatters in the practice product", () => {
     const bad = files.filter((f) => /^\s*const (inr|fmtInr|fmtMoney|money)\s*=\s*\(?\s*\w*\s*:?\s*(number|unknown)?[^=\n]*=>[^\n]*toLocaleString\("en-IN"/m.test(readFileSync(f, "utf8")) && !MONEY_ALLOWED.has(f));
     const count = bad.length;
     // Today's count is the ceiling. Lower it as files are moved over.
-    expect(count).toBeLessThanOrEqual(12);
+    expect(count).toBeLessThanOrEqual(8);
   });
   it("dates in v2 screens go through dateLabel", () => {
     const bad = walk("src/v2").filter((f) => /toLocaleDateString\("en-IN", \{ day: "2-digit", month: "short"/.test(readFileSync(f, "utf8")));

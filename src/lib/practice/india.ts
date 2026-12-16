@@ -1,3 +1,4 @@
+import { rupees } from "@/lib/format";
 /**
  * Indian accounting and tax rules used two ways:
  *  1. As context for every AI call (INDIA_CONTEXT), so the model reads and
@@ -63,8 +64,7 @@ export interface ComplianceCheck {
 }
 
 const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
-const inr = (n: number) =>
-  `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const inr = rupees;
 const listed = (bad: string[]) =>
   `${bad.slice(0, 4).join("; ")}${bad.length > 4 ? `; and ${bad.length - 4} more` : ""}`;
 

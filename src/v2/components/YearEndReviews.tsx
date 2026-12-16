@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { readWorkbook } from "@/lib/practice/extract/workbook";
+import { workingFy } from "@/lib/practice/review/financialYear";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Upload } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -82,7 +83,8 @@ export default function YearEndReviews({ clientId }: { clientId: string }) {
     setBusy(false);
   };
 
-  const fy = as26?.as26.fy ?? "2025-26";
+  // The year comes from the client's own papers (26AS, then the Day Book), never from a fixed year.
+  const { fy } = workingFy({ as26Fy: as26?.as26.fy ?? null, vouchers });
   const asAt = lastDay(fy);
   const ageing = useMemo(() => tb && vouchers ? ageingReport(vouchers, tb, masters, { side, asAt, fyStart: `${fy.slice(0, 4)}-04-01`, creditDays: days ? Number(days) : undefined, tbDate: asAt }) : null, [tb, vouchers, masters, side, days, asAt, fy]);
   const tds = useMemo(() => {

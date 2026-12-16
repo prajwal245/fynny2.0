@@ -57,3 +57,15 @@ Each fix above was re-tried on layouts the tester did not send (State Bank style
 ## Release gate (use before telling anyone "done")
 
 Run these on a copy of the tester's data, not only on the test suite: one statement per bank in the firm (PDF and Excel), a full-year Day Book, the portal GSTR-1/2B/3B and both electronic ledgers, a zero-byte file, a duplicate of a file filed under another client, and a 1,500-line statement. Every screen's figure must equal the figure on the screen it came from, and every file must leave a visible row.
+
+## Third pass: Dhanvi retest (30 Nov to 5 Dec) and the 11 Dec list
+
+Changed, with tests:
+- MIS own-account transfers (DH-28, DH-30). A posting against one of the client's own FD, CC, OD or bank ledgers is a transfer even when the narration reads like a loan ("CC A/c") or the ledger is named "FDR ..." or "Fixed Deposits". A loan account ("Term Loan A/c") is not an own account. Interest, charges, tax and suspense keep their bucket.
+- Advance returns (DH-29). A refund that names the party only in the narration is matched to the party named on the payment out. A name that fits two parties moves nothing.
+- Help prompt (DH-36). The side panel used by several screens is now announced as modal, so each opening is counted and nothing is offered while it is open.
+
+Not changed, and why:
+- DH-21, 23, 26, 05, 16, 46, 40, 48 need Dhanvi's actual files (Satkaarika, Kaveri ageing, MON and TUE XML). They are not in this environment, so no fix was written blind. xml-owner already holds another company's Tally XML and camt.053 by rule; if she still sees it accepted, send the file.
+- DH-36 on the Decide screen: that screen was already modal. The prompt counts three openings within 60 seconds, which a person reading each exception may not reach. Dhanvi's timing is needed before widening it.
+- 11 Dec items 6, 7, 11 to 13, 15, 16 (progress numbers, badge counts, flicker, small-screen items, 15 s start-up) are untouched.

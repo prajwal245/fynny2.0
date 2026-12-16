@@ -111,6 +111,24 @@ export function misBucket(t: Line, own?: OwnAccounts | null): MisBucket {
   return "expense";
 }
 
+/**
+ * A ledger name that is itself one of the client's own bank, cash-credit, overdraft or fixed-deposit accounts: "Indian Bank CC A/c
+ * 6407563276", "HDFC FD A/c", "Fixed Deposit - SBI 1234", "FDR 00123". A loan account ("Indian Bank Term Loan A/c") is a liability
+ * owed to the bank, not an account of the client's own, so it is not one.
+ */
+export function isOwnBankLedgerName(name: string | null | undefined): boolean {
+  const n = String(name ?? "");
+  if (!n.trim() || /\b(loan|emi|interest|charges?)\b/i.test(n)) return false;
+  return (
+    /\b(bank|bk)\b.*\b(a\/?c|account|cc|ca|od|fd|fdr|cash credit|current|savings)\b/i.test(n) ||
+    /\b(fd|fdr|fixed deposits?|term deposit|cash credit|overdraft)\b.*(\b(a\/?c|account)\b|\d{5,})/i.test(n) ||
+    /^\s*(fd|fdr|fixed deposits?)\b/i.test(n)
+  );
+}
+
+/** Buckets a posting against one of the client's own bank ledgers overrides. Interest, charges, taxes and suspense keep theirs. */
+export const OWN_LEDGER_OVERRIDES: ReadonlySet<MisBucket> = new Set<MisBucket>(["revenue", "expense", "refund", "loan_capital", "advance_received", "advance_paid"]);
+
 const GENERIC_PARTY = /^(cash|bank|sundry|suspense|unknown|na|nil)$/i;
 const partyKey = (n: string | null | undefined) => norm(String(n ?? "")).split(" ").filter((w) => !WEAK.has(w)).join(" ");
 
@@ -120,22 +138,32 @@ const partyKey = (n: string | null | undefined) => norm(String(n ?? "")).split("
  * exceeds what was advanced, so a genuine sale to a party we also advanced to stays revenue. Pure; returns the lines it moved.
  */
 export function relinkAdvanceReturns(
-  lines: { id: string; direction: "in" | "out"; amount: number; counterparty: string | null; txn_date?: string }[],
+  lines: { id: string; direction: "in" | "out"; amount: number; counterparty: string | null; txn_date?: string; description?: string | null }[],
   bucketOf: Map<string, MisBucket>,
 ): string[] {
   const moved: string[] = [];
+  // A refund often carries the party only in its narration ("NEFT-RTN-DEEPTI ART") while the payment out names it in the books. A line
+  // with no party of its own takes the one party, among those named on other lines, that its narration contains.
+  const known = [...new Set(lines.map((l) => partyKey(l.counterparty)).filter((k) => k.length >= 6 && !GENERIC_PARTY.test(k)))];
+  const keyOf = (l: { counterparty: string | null; description?: string | null }): string => {
+    const own = partyKey(l.counterparty);
+    if (own.length >= 4 && !GENERIC_PARTY.test(own)) return own;
+    const d = ` ${norm(String(l.description ?? ""))} `;
+    const hits = known.filter((k) => d.includes(` ${k} `));
+    return hits.length === 1 ? hits[0] : own;
+  };
   const pass = (advance: MisBucket, back: "in" | "out") => {
     const pool = new Map<string, number>();
     for (const l of lines) {
       if (bucketOf.get(l.id) !== advance) continue;
-      const k = partyKey(l.counterparty);
+      const k = keyOf(l);
       if (k.length >= 4 && !GENERIC_PARTY.test(k)) pool.set(k, (pool.get(k) ?? 0) + l.amount);
     }
     const sorted = [...lines].sort((a, b) => String(a.txn_date ?? "").localeCompare(String(b.txn_date ?? "")));
     for (const l of sorted) {
       const b = bucketOf.get(l.id);
       if (l.direction !== back || (b !== "revenue" && b !== "expense" && b !== "refund")) continue;
-      const k = partyKey(l.counterparty);
+      const k = keyOf(l);
       const left = pool.get(k);
       if (left === undefined || l.amount > left + 0.5) continue;
       pool.set(k, left - l.amount);
@@ -153,7 +181,7 @@ export function relinkAdvanceReturns(
   for (const l of lines) {
     const b = bucketOf.get(l.id);
     if (l.direction !== "out" || (b !== "advance_paid" && b !== "expense")) continue;
-    const k = partyKey(l.counterparty);
+    const k = keyOf(l);
     if (k.length < 4 || GENERIC_PARTY.test(k)) continue;
     const cur = paidOut.get(k) ?? { total: 0, max: 0, advance: false };
     cur.total += l.amount;
@@ -165,13 +193,13 @@ export function relinkAdvanceReturns(
   for (const l of lines) {
     const b = bucketOf.get(l.id);
     if (l.direction !== "in" || (b !== "revenue" && b !== "refund")) continue;
-    const k = partyKey(l.counterparty);
+    const k = keyOf(l);
     creditsIn.set(k, (creditsIn.get(k) ?? 0) + l.amount);
   }
   for (const l of lines) {
     const b = bucketOf.get(l.id);
     if (l.direction !== "in" || (b !== "revenue" && b !== "refund")) continue;
-    const k = partyKey(l.counterparty);
+    const k = keyOf(l);
     const paid = paidOut.get(k);
     if (!paid || l.amount > paid.max + 0.5 || (creditsIn.get(k) ?? 0) > paid.total + 0.5) continue;
     bucketOf.set(l.id, paid.advance ? "advance_paid" : "refund");

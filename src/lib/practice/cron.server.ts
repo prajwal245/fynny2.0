@@ -68,5 +68,9 @@ export async function practiceTick(
   const tally = await import("./tallyAgent.server")
     .then((m) => m.tallyTick(db, { now }))
     .catch((e) => ({ error: (e as Error).message }));
-  return { gmail, queue, autoChase, chaser, renewals, arrears, lifecycle, touchpoints, zoho, tally, ms: Date.now() - started };
+  // Tally auto-approve: a separate step, and only for firms whose partner turned it on. Never part of the sync agent above.
+  const tallyAuto = await import("./tallyAutoApprove.server")
+    .then((m) => m.autoApproveTick(db, { now }))
+    .catch((e) => ({ error: (e as Error).message }));
+  return { gmail, queue, autoChase, chaser, renewals, arrears, lifecycle, touchpoints, zoho, tally, tallyAuto, ms: Date.now() - started };
 }

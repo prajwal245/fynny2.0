@@ -41,4 +41,13 @@ describe("period banner", () => {
     expect(h).toContain("1.7.0");
     expect(h).toContain("Confirm year");
   });
+  it("an entry the rule approved, still in its undo window, is not described as a retry", () => {
+    const l = retryLine({ ...base, basis: "auto", attempts: 0, next_attempt_at: "2026-12-06T10:10:00Z" }, new Date("2026-12-06T10:00:00Z").getTime());
+    expect(l).toMatch(/approved by your rule/i);
+    expect(l).toMatch(/cancelled until/i);
+    expect(l).not.toMatch(/did not have it/i);
+  });
+  it("after the undo window passes it is simply waiting for the connector", () => {
+    expect(retryLine({ ...base, basis: "auto", attempts: 0, next_attempt_at: "2026-12-06T10:10:00Z" }, new Date("2026-12-06T10:30:00Z").getTime())).toMatch(/waiting for the connector/i);
+  });
 });

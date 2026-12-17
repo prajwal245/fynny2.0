@@ -2098,3 +2098,16 @@ export const askAssistant = createServerFn({ method: "POST" })
       return { answer: res.ok ? res.data.answer : (null as string | null) };
     }),
   );
+
+export const tallyAutoGet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => withFirm(context.userId, async (db, ctx) => {
+    const { getAutoSettings } = await import("./tallyAutoApprove.server");
+    const { enabledBy: _by, ...s } = await getAutoSettings(db, ctx.firmId);
+    return s;
+  }));
+
+export const tallyAutoSet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ on: z.boolean(), capInr: z.number().min(1).max(100000), undoMinutes: z.number().int().min(10).max(240) }).parse(d))
+  .handler(async ({ context, data }) => withFirm(context.userId, async (db, ctx) => (await import("./tallyAutoApprove.server")).setAutoSettings(db, ctx, data)));

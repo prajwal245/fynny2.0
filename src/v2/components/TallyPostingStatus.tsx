@@ -22,12 +22,16 @@ export interface PostingView {
   next_attempt_at?: string | null;
   dead_lettered?: boolean;
   overridden?: boolean;
+  /** "auto" when the firm's own rule approved it. */
+  basis?: string | null;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** One line of narration for an entry that is not finished: what the agent is doing, or has stopped doing. */
 export function retryLine(p: PostingView, now = Date.now()): string | null {
+  // An entry the firm's rule approved waits out its undo window first. That is not a retry: Tally has not been asked yet.
+  if (p.status === "queued" && p.basis === "auto" && !(p.attempts ?? 0) && p.next_attempt_at && Date.parse(p.next_attempt_at) > now) return `Approved by your rule. It can be cancelled until ${when(p.next_attempt_at)}; after that the connector will send it.`;
   if (p.status === "queued" && p.next_attempt_at && Date.parse(p.next_attempt_at) > now) return `Tally did not have it, so FynHelp will try again at ${when(p.next_attempt_at)} (attempt ${(p.attempts ?? 1) + 1}, same entry id, so it cannot be made twice).`;
   if (p.status === "queued") return "Approved. Waiting for the connector to take it.";
   if (p.status === "sent") return "The connector has it and is writing it to Tally, then reading it back.";

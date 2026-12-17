@@ -3,6 +3,7 @@
  * Kept server-side and free of Supabase calls so the maths can be reasoned
  * about (and tested) on its own.
  */
+import { parseDate } from "@/lib/practice/core";
 
 export interface MisExtraction {
   classification: string | null;
@@ -50,9 +51,10 @@ export function inPeriod(row: MisExtraction, period: string): boolean {
   const p = period.toLowerCase();
   if (raw.toLowerCase().includes(p)) return true;
   // period may be "Apr 2026" while the doc carries an ISO date
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return false;
-  const label = `${d.toLocaleString("en-IN", { month: "short" })} ${d.getFullYear()}`.toLowerCase();
+  const iso = parseDate(raw);
+  if (!iso) return false;
+  const d = new Date(`${iso}T00:00:00Z`);
+  const label = `${d.toLocaleString("en-IN", { month: "short", timeZone: "UTC" })} ${d.getUTCFullYear()}`.toLowerCase();
   return label === p;
 }
 
@@ -60,9 +62,8 @@ export function inPeriod(row: MisExtraction, period: string): boolean {
 export function inRange(row: MisExtraction, start: string, end: string): boolean {
   const raw = String(field(row, "invoice_date", "date", "period", "filing_period") ?? "");
   if (!raw) return false;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return raw >= start && raw <= end;
-  const iso = d.toISOString().slice(0, 10);
+  const iso = parseDate(raw);
+  if (!iso) return raw >= start && raw <= end;
   return iso >= start && iso <= end;
 }
 

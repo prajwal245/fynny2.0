@@ -2,6 +2,7 @@
  * Server-only aggregation logic for auto-preparing a return from posted
  * document extractions. Every figure is derived from real extracted data.
  */
+import { parseDate } from "@/lib/practice/core";
 export const RETURN_TYPES = ["GSTR1", "GSTR3B", "TDS_26Q", "ITR"] as const;
 export type CAReturnType = (typeof RETURN_TYPES)[number];
 
@@ -32,8 +33,10 @@ export function matchesPeriod(data: Record<string, unknown>, period: string): bo
 
   const raw = pick(data, ["invoice_date", "date", "document_date", "bill_date", "payment_date"]);
   if (typeof raw !== "string" && typeof raw !== "number") return false;
-  const d = new Date(raw as string);
-  if (Number.isNaN(d.getTime())) return false;
+  // Day-first: 05/04/2025 is 5 April. new Date() would read it as 4 May.
+  const iso = parseDate(raw);
+  if (!iso) return false;
+  const d = new Date(`${iso}T00:00:00Z`);
 
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth() + 1;

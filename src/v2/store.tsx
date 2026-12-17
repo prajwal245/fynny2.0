@@ -424,6 +424,8 @@ type Store = {
   saveFirm: (patch: Partial<Firm> & { whatsappOk?: boolean }, opts?: { settings?: boolean }) => Promise<boolean>;
   completeOnboarding: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Takes a document out of the list on screen at once (after the server has removed it), without waiting for the next refresh. */
+  forgetDoc: (id: string) => void;
   /** The practice id (null until onboarding creates it). */
   firmId: string | null;
   /** Resolves with the practice id once onboarding has created it. */
@@ -676,6 +678,8 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       console.error("[v2] workspace load failed", errMsg(e));
     }
   }, [apply, fillRows]);
+
+  const forgetDoc = useCallback((id: string) => setDocs((cur) => cur.filter((d) => d.id !== id)), []);
 
   const booting = useRef<Promise<void> | null>(null);
   const boot = useCallback(() => {
@@ -2105,6 +2109,7 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       saveFirm,
       completeOnboarding,
       refresh,
+      forgetDoc,
       firmId: firmId.current,
       firmIdReady,
       reprocessDoc,
@@ -2191,6 +2196,7 @@ export function V2StoreProvider({ children }: { children: ReactNode }) {
       saveFirm,
       completeOnboarding,
       refresh,
+      forgetDoc,
       firmIdReady,
       reprocessDoc,
       unlockDoc,

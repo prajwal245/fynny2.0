@@ -9,7 +9,7 @@ import { workbookBytes, type SheetSpec } from "@/lib/practice/review/workpaper";
 import { adjustmentSheet, ADJ_FLAG_LABEL, cashSheet, ledgerMapSheet } from "@/lib/practice/review/workpapers";
 
 
-import { rupees as inr } from "@/lib/format";
+import { dateLabel, rupees as inr } from "@/lib/format";
 const FLAG = ADJ_FLAG_LABEL;
 
 const save = (name: string, bytes: Uint8Array) => {
@@ -82,9 +82,10 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
       {r && (
         <div style={{ marginTop: 14 }}>
           {r.notes.map((n) => <p key={n} style={{ color: V.maroon, fontSize: 13 }}>{n}</p>)}
-          {r.files > 0 && (
+          {/* A Day Book that could not be read has no vouchers: say nothing about its dates or its cash ledger, the note above says why. */}
+          {r.files > 0 && r.vouchers > 0 && (
             <>
-              <p style={{ fontSize: 12.5, color: V.muted, margin: "0 0 10px" }}>{r.vouchers.toLocaleString("en-IN")} vouchers from {r.files} Day Book{r.files === 1 ? "" : "s"}, {r.from} to {r.to}.</p>
+              <p style={{ fontSize: 12.5, color: V.muted, margin: "0 0 10px" }}>{r.vouchers.toLocaleString("en-IN")} voucher{r.vouchers === 1 ? "" : "s"} from {r.files} Day Book{r.files === 1 ? "" : "s"}, {dateLabel(r.from)} to {dateLabel(r.to)}.</p>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
                 <Segmented<Tab> label="Check" value={tab} onChange={(t) => { setTab(t); if (t === "map" && !lm) void loadMap(); }} options={[{ value: "cash", label: "Cash by day", count: r.cash.negativeDays }, { value: "adj", label: "Adjustment entries", count: r.adjustmentsTotal }, { value: "map", label: "Ledger map", count: r.ledgerMap.length }]} />
                 <button className="v2-btn v2-btn-ghost" onClick={download}><Download size={14} /> Working paper (Excel)</button>
@@ -93,7 +94,7 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
               {tab === "cash" && (
                 <div>
                   <p style={{ fontSize: 13, color: V.body, margin: "0 0 8px" }}>
-                    {r.cash.days.length} days with cash entries in {r.cash.ledgers.join(", ") || "no cash ledger"}. <b>{r.cash.negativeDays}</b> day{r.cash.negativeDays === 1 ? "" : "s"} end negative{r.cash.lowest ? `, lowest ${inr(r.cash.lowest.closing)} on ${r.cash.lowest.date}` : ""}. {r.cash.paymentsOverLimit.length} party-day{r.cash.paymentsOverLimit.length === 1 ? "" : "s"} of cash payments above the 40A(3) limit; {r.cash.receiptsOverLimit.length} of cash receipts at 269ST.
+                    {r.cash.days.length} days with cash entries in {r.cash.ledgers.join(", ") || "no cash ledger"}. <b>{r.cash.negativeDays}</b> day{r.cash.negativeDays === 1 ? "" : "s"} end negative{r.cash.lowest ? `, lowest ${inr(r.cash.lowest.closing)} on ${dateLabel(r.cash.lowest.date)}` : ""}. {r.cash.paymentsOverLimit.length} party-day{r.cash.paymentsOverLimit.length === 1 ? "" : "s"} of cash payments above the 40A(3) limit; {r.cash.receiptsOverLimit.length} of cash receipts at 269ST.
                   </p>
                   {r.cash.notes.map((n) => <p key={n} style={{ fontSize: 12.5, color: V.muted, margin: "0 0 6px" }}>{n}</p>)}
                   <div className="v2-scroll" style={{ maxHeight: 320 }}>

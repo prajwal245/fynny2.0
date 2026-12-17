@@ -7,7 +7,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { validateUpload } from "@/lib/uploadPolicy";
 import { logCAAudit } from "@/lib/caAudit";
-import { normaliseAmount, detectAmountPattern, logParsePattern } from "@/lib/bankAmount";
+import { normaliseAmountDetailed, detectAmountPattern, logParsePattern } from "@/lib/bankAmount";
+import { splitDelimited, readDate, readMoney, findUnreadableCells } from "@/lib/intakeParse";
 
 export type CADocClass = "bank" | "invoice" | "expense" | "challan" | "other";
 
@@ -103,12 +104,12 @@ export async function parseBankCSV(file: File): Promise<{ rows: ExtractionRow[];
     const sep = text.includes("\t") ? "\t" : text.includes("|") ? "|" : ",";
     let headerIdx = 0;
     for (let i = 0; i < Math.min(10, lines.length); i++) {
-      if (lines[i].split(sep).length >= 3) { headerIdx = i; break; }
+      if (splitDelimited(lines[i], sep).length >= 3) { headerIdx = i; break; }
     }
     const clean = (c: string) => c.replace(/^["']|["']$/g, "").trim();
-    const headers = lines[headerIdx].split(sep).map(clean);
+    const headers = splitDelimited(lines[headerIdx], sep).map(clean);
     const dataLines = lines.slice(headerIdx + 1).filter((l) => l.trim().length > 0);
-    const dataRows = dataLines.map((l) => l.split(sep).map(clean));
+    const dataRows = dataLines.map((l) => splitDelimited(l, sep).map(clean));
     const sampleRawRows = dataRows.slice(0, 10);
 
     const detected = detectAmountPattern(headers, sampleRawRows);
@@ -125,14 +126,22 @@ export async function parseBankCSV(file: File): Promise<{ rows: ExtractionRow[];
       const rawDebit = detected.debitIdx >= 0 ? cols[detected.debitIdx] : undefined;
       const rawCredit = detected.creditIdx >= 0 ? cols[detected.creditIdx] : undefined;
 
-      const signed = normaliseAmount(rawAmount, rawType, rawDebit, rawCredit);
+      const { value: signed, issue } = normaliseAmountDetailed(rawAmount, rawType, rawDebit, rawCredit);
       if (signed === 0 && !rawDate) continue;
 
+      const reviewNote =
+        issue === "both_sides" ? "Debit and credit both have a value on this line. Check which is right."
+        : issue === "unsigned_assumed_credit" ? "The file gives no debit or credit marker, so this line is assumed to be money in."
+        : issue === "unreadable" ? "The amount on this line could not be read."
+        : undefined;
       rows.push({
         date: rawDate,
         description: rawDesc,
-        amount: Math.abs(signed),
+        // An unreadable amount keeps its text so the review table shows it
+        // and posting is blocked until it is corrected.
+        amount: issue === "unreadable" ? String(rawAmount ?? "") : Math.abs(signed),
         direction: signed < 0 ? "debit" : "credit",
+        ...(reviewNote ? { review_note: reviewNote } : {}),
       });
     }
     logParsePattern("csv-intake", detected, rows as Array<{ date?: string; description?: string; amount: number }>);
@@ -418,16 +427,14 @@ export async function intakeDocument(input: IntakeInput): Promise<IntakeResult> 
   };
 }
 
+/** Amount for posting. Only called after findUnreadableCells passed. */
 function num(v: unknown): number {
-  const n = Number(String(v ?? "").replace(/[^0-9.\-]/g, ""));
-  return Number.isFinite(n) ? n : 0;
+  return Math.abs(readMoney(v).value);
 }
 
+/** Date for posting (YYYY-MM-DD). Only called after findUnreadableCells passed. */
 function isoDate(v: unknown): string {
-  const s = String(v ?? "").trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? new Date().toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
+  return readDate(v) ?? "";
 }
 
 /** Post a reviewed extraction into the ledger, keeping the source link. */
@@ -438,6 +445,17 @@ export async function postExtraction(
   const cls = extraction.classification as CADocClass;
   const businessId = extraction.business_id;
   if (!rows.length) return { ok: false, error: "Nothing to post — no rows in this extraction." };
+
+  // An unreadable date or amount is shown to the reviewer, never replaced by
+  // today's date or by 0.
+  const unreadable = findUnreadableCells(rows as Array<Record<string, unknown>>);
+  if (unreadable.length) {
+    const first = unreadable.slice(0, 3).map((p) => `row ${p.row} ${p.field} "${p.value}"`).join("; ");
+    return {
+      ok: false,
+      error: `${unreadable.length} cell${unreadable.length === 1 ? "" : "s"} cannot be read (${first}). Correct them in the review table, then post again.`,
+    };
+  }
 
   let error: string | null = null;
   let posted = 0;

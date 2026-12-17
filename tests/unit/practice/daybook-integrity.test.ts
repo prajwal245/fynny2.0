@@ -102,3 +102,29 @@ describe("a GSTR-1 with only B2C small supplies", () => {
     expect(detectRegister(rows, "GSTR-1 B2CS FY 2025-26.xlsx")).toBe("gst_sales_register");
   });
 });
+
+describe("Day Book reader: party names and impossible dates (D-042, D-043)", () => {
+  it("a party whose name contains Memo, Cancelled or Optional is still read", () => {
+    const rows = [H,
+      ...v("1-Apr-25", "Sales", "1", [["Memo Enterprises", 100, 0], ["Sales", 0, 100]]),
+      ...v("2-Apr-25", "Sales", "2", [["Cancelled Cheque Traders", 200, 0], ["Sales", 0, 200]]),
+      ...v("3-Apr-25", "Sales", "3", [["Optional Pumps Pvt Ltd", 300, 0], ["Sales", 0, 300]]),
+    ];
+    const r = readDayBook(rows);
+    expect(r.read).toBe(3);
+    expect(r.setAside.memorandum.count + r.setAside.cancelled.count + r.setAside.optional.count).toBe(0);
+  });
+  it("Tally's own markers in the party column still set a voucher aside", () => {
+    const rows = [H, ...v("1-Apr-25", "Sales", "1", [["*(cancelled)* X", 9, 0], ["Sales", 0, 9]]), ...v("2-Apr-25", "Sales", "2", [["(Optional) Y", 4, 0], ["Sales", 0, 4]])];
+    const r = readDayBook(rows);
+    expect(r.setAside.cancelled.count).toBe(1);
+    expect(r.setAside.optional.count).toBe(1);
+  });
+  it("31-02-2025 and 45-04-2025 are not dates", () => {
+    const rows = [H, ...v("31-02-2025", "Sales", "1", [["A", 5, 0], ["Sales", 0, 5]]), ...v("45-04-2025", "Sales", "2", [["A", 5, 0], ["Sales", 0, 5]]), ...v("28-02-2025", "Sales", "3", [["A", 5, 0], ["Sales", 0, 5]])];
+    const r = readDayBook(rows);
+    expect(r.unreadableDate).toBe(2);
+    expect(r.read).toBe(1);
+    expect(r.vouchers[0]!.date).toBe("2025-02-28");
+  });
+});

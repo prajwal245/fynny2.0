@@ -97,3 +97,67 @@ describe("debit note against the supplier's credit note", () => {
     expect(r.vendors.length).toBe(0);
   });
 });
+
+describe("GSTR-2B matching: what the Day Book cannot say (D-056, D-057, D-058)", () => {
+  // The Day Book carries Tally's voucher number, never the supplier's invoice number.
+  const book = (o: Partial<GstInvoice>) => inv({ voucherNo: "PV-1", ...o });
+
+  it("same supplier, same date and same tax with a different taxable value is a mismatch, not 'not on 2B'", () => {
+    const r = reconcileGstr2b(
+      [book({ date: "2025-08-19", taxable: 2805106, igst: 504919.08 })],
+      [inv({ no: "S/19", date: "2025-08-19", taxable: 2805000, igst: 504919.08, itc: "Y" })],
+    );
+    expect(r.missingInPortal).toHaveLength(0);
+    expect(r.missingInBooks).toHaveLength(0);
+    expect(r.mismatched).toHaveLength(1);
+    expect(r.totals.itcAtRisk).toBe(0);
+  });
+
+  it("books dated the 1st against a supplier invoice weeks later still match when the amounts agree", () => {
+    const r = reconcileGstr2b(
+      [book({ date: "2025-09-01", taxable: 50000, igst: 9000 })],
+      [inv({ no: "X-88", date: "2025-10-12", taxable: 50000, igst: 9000, itc: "Y" })],
+    );
+    expect(r.matched).toHaveLength(1);
+    expect(r.missingInPortal).toHaveLength(0);
+  });
+
+  it("about ₹60 of tax difference on a large invoice is a mismatch to review, not ₹3 lakh of ITC at risk", () => {
+    const r = reconcileGstr2b(
+      [book({ date: "2025-06-01", taxable: 1800000, igst: 324000 })],
+      [inv({ no: "M-5", party: "M/S Alpha", date: "2025-06-03", taxable: 1800000, igst: 324060, itc: "Y" })],
+    );
+    expect(r.missingInPortal).toHaveLength(0);
+    expect(r.mismatched).toHaveLength(1);
+    expect(r.mismatched[0]!.diffs.map((d) => d.field)).toEqual(["igst"]);
+    expect(r.totals.itcAtRisk).toBe(0);
+  });
+
+  it("the nearest date wins when the same supplier has the same amounts twice", () => {
+    const r = reconcileGstr2b(
+      [book({ date: "2025-04-01", taxable: 1000, igst: 180 }), book({ date: "2025-05-01", taxable: 1000, igst: 180, voucherNo: "PV-2" })],
+      [inv({ no: "J", date: "2025-05-02", taxable: 1000, igst: 180, itc: "Y" }), inv({ no: "I", date: "2025-04-02", taxable: 1000, igst: 180, itc: "Y" })],
+    );
+    expect(r.matched).toHaveLength(2);
+    const aprilPair = r.matched.find((m) => m.books.date === "2025-04-01")!;
+    expect(aprilPair.portal.no).toBe("I");
+  });
+
+  it("our debit note and the supplier's credit note of the same size are one document", () => {
+    const r = reconcileGstr2b(
+      [book({ docType: "debit_note", date: "2026-03-23", taxable: 4900, igst: 882 })],
+      [inv({ docType: "credit_note", no: "CN-2", date: "2026-03-23", taxable: -4900, igst: -882, itc: "Y" })],
+    );
+    expect(r.matched).toHaveLength(1);
+    expect(r.missingInPortal).toHaveLength(0);
+  });
+
+  it("an invoice with genuinely different tax from the same supplier is still missing", () => {
+    const r = reconcileGstr2b(
+      [book({ date: "2025-06-01", taxable: 1000, igst: 180 })],
+      [inv({ no: "Z", date: "2025-06-02", taxable: 90000, igst: 16200, itc: "Y" })],
+    );
+    expect(r.missingInPortal).toHaveLength(1);
+    expect(r.missingInBooks).toHaveLength(1);
+  });
+});

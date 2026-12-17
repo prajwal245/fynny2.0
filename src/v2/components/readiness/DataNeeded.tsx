@@ -46,7 +46,9 @@ export default function DataNeeded({ clientId, month, onOpenCheck, onBlockedCoun
 
   const draft = useCallback(() => composeRequest(client?.contactName || client?.name || "there", plan.clientRequests, { period: `FY ${fy}`, uploadUrl: "auto" }), [client, plan, fy]);
   useEffect(() => { if (!open) setMessage(draft()); }, [open, draft]);
-  useEffect(() => { onBlockedCount?.(missing.length); }, [missing.length, onBlockedCount]);
+  // The badge counts what the page and the request count: the same plan, not the longer list of everything not yet received.
+  const blockedTotal = plan.clientRequests.length + plan.partyRequests.length + plan.firmTasks.length;
+  useEffect(() => { onBlockedCount?.(blockedTotal); }, [blockedTotal, onBlockedCount]);
 
   const onMark = async (key: string, status: "received" | "not_applicable" | "missing") => {
     let note: string | null = null;
@@ -86,7 +88,7 @@ export default function DataNeeded({ clientId, month, onOpenCheck, onBlockedCoun
       <div style={{ marginBottom: 16 }}><BooksConnectionBar clientId={clientId} month={month} onSynced={() => void load()} /></div>
       <ReadinessView
         client={client.name} pack={pack} onPack={setPack} inputs={inputs} sqlMissing={sqlMissing} onMark={onMark} onOpenCheck={onOpenCheck}
-        onRequest={() => { setSent(false); setOpen(true); }} clientCount={plan.clientRequests.length + plan.partyRequests.length} teamCount={plan.firmTasks.length}
+        onRequest={() => { setSent(false); setOpen(true); }} clientCount={plan.clientRequests.length} teamCount={plan.firmTasks.length}
       />
       <SidePanel open={open} onClose={() => setOpen(false)} title="Request what is missing">
         <RequestPanel

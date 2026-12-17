@@ -21,7 +21,10 @@ export type SyncEventName =
   | "manual_settled"
   | "year_confirmed"
   | "year_read"
-  | "agent_notice";
+  | "agent_notice"
+  | "team_alert"
+  | "auto_approved"
+  | "auto_undone";
 
 export interface SyncEventInput {
   firmId: string;

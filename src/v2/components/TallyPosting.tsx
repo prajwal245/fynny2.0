@@ -547,6 +547,7 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
                   <span style={{ fontSize: 13 }}>Ledger: <b>{l.posting!.party_ledger}</b></span>
                   {l.posting!.status === "posted" && <CheckCircle2 size={16} color={V.green} />}
                   {l.posting!.status !== "posted" && (l.posting!.attempts ?? 0) > 1 && <span style={{ fontSize: 12, color: V.muted }}>attempt {l.posting!.attempts}</span>}
+                  {l.posting!.basis === "auto" && <Badge tone="info">Approved by your rule{l.posting!.status === "queued" && l.posting!.next_attempt_at ? `, sends after ${new Date(l.posting!.next_attempt_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : ""}</Badge>}
                   {l.posting!.status === "queued" && (
                     <button className="v2-btn v2-btn-ghost" disabled={busy === l.posting!.id} onClick={() => void cancel(l.posting!.id)}><Undo2 size={14} /> Cancel</button>
                   )}

@@ -61,3 +61,13 @@ One row per problem in the **Defect Log**: client code, area, severity, the figu
 
 ## What the app cannot prove
 Posting, year reading and resend behaviour were written without a live TallyPrime. This test is the first real run of them. A pass here is the evidence; the automated tests are not.
+
+
+## Added 17 Dec: team health, quiet-connector alert and auto-approve
+Run these after the main guide passes.
+1. **Health view.** In Admin, open Tally health. Your test connector should show its version, a recent "last seen", and Healthy. Stop the connector for 20 minutes: the row should turn to Watch ("Not seen for more than 15 minutes").
+2. **Quiet alert.** Approve one test entry, then keep the connector stopped for 35 minutes. The row should turn to Act now, and one email should reach the team address. A second alert must not arrive for the same connector that day.
+3. **Auto-approve, off.** With the setting off, approve the same kind of entry (for example a bank charge) three times by hand to the same ledger. Nothing should be approved by itself.
+4. **Auto-approve, on.** In Settings, Tally, turn it on with a cap of 5,000. Upload a statement where a person has already approved one line, and which holds a fourth line of the same kind. Within about 15 minutes that line should show "Approved by your rule, sends after HH:MM". It must not reach Tally before that time.
+5. **Undo.** Cancel that entry before the time. Nothing may be written to Tally. The same kind of line must then not be auto-approved again until it has been approved by hand 3 more times.
+6. **Never automatic.** A line above the cap, a Contra, a line in a signed-off month, and a line on a statement where nobody has approved anything must all wait for a person.

@@ -16,6 +16,7 @@ import {
 } from "@/lib/practice/practice.functions";
 import { V, formatDate } from "../ui";
 import { useV2 } from "../store";
+import { TallyAutoApprove } from "./TallyAutoApprove";
 
 type Connector = Awaited<ReturnType<typeof tallyConnectors>>[number];
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
@@ -198,6 +199,7 @@ export function TallyConnector({ onChange }: { onChange?: (state: TallyLink) => 
       ) : (
         <div style={{ fontSize: 12.5, color: V.muted }}>Only a partner can add or remove a connector.</div>
       )}
+      <TallyAutoApprove canChange={canSignOff} />
     </div>
   );
 }

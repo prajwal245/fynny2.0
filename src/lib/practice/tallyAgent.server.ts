@@ -12,6 +12,7 @@
  * write. Approval stays with a partner or manager (tallyPosting.server.ts approvePosting). Automatic retries after a proven absence are the
  * result handler's decision (tallyRetry.ts), made when the connector reports. This module only reads the queue and writes notices.
  */
+import { alertTeamConnectorQuiet } from "./tallyTeamAlert.server";
 import type { Db } from "./db.server";
 import { startRun, finishRun } from "./orchestrator.server";
 import { versionAtLeast } from "./tallyConnector";
@@ -101,6 +102,9 @@ export async function tallyTick(db: Db, opts: { now?: Date; maxFirms?: number } 
           did.notices++;
           lines.push(`told the firm the connector "${con.name}" is offline with entries waiting`);
         }
+        // The FynHelp team hears too, once a day per connector, so we can call before the firm has to.
+        const { data: fm } = await db.from("ca_firms").select("firm_name").eq("id", firmId).maybeSingle();
+        if (await alertTeamConnectorQuiet(db, { firmId, firmName: String(fm?.firm_name ?? "A firm"), connectorId: con.id, connectorName: con.name, version: con.agent_version, stuck: stuck.length, lastSeenAt: con.last_seen_at }, now)) lines.push(`told the FynHelp team that "${con.name}" is quiet with entries waiting`);
       }
 
       // 3. Held entries nobody has looked at.

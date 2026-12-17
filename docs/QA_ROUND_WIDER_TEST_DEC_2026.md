@@ -69,3 +69,8 @@ Not changed, and why:
 - DH-21, 23, 26, 05, 16, 46, 40, 48 need Dhanvi's actual files (Satkaarika, Kaveri ageing, MON and TUE XML). They are not in this environment, so no fix was written blind. xml-owner already holds another company's Tally XML and camt.053 by rule; if she still sees it accepted, send the file.
 - DH-36 on the Decide screen: that screen was already modal. The prompt counts three openings within 60 seconds, which a person reading each exception may not reach. Dhanvi's timing is needed before widening it.
 - 11 Dec items 6, 7, 11 to 13, 15, 16 (progress numbers, badge counts, flicker, small-screen items, 15 s start-up) are untouched.
+
+### Fourth pass (11 Dec items 6 and 12)
+- Overview (item 6): the client Overview shows one close figure, the checklist line that reads the real steps. The second bar, counted from a different list ("89%, 8 of 9"), is removed from that page. The client cards on the Portfolio still use it.
+- Counts (item 12): the "Data needed" badge now equals the plan the page and the request use (client asks, party asks and team tasks). The headline counts only what the message lists, so "9 to ask the client" and the message agree.
+- Not done: the team list showing 11 against a smaller count needs a client where it reproduces.

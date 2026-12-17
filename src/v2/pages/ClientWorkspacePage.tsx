@@ -11,7 +11,7 @@ import { Badge, Card, EmptyState, Modal, PageHeader, Stat, Tabs, V, formatDate, 
 import AddClientModal from "../components/AddClientModal";
 import { AgentGlyph, AgentStatusBadge, AgentTimeline, AnimatedCounter, ShimmerText } from "../agents";
 import { monthOf, useV2 } from "../store";
-import { CloseProgress, NextAction } from "../components/CloseProgress";
+import { NextAction } from "../components/CloseProgress";
 import { AgentRunsCard } from "../components/AgentRuns";
 import { ReconGuide } from "../components/ReconGuide";
 import { Link2 } from "lucide-react";
@@ -211,9 +211,7 @@ export default function ClientWorkspacePage() {
             <NextAction state={close} onGo={runNext} />
           </div>
           <CloseOverviewLine clientId={client.id} onOpen={() => setTab("close")} />
-          <Card style={{ marginBottom: 18 }}>
-            <CloseProgress state={close} />
-          </Card>
+          {/* One close figure on the Overview: the checklist line above reads the real steps. A second, differently counted bar disagreed with it. */}
           <div className="v2-grid-cards" style={{ marginBottom: 18 }}>
             <Stat label="Documents" value={<AnimatedCounter value={cDocs.length} />} hint="Collected so far" />
             <Stat label="Awaiting review" value={<AnimatedCounter value={cReview.length} />} hint="Low confidence rows" />

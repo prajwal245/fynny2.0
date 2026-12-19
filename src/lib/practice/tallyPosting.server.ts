@@ -326,6 +326,8 @@ export async function approvePosting(
     confirmNotDuplicate?: boolean;
     /** A partner's reason for posting into a month FynHelp has signed off. Kept with the entry. */
     overrideReason?: string;
+    /** Set only by the firm's own auto-approve rule (tallyAutoApprove.server.ts). The entry then waits out an undo window before the connector may take it. */
+    auto?: { undoMinutes: number; why: string };
   },
 ) {
   if (!tallyPostingEnabled(ctx.firmId)) throw new PracticeError("posting_off", POSTING_OFF_MESSAGE);
@@ -464,8 +466,10 @@ export async function approvePosting(
       // Stated here, not left to the column default: an approval is exactly what puts an entry in the queue.
       status: "queued",
       attempts: 0,
-      approval_basis: suggested ? "suggested" : "chosen",
-      confidence: suggested && plain.kind === "suggest" ? plain.confidence : null,
+      approval_basis: input.auto ? "auto" : suggested ? "suggested" : "chosen",
+      confidence: !input.auto && suggested && plain.kind === "suggest" ? plain.confidence : null,
+      // An auto-approved entry is not handed to the connector until the undo window has passed.
+      ...(input.auto ? { next_attempt_at: new Date(Date.now() + input.auto.undoMinutes * 60_000).toISOString() } : {}),
       override_reason: overridden ? String(input.overrideReason).replace(/\s+/g, " ").trim().slice(0, 300) : null,
       override_by: overridden ? ctx.userId : null,
     })
@@ -485,7 +489,8 @@ export async function approvePosting(
     throw new PracticeError("db_error", error.message);
   }
   // Remember the choice for the next line like this. Never blocks the approval.
-  if (!line.kind && !line.splits) await teachLedger(db, ctx, t.business_id as string, { direction: line.direction, counterparty: (t.counterparty as string | null) ?? null, description: (t.description as string | null) ?? null }, exact(line.partyLedger)).catch(() => undefined);
+  // An approval by the rule never teaches: only people's choices count towards the next rule.
+  if (!line.kind && !line.splits && !input.auto) await teachLedger(db, ctx, t.business_id as string, { direction: line.direction, counterparty: (t.counterparty as string | null) ?? null, description: (t.description as string | null) ?? null }, exact(line.partyLedger)).catch(() => undefined);
   await logActivity(
     db,
     ctx.firmId,
@@ -493,8 +498,9 @@ export async function approvePosting(
     "recon",
     `Approved for Tally: ${line.direction === "in" ? "receipt" : "payment"} of ₹${line.amount.toLocaleString("en-IN")} to "${exact(line.partyLedger)}".`,
   );
-  const base = { firmId: ctx.firmId, businessId: t.business_id as string, companyId: co.id, postingId: data.id as string, actorKind: "person" as const, actor: ctx.userId };
+  const base = { firmId: ctx.firmId, businessId: t.business_id as string, companyId: co.id, postingId: data.id as string, actorKind: (input.auto ? "agent" : "person") as "agent" | "person", actor: ctx.userId };
   await recordSyncEvent(db, { ...base, event: "approved", detail: `${line.direction === "in" ? "Receipt" : "Payment"} of ₹${line.amount.toLocaleString("en-IN")} dated ${line.date} to "${exact(line.partyLedger)}" in ${co.company_name}. Basis: ${suggested ? "FynHelp's suggestion, accepted by a person" : "ledger chosen by a person"}.` });
+  if (input.auto) await recordSyncEvent(db, { ...base, event: "auto_approved", detail: `Approved by the firm's auto-approve rule, not by a person. ${input.auto.why} It waits ${input.auto.undoMinutes} minutes before it can be sent, and a partner can cancel it until then.` });
   if (overridden) await recordSyncEvent(db, { ...base, event: "overridden", detail: `Posting into the signed-off month ${line.date.slice(0, 7)}. Reason: ${String(input.overrideReason).replace(/\s+/g, " ").trim().slice(0, 300)}` });
   return { id: data.id as string, status: "queued" };
 }
@@ -532,7 +538,7 @@ export async function cancelPosting(db: Db, ctx: FirmContext, id: string) {
     .eq("id", id)
     .eq("ca_firm_id", ctx.firmId)
     .in("status", ["queued", "failed"])
-    .select("id");
+    .select("id, approval_basis, txn_id, business_id");
   if (error) throw new PracticeError("db_error", error.message);
   if (!data?.length)
     throw new PracticeError(
@@ -540,6 +546,11 @@ export async function cancelPosting(db: Db, ctx: FirmContext, id: string) {
       "Only an entry that has not been sent to Tally can be cancelled.",
     );
   await recordSyncEvent(db, { firmId: ctx.firmId, postingId: id, event: "cancelled", actorKind: "person", actor: ctx.userId, detail: "Cancelled before it was sent to Tally." });
+  // Undoing an entry the rule approved means the rule was wrong: it must be earned again from people's own approvals.
+  if (data[0]!.approval_basis === "auto") {
+    const { forgetAutoRule } = await import("./tallyAutoApprove.server");
+    await forgetAutoRule(db, ctx, data[0]!.txn_id as string, data[0]!.business_id as string, id);
+  }
   return { ok: true };
 }
 

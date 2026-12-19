@@ -166,6 +166,7 @@ import { Route as AdminAuthAdminProtectedSecurityLogRouteImport } from './routes
 import { Route as AdminAuthAdminProtectedSettingsRouteImport } from './routes/_adminAuth/admin/_protected/settings'
 import { Route as AdminAuthAdminProtectedSubscriptionsRouteImport } from './routes/_adminAuth/admin/_protected/subscriptions'
 import { Route as AdminAuthAdminProtectedSystemHealthRouteImport } from './routes/_adminAuth/admin/_protected/system-health'
+import { Route as AdminAuthAdminProtectedTallyHealthRouteImport } from './routes/_adminAuth/admin/_protected/tally-health'
 import { Route as AdminAuthAdminProtectedTeamRouteImport } from './routes/_adminAuth/admin/_protected/team'
 import { Route as AdminAuthAdminProtectedWaitlistRouteImport } from './routes/_adminAuth/admin/_protected/waitlist'
 import { Route as CaAuthCaPortalIndexRouteImport } from './routes/_caAuth/ca/_portal/index'
@@ -1070,6 +1071,12 @@ const AdminAuthAdminProtectedSystemHealthRoute =
     path: '/system-health',
     getParentRoute: () => AdminAuthAdminProtectedRoute,
   } as any)
+const AdminAuthAdminProtectedTallyHealthRoute =
+  AdminAuthAdminProtectedTallyHealthRouteImport.update({
+    id: '/tally-health',
+    path: '/tally-health',
+    getParentRoute: () => AdminAuthAdminProtectedRoute,
+  } as any)
 const AdminAuthAdminProtectedTeamRoute =
   AdminAuthAdminProtectedTeamRouteImport.update({
     id: '/team',
@@ -1638,6 +1645,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AdminAuthAdminProtectedSettingsRoute
   '/admin/subscriptions': typeof AdminAuthAdminProtectedSubscriptionsRoute
   '/admin/system-health': typeof AdminAuthAdminProtectedSystemHealthRoute
+  '/admin/tally-health': typeof AdminAuthAdminProtectedTallyHealthRoute
   '/admin/team': typeof AdminAuthAdminProtectedTeamRoute
   '/admin/waitlist': typeof AdminAuthAdminProtectedWaitlistRoute
   '/ca/audit-trail': typeof CaAuthCaPortalAuditTrailRoute
@@ -1859,6 +1867,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AdminAuthAdminProtectedSettingsRoute
   '/admin/subscriptions': typeof AdminAuthAdminProtectedSubscriptionsRoute
   '/admin/system-health': typeof AdminAuthAdminProtectedSystemHealthRoute
+  '/admin/tally-health': typeof AdminAuthAdminProtectedTallyHealthRoute
   '/admin/team': typeof AdminAuthAdminProtectedTeamRoute
   '/admin/waitlist': typeof AdminAuthAdminProtectedWaitlistRoute
   '/ca/audit-trail': typeof CaAuthCaPortalAuditTrailRoute
@@ -2091,6 +2100,7 @@ export interface FileRoutesById {
   '/_adminAuth/admin/_protected/settings': typeof AdminAuthAdminProtectedSettingsRoute
   '/_adminAuth/admin/_protected/subscriptions': typeof AdminAuthAdminProtectedSubscriptionsRoute
   '/_adminAuth/admin/_protected/system-health': typeof AdminAuthAdminProtectedSystemHealthRoute
+  '/_adminAuth/admin/_protected/tally-health': typeof AdminAuthAdminProtectedTallyHealthRoute
   '/_adminAuth/admin/_protected/team': typeof AdminAuthAdminProtectedTeamRoute
   '/_adminAuth/admin/_protected/waitlist': typeof AdminAuthAdminProtectedWaitlistRoute
   '/_caAuth/ca/_portal/audit-trail': typeof CaAuthCaPortalAuditTrailRoute
@@ -2319,6 +2329,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/subscriptions'
     | '/admin/system-health'
+    | '/admin/tally-health'
     | '/admin/team'
     | '/admin/waitlist'
     | '/ca/audit-trail'
@@ -2540,6 +2551,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/subscriptions'
     | '/admin/system-health'
+    | '/admin/tally-health'
     | '/admin/team'
     | '/admin/waitlist'
     | '/ca/audit-trail'
@@ -2771,6 +2783,7 @@ export interface FileRouteTypes {
     | '/_adminAuth/admin/_protected/settings'
     | '/_adminAuth/admin/_protected/subscriptions'
     | '/_adminAuth/admin/_protected/system-health'
+    | '/_adminAuth/admin/_protected/tally-health'
     | '/_adminAuth/admin/_protected/team'
     | '/_adminAuth/admin/_protected/waitlist'
     | '/_caAuth/ca/_portal/audit-trail'
@@ -3992,6 +4005,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAuthAdminProtectedSystemHealthRouteImport
       parentRoute: typeof AdminAuthAdminProtectedRoute
     }
+    '/_adminAuth/admin/_protected/tally-health': {
+      id: '/_adminAuth/admin/_protected/tally-health'
+      path: '/tally-health'
+      fullPath: '/admin/tally-health'
+      preLoaderRoute: typeof AdminAuthAdminProtectedTallyHealthRouteImport
+      parentRoute: typeof AdminAuthAdminProtectedRoute
+    }
     '/_adminAuth/admin/_protected/team': {
       id: '/_adminAuth/admin/_protected/team'
       path: '/team'
@@ -4527,6 +4547,7 @@ interface AdminAuthAdminProtectedRouteChildren {
   AdminAuthAdminProtectedSettingsRoute: typeof AdminAuthAdminProtectedSettingsRoute
   AdminAuthAdminProtectedSubscriptionsRoute: typeof AdminAuthAdminProtectedSubscriptionsRoute
   AdminAuthAdminProtectedSystemHealthRoute: typeof AdminAuthAdminProtectedSystemHealthRoute
+  AdminAuthAdminProtectedTallyHealthRoute: typeof AdminAuthAdminProtectedTallyHealthRoute
   AdminAuthAdminProtectedTeamRoute: typeof AdminAuthAdminProtectedTeamRoute
   AdminAuthAdminProtectedWaitlistRoute: typeof AdminAuthAdminProtectedWaitlistRoute
   AdminAuthAdminProtectedIndexRoute: typeof AdminAuthAdminProtectedIndexRoute
@@ -4583,6 +4604,8 @@ const AdminAuthAdminProtectedRouteChildren: AdminAuthAdminProtectedRouteChildren
       AdminAuthAdminProtectedSubscriptionsRoute,
     AdminAuthAdminProtectedSystemHealthRoute:
       AdminAuthAdminProtectedSystemHealthRoute,
+    AdminAuthAdminProtectedTallyHealthRoute:
+      AdminAuthAdminProtectedTallyHealthRoute,
     AdminAuthAdminProtectedTeamRoute: AdminAuthAdminProtectedTeamRoute,
     AdminAuthAdminProtectedWaitlistRoute: AdminAuthAdminProtectedWaitlistRoute,
     AdminAuthAdminProtectedIndexRoute: AdminAuthAdminProtectedIndexRoute,

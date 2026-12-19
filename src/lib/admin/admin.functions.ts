@@ -397,3 +397,7 @@ export const adminSalesInviteRep = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ email: z.string().email().max(200), displayName: z.string().max(80), handle: z.string().min(2).max(40) }).parse(d))
   .handler(async ({ data, context }) => (await import("./sales.server")).inviteRep(await gate(context, "team.manage"), data));
+
+export const adminTallyHealth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => (await import("./admin.server")).listTallyHealth(await gate(context, "ops.view")));

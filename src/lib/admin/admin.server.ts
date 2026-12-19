@@ -975,3 +975,24 @@ export async function followUpAct(
   await audit(ctx, `followup_${act.action}`, "ca_touchpoint", id, { kind: t.kind, outcome: act.outcome ?? null });
   return { ok: true };
 }
+
+/* ── Tally connector health ──────────────────────────────── */
+
+/** One row per active connector across every firm, worst first. Read-only: it changes nothing and sends nothing. */
+export async function listTallyHealth(ctx: AdminCtx) {
+  const { summariseTallyHealth } = await import("./tallyHealth");
+  const { updateOffer } = await import("@/lib/practice/tallyConnector");
+  const [{ data: cons }, { data: cos }, { data: posts }] = await Promise.all([
+    ctx.db.from("ca_tally_connectors").select("id, ca_firm_id, name, agent_version, last_seen_at, is_active, last_error").eq("is_active", true).limit(1000),
+    ctx.db.from("ca_tally_companies").select("id, ca_firm_id, connector_id, company_name, business_id, fy_start").limit(5000),
+    ctx.db.from("ca_tally_postings").select("company_id, status, approved_at, updated_at").in("status", ["queued", "failed"]).limit(5000),
+  ]);
+  const latest = updateOffer(process.env).latest_version ?? "1.7.1";
+  const out = summariseTallyHealth(
+    { connectors: (cons ?? []) as never, companies: (cos ?? []) as never, postings: (posts ?? []) as never },
+    Date.now(),
+    latest,
+  );
+  const names = await firmNames(ctx, out.rows.map((r) => r.firmId));
+  return { latest, summary: out.summary, rows: out.rows.map((r) => ({ ...r, firm: names.get(r.firmId) ?? "—" })) };
+}

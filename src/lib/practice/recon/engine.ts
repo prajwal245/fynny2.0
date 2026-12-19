@@ -17,6 +17,7 @@
 import { returnedChequePairs } from "../narrate/flows";
 import {
   daysBetween,
+  parseDate,
   formatRupees,
   normaliseRef,
   normaliseText,
@@ -157,6 +158,8 @@ export type MatchStage = "exact" | "fuzzy" | "rules";
 export interface MatchExplanation {
   amount_diff: number;
   date_gap_days: number;
+  /** Set when a date could not be read, so the gap above is a stand-in and the date scored zero. */
+  date_unreadable?: boolean;
   counterparty_score: number;
   reference_score: number;
   rule?: string;
@@ -399,7 +402,9 @@ export function fuzzyScore(
 ) {
   const diff = Math.abs(toPaise(bank.amount) - toPaise(book.amount)) / 100;
   const tol = tolerance(bank.amount, cfg);
-  const gap = daysBetween(bank.txn_date, book.txn_date);
+  // A date that is not a calendar date gives no gap: it scores zero for date, never NaN, which would poison the whole score.
+  const dateOk = Boolean(parseDate(bank.txn_date) && parseDate(book.txn_date));
+  const gap = dateOk ? daysBetween(parseDate(bank.txn_date)!, parseDate(book.txn_date)!) : cfg.dateWindowDays + 1;
   const amountSim = diff === 0 ? 1 : Math.max(0, 1 - diff / (tol * 2));
   const dateSim = Math.max(0, 1 - gap / (cfg.dateWindowDays + 1));
   const cp = counterpartyScore(bank, book, aliases);
@@ -410,6 +415,7 @@ export function fuzzyScore(
     explanation: {
       amount_diff: diff,
       date_gap_days: gap,
+      ...(dateOk ? {} : { date_unreadable: true }),
       counterparty_score: Math.round(cp * 100) / 100,
       reference_score: ref,
     },
@@ -466,7 +472,8 @@ export function reconcile(
   const orderOf = new Map<string, number>(books.map((b, i) => [b.id, i]));
   // Books of one direction sorted by amount, for "within tolerance" lookups.
   const sortedBooks = { in: [] as ReconTxn[], out: [] as ReconTxn[] };
-  for (const b of books) sortedBooks[b.direction].push(b);
+  // A book entry with no readable direction (neither in nor out) cannot be matched by direction: leave it unmatched instead of failing the run.
+  for (const b of books) if (b.direction === "in" || b.direction === "out") sortedBooks[b.direction].push(b);
   sortedBooks.in.sort((a, b) => a.amount - b.amount);
   sortedBooks.out.sort((a, b) => a.amount - b.amount);
   /** Books of the same direction whose amount is within `tol` of `amount`, in the sorted order of `books`. */

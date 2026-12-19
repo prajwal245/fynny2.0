@@ -49,3 +49,9 @@ Already fixed earlier and live (the 9 Dec retest was against an older build): D-
 3. Upload Client AY's Trial Balance; check the closing for Capital is the closing, not the opening.
 4. Run GSTR-2B against purchases for Client SD and Client AY; check the supplier with the same date and tax, and the ₹60 invoices, now sit under mismatched, not under missing.
 5. Client SH: our debit note 2 against the supplier's credit note.
+
+
+## Added 19 Dec: code-review items D-044 and D-045 (recon)
+- **D-044:** a book entry with no readable direction (neither in nor out) stopped the matching run. It is now left unmatched and the other lines still match. Test: `tests/unit/practice/recon-robust-inputs.test.ts`.
+- **D-045:** a date that is not a calendar date made the match score NaN. It now scores zero for the date and the explanation says `date_unreadable`. Same test file.
+- **D-047 (one bank line to one document only):** not done. It needs a design decision on many-to-one matching, not a patch.

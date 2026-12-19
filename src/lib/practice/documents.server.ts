@@ -130,13 +130,18 @@ export async function registerDocument(
 
   const { data: existing } = await db
     .from("ca_document_extractions")
-    .select("id, storage_path")
+    .select("id, storage_path, extract_status, business_id")
     .eq("ca_firm_id", ctx.firmId)
     .eq("content_hash", hash)
     .maybeSingle();
   if (existing) {
     if (existing.storage_path !== input.storage_path)
       await db.storage.from(BUCKET).remove([input.storage_path]);
+    // The same file uploaded again by a person after it failed is a retry: read it again instead of handing back the old failed record.
+    if (existing.extract_status === "failed" && input.channel === "Manual" && input.process !== false && existing.business_id === input.business_id) {
+      await processExtraction(db, existing.id, { trigger: "user", userId: ctx.userId });
+      return { extraction_id: existing.id, duplicate: false };
+    }
     return { extraction_id: existing.id, duplicate: true };
   }
 

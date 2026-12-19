@@ -157,6 +157,14 @@ function DocStatus({ d }: { d: Doc }) {
         <div style={{ fontSize: 11.5, color: V.muted, marginTop: 3 }}>{d.duplicateCount} duplicate{d.duplicateCount === 1 ? "" : "s"} skipped</div>
       </span>
     );
+  // A bank or books file that finished with no lines at all: say so and what to do, instead of a quiet "Parsed 0".
+  if (d.status === "Parsed" && (d.side === "bank" || d.side === "books") && !d.register && !(d.txnCount ?? d.rows.length) && !d.reviewCount && !d.duplicateCount)
+    return (
+      <span>
+        <Badge tone="warn">No lines read</Badge>
+        <div style={{ fontSize: 11.5, color: V.muted, marginTop: 3 }}>Nothing was found in this file. Open it, check the type, or upload it again.</div>
+      </span>
+    );
   // A statement whose figures do not tie is held until a partner accepts it: say "Held", the word the check card uses.
   if (d.status === "Needs review" && d.statementCheck?.hold) return <Badge tone="bad">Held</Badge>;
   // A statement whose balance does not follow is red in the list, not a quiet "Parsed": a missing line is the first thing a CA looks for.
@@ -596,7 +604,7 @@ export default function DocumentsPage({
                       <DocStatus d={d} />
                     </td>
                     <td className="num" style={{ color: V.body }}>
-                      {d.register ? `${d.register.entries} entries` : !d.txnCount && d.duplicateCount ? `Already read, nothing new (${d.duplicateCount})` : (d.txnCount ?? d.rows.length)}
+                      {d.register ? (d.register.entries ? `${d.register.entries} entries` : "No entries found") : !d.txnCount && d.duplicateCount ? `Already read, nothing new (${d.duplicateCount})` : (d.txnCount ?? d.rows.length)}
                       {d.reviewCount ? (
                         <span style={{ color: V.muted }}>
                           {" "}

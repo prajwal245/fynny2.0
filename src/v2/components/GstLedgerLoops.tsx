@@ -12,7 +12,7 @@ import { readDayBookVouchers } from "@/lib/practice/review/dayBook";
 import { BalanceCard, Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, StatusPill, TableToolbar } from "./kit/Kit";
 
 
-import { rupees as inr } from "@/lib/format";
+import { rupees as inr, dateLabel } from "@/lib/format";
 const LABEL: Record<LedgerFileKind, string> = {
   credit_ledger: "Portal credit ledger", cash_ledger: "Portal cash ledger",
   itc_report: "ITC: 3B vs 2B", itc_util: "ITC claimed and utilised", challans: "Challans", filing_status: "Return filing status", credit_liability: "Credit and liability statement",
@@ -288,7 +288,7 @@ function ChallanView({ challans, books }: { challans: Challan[] | null; books: R
         </div>
         <Pager page={cur} pageSize={size} total={sorted.length} onPage={setPage} />
       </div>
-      {books && books.booksNotPaid.length > 0 && <p style={{ fontSize: 12.5, color: V.maroon, margin: 0 }}>Payments in the books with no PAID challan: {books.booksNotPaid.map((b) => `voucher ${b.no} on ${b.date} (${inr(b.amount)})`).join("; ")}.</p>}
+      {books && books.booksNotPaid.length > 0 && <p style={{ fontSize: 12.5, color: V.maroon, margin: 0 }}>Payments in the books with no PAID challan: {books.booksNotPaid.map((b) => `voucher ${b.no} on ${dateLabel(b.date)} (${inr(b.amount)})`).join("; ")}.</p>}
       {books && books.afterReport > 0 && <p style={{ fontSize: 12, color: V.muted, margin: 0 }}>{books.afterReport} further payment{books.afterReport === 1 ? "" : "s"} in the books fall after the last challan in the report and could not be tested.</p>}
       <SidePanel open={!!open} onClose={() => setOpen(null)} title={open ? `Challan ${open.cpin}` : ""}>
         {open && (

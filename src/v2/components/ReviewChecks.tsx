@@ -99,18 +99,18 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
                   {r.cash.notes.map((n) => <p key={n} style={{ fontSize: 12.5, color: V.muted, margin: "0 0 6px" }}>{n}</p>)}
                   <div className="v2-scroll" style={{ maxHeight: 320 }}>
                     <table className="v2-table"><thead><tr><th>Date</th><th style={{ textAlign: "right" }}>Opening</th><th style={{ textAlign: "right" }}>Receipts</th><th style={{ textAlign: "right" }}>Payments</th><th style={{ textAlign: "right" }}>Closing</th></tr></thead>
-                      <tbody>{r.cash.days.map((d) => <tr key={d.date}><td>{d.date}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.opening)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.receipts)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.payments)}</td><td className="num" style={{ textAlign: "right", fontWeight: 600, color: d.flag === "negative" ? V.maroon : undefined }}>{inr(d.closing)}</td></tr>)}</tbody></table>
+                      <tbody>{r.cash.days.map((d) => <tr key={d.date}><td>{dateLabel(d.date)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.opening)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.receipts)}</td><td className="num" style={{ textAlign: "right" }}>{inr(d.payments)}</td><td className="num" style={{ textAlign: "right", fontWeight: 600, color: d.flag === "negative" ? V.maroon : undefined }}>{inr(d.closing)}</td></tr>)}</tbody></table>
                   </div>
                   {r.cash.receiptsOverLimit.length > 0 && (
                     <div style={{ marginTop: 10, fontSize: 13 }} data-testid="cash-269st-list">
                       <b>Cash receipts at or above the 269ST limit (one party, one day), {r.cash.receiptsOverLimit.length}:</b>
                       <table className="v2-table" style={{ marginTop: 6 }}><thead><tr><th>Date</th><th>Party</th><th style={{ textAlign: "right" }}>Cash received</th><th>Vouchers</th></tr></thead>
-                        <tbody>{r.cash.receiptsOverLimit.map((b) => <tr key={`${b.date}|${b.party}`}><td>{b.date}</td><td>{b.party}</td><td className="num" style={{ textAlign: "right" }}>{inr(b.amount)}</td><td>{b.vouchers.slice(0, 6).join(", ")}{b.vouchers.length > 6 ? ` and ${b.vouchers.length - 6} more` : ""}</td></tr>)}</tbody></table>
+                        <tbody>{r.cash.receiptsOverLimit.map((b) => <tr key={`${b.date}|${b.party}`}><td>{dateLabel(b.date)}</td><td>{b.party}</td><td className="num" style={{ textAlign: "right" }}>{inr(b.amount)}</td><td>{b.vouchers.slice(0, 6).join(", ")}{b.vouchers.length > 6 ? ` and ${b.vouchers.length - 6} more` : ""}</td></tr>)}</tbody></table>
                       {r.cash.unnamedReceiptDays.length > 0 && <div style={{ color: V.muted, marginTop: 4 }}>{r.cash.unnamedReceiptDays.length} further day{r.cash.unnamedReceiptDays.length === 1 ? "" : "s"} had cash sales of 2,00,000 or more with no named payer, so they are not counted as a party.</div>}
                     </div>
                   )}
                   {r.cash.paymentsOverLimit.length > 0 && (
-                    <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one ledger, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => `${b.date} ${b.party} ${inr(b.amount)}`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
+                    <div style={{ marginTop: 10, fontSize: 13 }}><b>Cash payments over the limit (one ledger, one day):</b> {r.cash.paymentsOverLimit.slice(0, 8).map((b) => `${dateLabel(b.date)} ${b.party} ${inr(b.amount)}`).join("; ")}{r.cash.paymentsOverLimit.length > 8 ? ` and ${r.cash.paymentsOverLimit.length - 8} more (in the working paper)` : ""}</div>
                   )}
                 </div>
               )}
@@ -120,7 +120,7 @@ export default function ReviewChecks({ clientId, clientName }: { clientId: strin
                   <p style={{ fontSize: 13, color: V.body, margin: "0 0 8px" }}>{r.adjustmentsTotal} journal or contra entr{r.adjustmentsTotal === 1 ? "y" : "ies"} look like adjustments{r.adjustmentsTotal > r.adjustments.length ? ` (the largest ${r.adjustments.length} are shown and exported)` : ""}. A flag is a reason to look, not a finding.</p>
                   <div className="v2-scroll" style={{ maxHeight: 360 }}>
                     <table className="v2-table"><thead><tr><th>Date</th><th>Voucher</th><th style={{ textAlign: "right" }}>Amount</th><th>Why listed</th><th>Narration</th></tr></thead>
-                      <tbody>{r.adjustments.slice(0, 150).map((a) => <tr key={`${a.date}-${a.no}-${a.row}`}><td>{a.date}</td><td>{a.type} {a.no}</td><td className="num" style={{ textAlign: "right" }}>{inr(a.amount)}</td><td>{a.routine ? <Badge tone="neutral">{a.routine}</Badge> : null} {a.flags.map((f) => <Badge key={f} tone="warn">{FLAG[f]}</Badge>)}</td><td style={{ maxWidth: 320 }}>{a.narration}</td></tr>)}</tbody></table>
+                      <tbody>{r.adjustments.slice(0, 150).map((a) => <tr key={`${a.date}-${a.no}-${a.row}`}><td>{dateLabel(a.date)}</td><td>{a.type} {a.no}</td><td className="num" style={{ textAlign: "right" }}>{inr(a.amount)}</td><td>{a.routine ? <Badge tone="neutral">{a.routine}</Badge> : null} {a.flags.map((f) => <Badge key={f} tone="warn">{FLAG[f]}</Badge>)}</td><td style={{ maxWidth: 320 }}>{a.narration}</td></tr>)}</tbody></table>
                   </div>
                 </div>
               )}

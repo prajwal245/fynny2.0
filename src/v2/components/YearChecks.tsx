@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { dateLabel } from "@/lib/format";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
 import { Badge, Card, V } from "../ui";
@@ -90,7 +91,7 @@ export default function YearChecks({ clientId, clientName }: { clientId: string;
               )}
               {c.rows.length > 0 && (
                 <ul style={{ margin: "8px 0 0 18px", fontSize: 12.5, color: V.body, display: "grid", gap: 4 }}>
-                  {c.rows.slice(0, 150).map((r, i) => <li key={i}><b>{r.ref}</b>{r.date ? ` · ${r.date}` : ""}: {r.detail}</li>)}
+                  {c.rows.slice(0, 150).map((r, i) => <li key={i}><b>{r.ref}</b>{r.date ? ` · ${dateLabel(r.date)}` : ""}: {r.detail}</li>)}
                   {c.rows.length > 150 && <li style={{ color: V.muted }}>{c.rows.length - 150} more are in the Excel download.</li>}
                 </ul>
               )}

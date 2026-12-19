@@ -61,7 +61,9 @@ export type ReasonCode =
   | "amount_mismatch"
   | "date_out_of_window"
   | "duplicate_candidate"
-  | "missing_narration";
+  | "missing_narration"
+  | "unclear_direction"
+  | "unreadable_date";
 
 export const REASON_LABELS: Record<ReasonCode, string> = {
   no_counterpart: "No invoice or bill found for this line",
@@ -69,6 +71,8 @@ export const REASON_LABELS: Record<ReasonCode, string> = {
   date_out_of_window: "Closest document is outside the date window",
   duplicate_candidate: "More than one document matches equally well",
   missing_narration: "Narration too thin to identify the party",
+  unclear_direction: "The statement does not say whether this is money in or out",
+  unreadable_date: "The date on this line cannot be read",
 };
 
 export interface UnmatchedLine {
@@ -84,9 +88,12 @@ export interface ReconResult {
 
 const DAY = 86_400_000;
 
+// Days between two dates. A date that cannot be read is infinitely far away, so it never counts as "within the window".
 function days(a: string, b: string) {
-  return Math.abs(new Date(a).getTime() - new Date(b).getTime()) / DAY;
+  const d = Math.abs(new Date(a).getTime() - new Date(b).getTime()) / DAY;
+  return Number.isFinite(d) ? d : Infinity;
 }
+const readable = (d: string | null | undefined) => !!d && Number.isFinite(new Date(d).getTime());
 
 function normalise(s: string | null | undefined) {
   return (s ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
@@ -159,7 +166,17 @@ export function reconcile(
     if (pe && line.date > pe) continue;
 
 
-    const isCredit = line.type.toLowerCase() === "credit";
+    // A line whose direction or date cannot be read is shown to the reviewer; it is never guessed as money out or left out of the window silently.
+    const kind = String(line.type ?? "").trim().toLowerCase();
+    if (kind !== "credit" && kind !== "debit") {
+      unmatched.push({ bank: line, reason: "unclear_direction", severity: line.amount > 100_000 ? "high" : "medium" });
+      continue;
+    }
+    if (!readable(line.date)) {
+      unmatched.push({ bank: line, reason: "unreadable_date", severity: line.amount > 100_000 ? "high" : "medium" });
+      continue;
+    }
+    const isCredit = kind === "credit";
     const candidates = isCredit
       ? openInvoices
           .filter((i) => !usedInvoices.has(i.id))

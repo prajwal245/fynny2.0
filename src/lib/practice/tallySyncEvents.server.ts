@@ -24,7 +24,8 @@ export type SyncEventName =
   | "agent_notice"
   | "team_alert"
   | "auto_approved"
-  | "auto_undone";
+  | "auto_undone"
+  | "balance_checked";
 
 export interface SyncEventInput {
   firmId: string;

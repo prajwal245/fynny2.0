@@ -664,6 +664,17 @@ export function TallyPosting({ clientId, documentId }: { clientId: string; docum
       <PagesTopUpModal open={addPages} onClose={() => setAddPages(false)} />
 
       <PeriodBanner clientId={clientId} company={linked.company} period={linked.period} connectorOutdated={linked.connectorOutdated} reload={load} />
+      {(linked.balanceChecks ?? []).length > 0 && (
+        <div className="v2-card" data-testid="tally-balance-checks" style={{ padding: 12, display: "grid", gap: 6 }}>
+          <b style={{ fontSize: 13 }}>Does Tally agree with the statement?</b>
+          {(linked.balanceChecks ?? []).map((b) => (
+            <div key={`${b.bank_ledger}-${b.as_on}`} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
+              <Badge tone={b.status === "agree" ? "good" : b.status === "differs" ? "warn" : "neutral"}>{b.status === "agree" ? "Agrees" : b.status === "differs" ? "Differs" : b.status === "unknown" ? "Not read" : "Checking"}</Badge>
+              <span style={{ color: V.muted, overflowWrap: "anywhere" }}>{b.note ?? `Asking Tally for the ${b.bank_ledger} balance on ${b.as_on}.`}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {(!online || linked.connectorOutdated) && linked.lines.some((x) => x.posting?.status === "queued") && <ManualExport clientId={clientId} reload={load} />}
 
       {!online && (

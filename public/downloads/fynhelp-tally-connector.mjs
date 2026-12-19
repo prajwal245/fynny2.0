@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FynHelp Connector for TallyPrime (version 1.7.1)
+ * FynHelp Connector for TallyPrime (version 1.8.0)
  *
  * Runs on the PC where TallyPrime is open. It asks Tally (on this PC) for each linked company's
  * Day Book and sends it to FynHelp over HTTPS. It only makes outbound connections, never opens a
@@ -40,7 +40,9 @@ import { dirname, join, resolve } from "node:path";
 import { hostname } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VERSION = "1.7.1";
+export const VERSION = "1.8.0";
+// 1.8.0: after FynHelp confirms a batch, reads the bank ledger's closing balance from Tally for that date so FynHelp can compare it with the
+// statement. Read only: it never writes. Tally's balance sign is not trusted; only the amount is compared.
 // 1.7.1: a month of Day Book above 1 MB is sent compressed (a busy month was refused as too big by the web host), and every month that failed to send
 // is reported to FynHelp at the next check-in, so the Tally card shows it instead of "Waiting for the first sync".
 // 1.7.0: reads each company's financial year and refuses an entry dated outside it; says where a failed write stopped (never sent, or sent
@@ -504,6 +506,30 @@ export function parseCompanyYears(xml) {
   return out;
 }
 
+/** The request for one ledger's closing balance as on a date. Read only. `from` is the company's year start, so the opening is included. */
+export function balanceRequest(company, ledger, fromIso, asOnIso) {
+  const d = (iso) => String(iso).replace(/-/g, "");
+  return `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Object</TYPE><SUBTYPE>Ledger</SUBTYPE><ID TYPE="Name">${esc(ledger)}</ID></HEADER><BODY><DESC><STATICVARIABLES><SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY><SVFROMDATE>${d(fromIso)}</SVFROMDATE><SVTODATE>${d(asOnIso)}</SVTODATE><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES><FETCHLIST><FETCH>Name</FETCH><FETCH>ClosingBalance</FETCH></FETCHLIST></DESC></BODY></ENVELOPE>`;
+}
+
+/**
+ * The closing balance in Tally's answer, as an amount (never negative) and which side Tally marked if it did. Null when the answer does not
+ * hold a readable balance, so FynHelp says "could not read" instead of guessing. A ledger with no balance at all reads as 0.
+ */
+export function readLedgerBalance(reply) {
+  const text = String(reply ?? "");
+  if (tallyError(text)) return null;
+  const m = /<CLOSINGBALANCE\b[^>]*>([\s\S]*?)<\/CLOSINGBALANCE>/i.exec(text);
+  if (!m) return /<LEDGER\b/i.test(text) ? { amount: 0, side: null } : null;
+  const raw = unesc(m[1]).trim();
+  if (!raw) return { amount: 0, side: null };
+  const n = /^(-?)\s*([\d,]+(?:\.\d+)?)\s*(Dr|Cr)?$/i.exec(raw);
+  if (!n) return null;
+  const amount = Math.round(Number(n[2].replace(/,/g, "")) * 100) / 100;
+  if (!Number.isFinite(amount)) return null;
+  return { amount, side: n[3] ? n[3].toLowerCase() : n[1] ? "dr" : null };
+}
+
 /** Null when the voucher's date is inside the company's year (or the year is not known here: FynHelp checks it too), otherwise why not. */
 export function outsidePeriod(xml, period) {
   if (!period || !period.fyStart) return null;
@@ -890,7 +916,7 @@ async function sendLedgers(cfg, name) {
 /** Writes lines a person approved in FynHelp. One at a time; every answer is reported back. Off unless allowWrite is true. */
 async function writeApproved(cfg, companies, linked, periods = new Map()) {
   if (!cfg.allowWrite) return;
-  const { postings, ledgers, lookups } = await fynhelp(cfg, "/api/public/tally-outbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const { postings, ledgers, lookups, balances } = await fynhelp(cfg, "/api/public/tally-outbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   const report = (body) => fynhelp(cfg, "/api/public/tally-result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   // Ledgers first, so an entry waiting on a new ledger finds it in the same round.
   for (const p of ledgers ?? []) {
@@ -989,6 +1015,22 @@ async function writeApproved(cfg, companies, linked, periods = new Map()) {
       }
     }
     await result(body);
+  }
+  // Balance checks FynHelp asked for after a confirmed batch: read the bank ledger's closing balance, change nothing.
+  for (const b of balances ?? []) {
+    let body;
+    if (!companies.includes(b.company)) body = { kind: "balance", id: b.id, error: `Company "${b.company}" is not open in Tally.` };
+    else {
+      try {
+        const reply = await ask(balanceRequest(b.company, b.ledger, b.from, b.asOn));
+        const read = readLedgerBalance(reply);
+        body = read ? { kind: "balance", id: b.id, balance: read.amount, side: read.side } : { kind: "balance", id: b.id, error: tallyError(reply) ? `Tally said "${tallyError(reply)}"` : "Tally's answer did not hold a readable closing balance." };
+        log(`  read ${b.ledger} balance as on ${b.asOn}: ${read ? read.amount.toFixed(2) : "not readable"}`);
+      } catch (e) {
+        body = { kind: "balance", id: b.id, error: `Could not ask Tally for the balance: ${e.message}` };
+      }
+    }
+    try { await report(body); } catch { /* the check simply stays unread; FynHelp marks it unknown */ }
   }
   // Held entries a person asked to have looked up: report what Tally holds, change nothing.
   for (const p of lookups ?? []) {

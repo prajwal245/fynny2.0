@@ -409,7 +409,8 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       docName: docName.get(r.extraction_id) ?? "Document",
       rawText: r.raw_text ?? "",
       suggestion: {
-        date: p.date ?? String(r.created_at).slice(0, 10),
+        // A row whose date could not be read shows no date, never the day it was uploaded: the person must supply it before confirming (D-037).
+        date: p.date ?? "",
         particulars: p.description || p.counterparty || "",
         amount,
         counterparty: p.counterparty ?? null,

@@ -221,3 +221,24 @@ describe("reconcile — reason codes and severity", () => {
     expect(unmatched.map((u) => u.severity)).toEqual(["low", "medium", "high"]);
   });
 });
+
+describe("lines the portal recon cannot read are shown, never guessed (D-044, D-045)", () => {
+  it("a missing or unknown type is not money out", () => {
+    const r = reconcile([bank({ id: "b1", amount: 1000, date: "2026-01-02", type: "" }), bank({ id: "b2", amount: 1000, date: "2026-01-02", type: "withdrawal?" })], [], [expense({ id: "e1", amount: 1000 })]);
+    expect(r.suggestions).toHaveLength(0);
+    expect(r.unmatched.map((u) => u.reason)).toEqual(["unclear_direction", "unclear_direction"]);
+  });
+  it("a null type does not throw", () => {
+    const b = { ...bank({ id: "b3", amount: 5, date: "2026-01-02" }), type: null as unknown as string };
+    expect(() => reconcile([b], [], [])).not.toThrow();
+  });
+  it("an unreadable date is not matched and says why", () => {
+    const r = reconcile([bank({ id: "b4", amount: 1000, date: "not a date" })], [invoice({ id: "i1", total_amount: 1000 })], []);
+    expect(r.suggestions).toHaveLength(0);
+    expect(r.unmatched[0]?.reason).toBe("unreadable_date");
+  });
+  it("a normal line still matches", () => {
+    const r = reconcile([bank({ id: "b5", amount: 1000, date: "2026-01-02" })], [invoice({ id: "i2", total_amount: 1000 })], []);
+    expect(r.suggestions).toHaveLength(1);
+  });
+});

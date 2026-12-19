@@ -4,7 +4,7 @@ import type { As26, As26Check, BooksTds, DeductorMatch, TdsCompare } from "@/lib
 import { Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, StatusPill, TableToolbar } from "./kit/Kit";
 
 
-import { rupees as inr } from "@/lib/format";
+import { rupees as inr, dateLabel } from "@/lib/format";
 type Filter = "all" | "differs" | "higher" | "nomatch";
 
 /** TDS against 26AS: the section totals as numbers, deductors as a table, and a side window per deductor with 26AS and the books side by side. */
@@ -67,7 +67,7 @@ export default function TdsTable({ as26, checks, cmp, matches, unassigned, books
             />
             <div className="kt-fs">
               <h4>On 26AS</h4>
-              <div>{open.deductor.rows.slice(0, 40).map((r, i) => <div className="kt-line" key={i}><span>{r.date} · {r.section}</span><b>{inr(r.tax)} <span style={{ color: V.muted, fontWeight: 500 }}>on {inr(r.amount)}</span></b></div>)}</div>
+              <div>{open.deductor.rows.slice(0, 40).map((r, i) => <div className="kt-line" key={i}><span>{dateLabel(r.date)} · {r.section}</span><b>{inr(r.tax)} <span style={{ color: V.muted, fontWeight: 500 }}>on {inr(r.amount)}</span></b></div>)}</div>
             </div>
             <div className="kt-fs">
               <h4>In the books</h4>

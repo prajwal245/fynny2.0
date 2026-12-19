@@ -16,7 +16,7 @@ import { getPracticeDayBookPurchases, getPracticeGstFiles } from "@/lib/practice
 import { getPracticeDocumentUrl, saveGstResult } from "@/lib/practice/practice.functions";
 
 
-import { rupees as inr } from "@/lib/format";
+import { rupees as inr, dateLabel } from "@/lib/format";
 type Loaded = { name: string; read: ReadInvoices } | null;
 
 function Drop({ title, hint, accept, loaded, busy, onFile, onClear }: { title: string; hint: string; accept: string; loaded: Loaded; busy: boolean; onFile: (f: File) => void; onClear: () => void }) {
@@ -306,7 +306,7 @@ export default function GstPage() {
                         <Badge tone="bad">{inr(v.itcAtRisk)} ITC at risk · {v.missing.length} invoice{v.missing.length === 1 ? "" : "s"}</Badge>
                       </div>
                       <ul style={{ margin: "10px 0", paddingLeft: 18, color: V.body, fontSize: 13 }}>
-                        {v.missing.slice(0, 6).map((i) => <li key={i.row + i.no}>{i.no || "(no number)"}{i.date ? `, ${i.date}` : ""}: taxable {inr(i.taxable)}, tax {inr(i.igst + i.cgst + i.sgst + i.cess)}</li>)}
+                        {v.missing.slice(0, 6).map((i) => <li key={i.row + i.no}>{i.no || "(no number)"}{i.date ? `, ${dateLabel(i.date)}` : ""}: taxable {inr(i.taxable)}, tax {inr(i.igst + i.cgst + i.sgst + i.cess)}</li>)}
                         {v.missing.length > 6 && <li>and {v.missing.length - 6} more</li>}
                       </ul>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

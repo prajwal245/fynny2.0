@@ -4,7 +4,7 @@ import type { AgeingReport, AgeingRow } from "@/lib/practice/review/ageingReport
 import { Compare, Kit, Pager, QuickFilter, SidePanel, StatStrip, StatusPill, TableToolbar } from "./kit/Kit";
 
 
-import { rupees as inr } from "@/lib/format";
+import { rupees as inr, dateLabel } from "@/lib/format";
 type Filter = "all" | "over90" | "onaccount" | "billwise" | "untied";
 const FILTERS: { value: Filter; label: string }[] = [{ value: "all", label: "All parties" }, { value: "over90", label: "Over 90 days" }, { value: "onaccount", label: "With on-account" }, { value: "billwise", label: "Bill-wise in Tally" }, { value: "untied", label: "Does not tie" }];
 
@@ -74,7 +74,7 @@ export default function AgeingTable({ report, side, onSide, days, onDays, defaul
               <h4>Open bills, oldest first</h4>
               <div>
                 {open.open.length === 0 ? <span style={{ fontSize: 13, color: V.muted }}>No open bills.</span> : open.open.slice(0, 25).map((b) => (
-                  <div className="kt-line" key={`${b.ref}${b.date}`}><span>{b.ref} · {b.date === "1900-01-01" ? "opening" : b.date}</span><b>{inr(b.amount)} <span style={{ color: V.muted, fontWeight: 500 }}>· {b.age >= 9999 ? "dated before the year" : `${b.age} days`}</span></b></div>
+                  <div className="kt-line" key={`${b.ref}${b.date}`}><span>{b.ref} · {b.date === "1900-01-01" ? "opening" : dateLabel(b.date)}</span><b>{inr(b.amount)} <span style={{ color: V.muted, fontWeight: 500 }}>· {b.age >= 9999 ? "dated before the year" : `${b.age} days`}</span></b></div>
                 ))}
               </div>
             </div>

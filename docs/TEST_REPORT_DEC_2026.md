@@ -38,3 +38,10 @@ Data needed badge 24 against 19, counts that disagree (10, 9, 11), "Move it here
 2. Post one approved entry to a test company; check it in the Day Book; post it again and check there is no duplicate.
 3. Rerun the three MIS months on the Satkaarika client.
 4. Rerun Chaser Create and the re-read case on a test client.
+
+## 19 Dec 2026: release-tracker defects worked from the Open list
+- D-032: a person re-uploading a file that failed under the same client now reads it again; before, the old failed record came back.
+- D-044, D-045 (CA portal recon): a line whose type is missing or unknown, or whose date cannot be read, is listed as unmatched with a plain reason ("does not say whether this is money in or out", "the date cannot be read"). It is no longer guessed as money out, and a null type no longer throws. Tests in `tests/unit/caRecon.test.ts`.
+- D-022: dates in the cash table, over-limit receipts and payments, adjustment entries, year checks, TDS, ageing, GST ledger loops and the GST missing-invoice list use the shared date format ("2 Apr 2025").
+- D-025: a bank or books file that finishes with no lines says "No lines read" and what to do; a register with no entries says "No entries found".
+- Not changed: D-026 (the title "Check the dates" is a separate check from verification), D-027 (the saved month already persists within the month), D-047 (the rule is unclear). D-028 to D-031, D-034, D-052 to D-055, D-059 and D-060 need the client's files.

@@ -32,7 +32,7 @@ export interface AssistConfig {
 export const DEFAULT_ASSIST_CONFIG: AssistConfig = {
   idleMs: 75_000,
   repeatToggles: 3,
-  repeatWindowMs: 60_000,
+  repeatWindowMs: 180_000,
   errorCount: 2,
   errorWindowMs: 90_000,
   revisitCount: 3,

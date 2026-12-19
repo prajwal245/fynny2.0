@@ -151,6 +151,23 @@ describe("ContextAssist: the 23 Nov retest", () => {
     await wait(6000);
     expect(screen.getByText("Show me how")).toBeTruthy();
   });
+  it("DH-36: offers help when the same panel is opened three times over a couple of minutes, as a real person works", async () => {
+    // Idle help is switched far off here so only the repeated opening can be the reason.
+    localStorage.setItem("fynhelp.assist.config", JSON.stringify({ idleMs: 1e9, typingQuietMs: 0 }));
+    render(<ContextAssist facts={facts} />);
+    for (let i = 0; i < 3; i++) {
+      const el = document.createElement("aside");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-label", "Resolve exception");
+      document.body.appendChild(el);
+      await wait(20_000);
+      fireEvent.click(document.body);
+      el.remove();
+      await wait(30_000);
+    }
+    await wait(10_000);
+    expect(screen.getByText("Looking for something?")).toBeTruthy();
+  });
   it("is not silenced by an ordinary banner or a loader", async () => {
     render(
       <>

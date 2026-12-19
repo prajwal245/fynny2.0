@@ -22,13 +22,13 @@ export interface PosItem {
 const DATE_START =
   /^(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4}|\d{1,2}-[A-Za-z]{3}-?|\d{4}-\d{2}-\d{2})/;
 const AMOUNT =
-  /^\(?-?\d{1,3}(?:,\d{2,3})*\.\d{1,2}\)?(?:\s?(?:CR|DR|Cr|Dr))?$|^\(?-?\d+\.\d{2}\)?(?:\s?(?:CR|DR|Cr|Dr))?$/;
+  /^\(?-?\d{1,3}(?:,\d{2,3})*\.\d{1,2}\)?(?:\s?(?:CR|DR|Cr|Dr))?$|^\(?-?\d+\.\d{2}\)?(?:\s?(?:CR|DR|Cr|Dr))?$|^\(?-?\.\d{2}\)?(?:\s?(?:CR|DR|Cr|Dr))?$/;
 const FOOTER =
   /letter of authority|power of attorney|with extra care|legends? used|computer[- ]generated|system[- ]generated|page\s*\d+\s*(of\s*\d+)?|generated on|toll[- ]free|customer care|registered office|www\.[a-z0-9-]+\.[a-z]{2,}|end of statement|^report\b|^rep\d+|^total\s*\(|chief man|authori[sz]ed signator|branch manager/i;
 
 /** Lines that end a transaction: carried-forward rows, page headings, the bank's own summary, a ruled line. */
 const BARRIER =
-  /brought forward|carried forward|\bb\/?f\b|\bc\/?f\b|opening balance|closing balance|statement of account|account statement|statement\s*summary|^statement$|^summary$|\b(?:dr|cr)\.?\s*count\b|report for|\bpage\s*\d|printed|\d{1,2}:\d{2}:\d{2}|^[-_=*\s]{10,}$/i;
+  /brought forward|carried forward|\bb\/?f\b|\bc\/?f\b|\b(?:page|grand|sub)[\s-]*totals?\b|opening balance|closing balance|statement of account|account statement|statement\s*summary|^statement$|^summary$|\b(?:dr|cr)\.?\s*count\b|report for|\bpage\s*\d|printed|\d{1,2}:\d{2}:\d{2}|^[-_=*\s]{10,}$/i;
 /** Column headings that say which way money moves, and where the narration starts. */
 const HEAD_OUT = /^\(?(withdrawals?|debits?|dr)\b/i;
 const HEAD_IN = /^\(?(deposits?|credits?|cr)\b/i;

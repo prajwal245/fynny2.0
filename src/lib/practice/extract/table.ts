@@ -283,6 +283,8 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
   // A Day Book lists every voucher. Sales, purchases and journals move no money through the bank, so they are not bank
   // reconciliation lines. (A bank LEDGER, by contrast, only ever lists bank movements, so nothing is dropped from it.)
   const dayBook = tallyLayout && rows.slice(0, map.headerRow).some((r) => /\bday ?book\b/i.test(r.join(" ")));
+  /** Tally's own marker for a voucher that does not post: "(Optional)", "*(Memorandum)*", "Cancelled" at the start of the voucher number or type. */
+  const SET_ASIDE_MARK = /^\s*\*?\(?\s*(optional|memo(randum)?|cancel(l)?ed)\s*\)?\*?(\s|$)/i;
   const NON_BANK_VCH = /^(sales|sale|purchase|journal|credit note|debit note|memorandum|stock journal|rejections? (in|out))\b/i;
   const out: ExtractedRow[] = [];
   // A Day Book lists each voucher's ledger legs on the lines under its date: the party, any charges, and the bank account. The
@@ -346,8 +348,11 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       if (d > 0 || c > 0) voucher.legs.push({ ledger: rawDescription, debit: d, credit: c });
     }
     // N3: lines under a voucher that is not a bank movement (a sale, a journal) belong to that voucher, not to the bank line above it.
-    if (dayBook && (date || vchTypeCell)) skippingVoucher = NON_BANK_VCH.test(vchTypeCell);
-    if (dayBook && NON_BANK_VCH.test(vchTypeCell)) continue;
+    // A voucher Tally marks Optional, Memorandum or Cancelled ("(Optional) 4" in the Vch No. column) is not posted to any ledger: it is never a
+    // book entry for reconciliation, whatever its amount (D-066). Its lines are skipped with it.
+    const setAside = dayBook && (SET_ASIDE_MARK.test(vchNoCell >= 0 ? cell(row, vchNoCell) : "") || SET_ASIDE_MARK.test(vchTypeCell));
+    if (dayBook && (date || vchTypeCell)) skippingVoucher = NON_BANK_VCH.test(vchTypeCell) || setAside;
+    if (dayBook && (NON_BANK_VCH.test(vchTypeCell) || setAside)) continue;
     let signed = round2(
       normaliseAmount(
         cell(row, map.amount),
@@ -385,6 +390,31 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
         prev.raw_text = `${prev.raw_text} | ${text}`;
       }
       continue;
+    }
+    // A dated line whose amount cell holds words ("abc", "n/a") is a line the reader could not price: it goes to review with that reason,
+    // never silently dropped, and the statement is never called complete without it (D-039, D-041). A blank, a dash or a zero is a real nil.
+    if (signed === 0 && date && !dayBook) {
+      const unreadable = [cell(row, map.amount), cell(row, map.debit), cell(row, map.credit)]
+        .map((c) => c.trim())
+        .find((c) => c && !/\d/.test(c) && !/^[-–—.\s]*$/.test(c));
+      if (unreadable) {
+        out.push({
+          row_index: r,
+          raw_text: rawText,
+          date,
+          amount: null,
+          direction: null,
+          description,
+          counterparty: null,
+          reference: cell(row, map.reference) || null,
+          category: null,
+          currency: "INR",
+          balance: null,
+          parse_confidence: 0.2,
+          parse_issues: [`Amount "${unreadable.slice(0, 40)}" could not be read`],
+        });
+        continue;
+      }
     }
     if (signed === 0) continue; // balance-only or blank amount line
     if (

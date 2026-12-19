@@ -298,6 +298,8 @@ export async function workbench(db: Db, ctx: FirmContext, businessId: string, do
     groups: CREATABLE_GROUPS,
     ledgerRequests: await (await import("./tallyLedgerRequests.server")).openLedgerRequests(db, ctx, co.id),
     canCreateLedgers: versionAtLeast((con?.agent_version as string | null) ?? null, "1.5.0"),
+    // Whether Tally and the statement agree on the bank balance for the dates just posted. Read only.
+    balanceChecks: await (await import("./tallyBalance.server")).latestBalanceChecks(db, ctx.firmId, co.id),
     // The reconciliation as a person reads it: statement beside Tally, tagged, with debit and credit apart.
     view: await (async () => {
       const { data: allPosts } = await db.from("ca_tally_postings").select("txn_id, status").eq("ca_firm_id", ctx.firmId).eq("business_id", businessId).in("status", ["queued", "sent", "posted", "manual"]);
@@ -772,6 +774,9 @@ export async function reportResult(
     await recordSyncEvent(db, { ...base, event: "posted", detail: decision.why });
     // Read it back: ask the connector for a fresh Day Book at its next check-in, so Recon sees the new voucher and matches it.
     await db.from("ca_tally_connectors").update({ sync_requested_at: now }).eq("id", c.id);
+    // And ask for the bank ledger's balance on that date, to compare with the statement. Read only; never blocks or changes the posting.
+    { const { data: done } = await db.from("ca_tally_postings").select("ca_firm_id, business_id, company_id, txn_id, bank_ledger, txn_date").eq("id", id).maybeSingle();
+      if (done) await (await import("./tallyBalance.server")).requestBalanceCheck(db, done as never); }
     return { status: "posted" };
   }
   if (decision.kind === "requeue") {
@@ -939,6 +944,9 @@ export async function reportLookup(db: Db, c: ConnectorRow, id: string, input: {
     await db.from("ca_tally_postings").update({ status: "posted", posted_at: now, last_error: null, tally_reply: `[found by id] ${note}`.slice(0, 2000), dead_lettered_at: null, updated_at: now }).eq("id", id).eq("status", "failed");
     await recordSyncEvent(db, { ...base, event: "posted", detail: `Checked in Tally by its id: it is there and matches. ${note}`.trim() });
     await db.from("ca_tally_connectors").update({ sync_requested_at: now }).eq("id", c.id);
+    // And ask for the bank ledger's balance on that date, to compare with the statement. Read only; never blocks or changes the posting.
+    { const { data: done } = await db.from("ca_tally_postings").select("ca_firm_id, business_id, company_id, txn_id, bank_ledger, txn_date").eq("id", id).maybeSingle();
+      if (done) await (await import("./tallyBalance.server")).requestBalanceCheck(db, done as never); }
     return { status: "posted" };
   }
   if (lookup === "absent") {

@@ -7,6 +7,7 @@ const track = vi.fn();
 vi.mock("@/lib/analytics", () => ({ track: (...a: unknown[]) => track(...a) }));
 
 import LaunchPage from "../LaunchPage";
+import { CAPABILITIES } from "../LaunchCapabilities";
 import { CALENDLY_URL } from "@/components/site/cta";
 import { LAUNCH_CODE, captureLaunchCode, clearLaunchCode, getLaunchCode } from "@/lib/launchCode";
 import { PLAN_ORDER, PLANS } from "@/lib/practice/billing/plans";
@@ -41,6 +42,8 @@ describe("launch page: positioning and copy", () => {
       "Works with the tools your firm and your clients already use.",
       "Four agents run the month",
       "Ten WhatsApp messages to get one bank statement.",
+      "More than a bank match. The whole month-end, checked.",
+      "Posting to Tally, with a person on every entry.",
       "Your name is on the report. So you stay in control.",
       "A month at a CA firm",
       "Priced per active client",
@@ -73,11 +76,22 @@ describe("launch page: positioning and copy", () => {
     expect(t).toContain("If FynHelp saves your team about 9 hours a month, the Firm plan pays for itself.");
   });
 
-  it("answers the new questions, without claiming GST reconciliation is live", () => {
+  it("answers the new questions, says GST reconciliation is live and checks only, and keeps the roadmap honest", () => {
     const t = text(render(<LaunchPage />).container);
-    for (const q of ["Does FynHelp file returns?", "Does it change anything in Tally?", "Do my clients need to install an app?", "What’s coming next?"]) expect(t).toContain(q);
+    for (const q of ["Does FynHelp file returns?", "Does it change anything in Tally?", "Do my clients need to install an app?", "What GST work does it do?", "What’s coming next?"]) expect(t).toContain(q);
     expect(t).toContain("Matching is rule-based");
-    expect(t).toContain("GST reconciliation against GSTR-2B is next on our roadmap.");
+    expect(t).toContain("It checks only. Your firm files.");
+    expect(t).not.toContain("GST reconciliation against GSTR-2B is next on our roadmap.");
+    expect(t).toContain("loan interest and principal reconciliation, are next on our roadmap");
+  });
+
+  it("shows every capability card, with its chips, and the details strip", () => {
+    const { container } = render(<LaunchPage />);
+    const t = text(container);
+    const section = container.querySelector("#capabilities");
+    expect(section?.querySelectorAll(".caps .card")).toHaveLength(CAPABILITIES.length);
+    for (const tag of ["Chaser", "Extract", "Recon", "GST", "Returns", "Year-end", "Tally", "Close"]) expect(CAPABILITIES.map((c) => c.tag)).toContain(tag);
+    for (const s of ["GSTR-2B against your purchase register.", "It never says Passed.", "Post to Tally, one approved entry at a time.", "Evidence pack", "Unlimited users", "Archived clients restored for 14 days"]) expect(t).toContain(s);
   });
 });
 
@@ -108,7 +122,7 @@ describe("launch page: rules", () => {
 
   it("uses only the marketing site’s colours in the page source", () => {
     const allowed = new Set(["#F2EEE7", "#EBE6DD", "#FFFDF9", "#171208", "#0E0B06", "#A93838", "#5C1216", "#E2673F", "#8B6914", "#1F5A46", "#F7F1E6", "#000"].map((x) => x.toLowerCase()));
-    for (const f of ["src/pages/launch/LaunchPage.tsx", "src/pages/launch/LaunchStory.tsx"]) {
+    for (const f of ["src/pages/launch/LaunchPage.tsx", "src/pages/launch/LaunchStory.tsx", "src/pages/launch/LaunchCapabilities.tsx", "src/pages/launch/LaunchPosting.tsx"]) {
       const src = readFileSync(f, "utf8");
       const hex = (src.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).map((x) => x.toLowerCase());
       expect(hex.filter((h) => !allowed.has(h)), f).toEqual([]);
@@ -163,6 +177,16 @@ describe("launch page: the offer and the analytics", () => {
     first.unmount();
     const again = render(<LaunchPage />);
     expect(again.container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it("shows the posting steps and a readable posting log, and says only a person approves", () => {
+    const { container } = render(<LaunchPage />);
+    const t = text(container);
+    for (const s of ["Suggest", "Approve", "Write", "Read back", "Balance"]) expect(t).toContain(s);
+    expect(t).toContain("FynHelp never creates a ledger.");
+    expect(t).toContain("Nothing is written to your books without an approval.");
+    const log = container.querySelector('[role="log"][aria-label="What the posting agent did"]');
+    expect(log?.textContent).toContain("Bank Charges");
   });
 
   it("keeps a readable log of what the agents did, with no repeated lines", () => {

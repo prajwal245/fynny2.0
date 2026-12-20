@@ -7,7 +7,7 @@ const track = vi.fn();
 vi.mock("@/lib/analytics", () => ({ track: (...a: unknown[]) => track(...a) }));
 
 import LaunchPage from "../LaunchPage";
-import { WORKBENCH_AGENTS } from "../LaunchWorkbench";
+import { BENTO_AGENTS, CORE, MORE } from "../LaunchBento";
 import { CALENDLY_URL } from "@/components/site/cta";
 import { LAUNCH_CODE, captureLaunchCode, clearLaunchCode, getLaunchCode } from "@/lib/launchCode";
 import { PLAN_ORDER, PLANS } from "@/lib/practice/billing/plans";
@@ -42,7 +42,7 @@ describe("launch page: positioning and copy", () => {
       "Works with the tools your firm and your clients already use.",
       "Four agents run the month",
       "Ten WhatsApp messages to get one bank statement.",
-      "Seven agents. One close. You make every decision.",
+      "Run the whole close from one place",
       "Your name is on the report. So you stay in control.",
       "A month at a CA firm",
       "Priced per active client",
@@ -84,22 +84,13 @@ describe("launch page: positioning and copy", () => {
     expect(t).toContain("loan interest and principal reconciliation, are next on our roadmap");
   });
 
-  it("shows the agent team as product screens, and lets a visitor pick each agent", () => {
+  it("shows the agent team as a bento of product screens and a grid of the rest of the close", () => {
     const { container } = render(<LaunchPage />);
-    const tabs = [...container.querySelectorAll('#agents [role="tab"]')];
-    expect(tabs.map((t) => t.querySelector(".n")?.textContent)).toEqual(WORKBENCH_AGENTS);
-    expect(WORKBENCH_AGENTS).toEqual(["Chaser", "Extract", "Recon", "GST", "Year-end", "Posting", "Narrate"]);
-    const panel = () => container.querySelector("#wb-panel")?.textContent ?? "";
-    expect(panel()).toContain("Kapoor & Sons");
-    expect(panel()).toContain("You set when and how often it follows up.");
-    const expectations: [string, string][] = [["Extract", "Held for review"], ["Recon", "409"], ["GST", "Credit at risk"], ["Year-end", "It never says Passed."], ["Posting", "Approve"], ["Narrate", "Net operating result"]];
-    for (const [name, s] of expectations) {
-      fireEvent.click(tabs.find((t) => t.querySelector(".n")?.textContent === name)!);
-      expect(panel()).toContain(s);
-    }
-    expect(container.querySelector('#agents [role="tab"][aria-selected="true"]')?.textContent).toContain("Narrate");
-    expect(text(container)).toContain("Agents prepare");
-    expect(text(container)).toContain("The partner signs");
+    const t = text(container);
+    expect(BENTO_AGENTS).toEqual(["Chaser", "GST", "Recon", "Posting"]);
+    expect(container.querySelectorAll("#agents .bn")).toHaveLength(CORE.length);
+    expect(container.querySelectorAll("#agents .mn")).toHaveLength(MORE.length);
+    for (const s of ["Collect documents without chasing", "Know your credit position before the portal does", "409", "Update Tally, one approved entry at a time", "Waiting for approval", "You approve every entry. Writing is off until you turn it on", "Year-end review", "It never says Passed.".replace("It never says Passed.", "never says Passed"), "Period lock", "Evidence pack", "Unlimited users", "Agents prepare", "The partner signs"]) expect(t).toContain(s);
   });
 
   it("keeps a readable log of what the agents did, with no repeated lines", () => {

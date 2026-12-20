@@ -11,8 +11,7 @@ import { track } from "@/lib/analytics";
 import { C, ON_PRIMARY } from "@/lib/sitePalette";
 import FynLogo from "@/components/FynLogo";
 import { css } from "./css";
-import { Capabilities, CAP_STYLES } from "./LaunchCapabilities";
-import { PostingFlow, POST_STYLES } from "./LaunchPosting";
+import { Workbench, WB_STYLES } from "./LaunchWorkbench";
 import { AgentFlow, Head, Integrations, MonthStory, PainValue, STORY_STYLES } from "./LaunchStory";
 
 /* ── Constants. An element whose value is empty or "TODO" is not shown. ── */
@@ -187,7 +186,7 @@ export default function LaunchPage() {
 
   return (
     <div className="lp">
-      <style>{STYLES + STORY_STYLES + CAP_STYLES + POST_STYLES}</style>
+      <style>{STYLES + STORY_STYLES + WB_STYLES}</style>
 
       <AnnouncementBar />
 
@@ -200,7 +199,7 @@ export default function LaunchPage() {
               <FynLogo variant="dark" size="md" />
             </a>
             <div style={css("display:flex;align-items:center;gap:20px")}>
-              <a href="#capabilities" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>What it does</a>
+              <a href="#agents" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>The agents</a>
               <a href="#pricing" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>Pricing</a>
               <a href="#faq" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>FAQ</a>
               <StartButton where="hero">Start free</StartButton>
@@ -226,10 +225,7 @@ export default function LaunchPage() {
       <PainValue />
 
       {/* EVERYTHING IT DOES */}
-      <Capabilities />
-
-      {/* AGENTIC POSTING */}
-      <PostingFlow />
+      <Workbench />
 
       {/* CONTROL AND TRUST */}
       <section id="trust" style={css("padding:72px 0")}>
@@ -327,7 +323,7 @@ export default function LaunchPage() {
               <p style={css("margin:0;font-size:14px;line-height:1.6")}>Month-end close software for CA firms. Bengaluru, India.</p>
             </div>
             {[
-              ["Product", [["#how-it-works", "How it works"], ["#capabilities", "What it does"], ["#pricing", "Pricing"], ["/security", "Security"]]],
+              ["Product", [["#how-it-works", "How it works"], ["#agents", "The agents"], ["#pricing", "Pricing"], ["/security", "Security"]]],
               ["Company", [["/about", "About"], ["/blog", "Blog"], ["/contact", "Contact"]]],
               ["Talk to us", [["mailto:support@fynhelp.com", "support@fynhelp.com"]]],
             ].map(([h, links]) => (

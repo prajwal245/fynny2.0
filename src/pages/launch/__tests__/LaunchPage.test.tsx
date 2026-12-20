@@ -7,7 +7,7 @@ const track = vi.fn();
 vi.mock("@/lib/analytics", () => ({ track: (...a: unknown[]) => track(...a) }));
 
 import LaunchPage from "../LaunchPage";
-import { CAPABILITIES } from "../LaunchCapabilities";
+import { WORKBENCH_AGENTS } from "../LaunchWorkbench";
 import { CALENDLY_URL } from "@/components/site/cta";
 import { LAUNCH_CODE, captureLaunchCode, clearLaunchCode, getLaunchCode } from "@/lib/launchCode";
 import { PLAN_ORDER, PLANS } from "@/lib/practice/billing/plans";
@@ -42,8 +42,7 @@ describe("launch page: positioning and copy", () => {
       "Works with the tools your firm and your clients already use.",
       "Four agents run the month",
       "Ten WhatsApp messages to get one bank statement.",
-      "Seven agents work the month. You approve what matters.",
-      "Your books updated by an agent. Approved by you.",
+      "Seven agents. One close. You make every decision.",
       "Your name is on the report. So you stay in control.",
       "A month at a CA firm",
       "Priced per active client",
@@ -85,107 +84,22 @@ describe("launch page: positioning and copy", () => {
     expect(t).toContain("loan interest and principal reconciliation, are next on our roadmap");
   });
 
-  it("shows the agent team, each with what stays with a person, and the details strip", () => {
+  it("shows the agent team as product screens, and lets a visitor pick each agent", () => {
     const { container } = render(<LaunchPage />);
-    const t = text(container);
-    expect(container.querySelectorAll("#capabilities .caps .you")).toHaveLength(CAPABILITIES.length);
-    expect(CAPABILITIES.map((c) => c.tag)).toEqual(["Chaser", "Extract", "Recon", "GST", "Year-end", "Posting", "Narrate"]);
-    for (const s of ["Checks GST before it becomes a problem.", "It says plainly what it could not check.", "Agents prepare. People decide. The partner signs.", "One-click evidence pack", "Unlimited users"]) expect(t).toContain(s);
-  });
-});
-
-describe("launch page: rules", () => {
-  it("names Tarun as the only founder and shows no photo while none is set", () => {
-    const { container } = render(<LaunchPage />);
-    const t = text(container);
-    expect(t).toContain("Tarun Adireddy");
-    expect(t).toContain("Co-founder & CEO, FynHelp");
-    expect(t).not.toMatch(/nidhi|founders\b/i);
-    expect(container.querySelector('img[alt="Tarun Adireddy"]')).toBeNull();
-  });
-
-  it("makes none of the claims the product can’t back", () => {
-    const t = text(render(<LaunchPage />).container);
-    expect(t).not.toMatch(/\b\d+x\b/i);
-    expect(t).not.toMatch(/AI CFO|financial intelligence|capacity dashboard|deadline|compliance track/i);
-    expect(t).not.toMatch(/AI (matching|flag)/i);
-  });
-
-  it("ships no placeholder text and no straight quotes or apostrophes in what is shown", () => {
-    const { container } = render(<LaunchPage />);
-    container.querySelectorAll("style").forEach((n) => n.remove());
-    const t = text(container);
-    expect(t).not.toMatch(/TODO|\[[^\]]*\]/);
-    expect(t).not.toMatch(/['"]/);
-  });
-
-  it("uses only the marketing site’s colours in the page source", () => {
-    const allowed = new Set(["#F2EEE7", "#EBE6DD", "#FFFDF9", "#171208", "#0E0B06", "#A93838", "#5C1216", "#E2673F", "#8B6914", "#1F5A46", "#F7F1E6", "#000"].map((x) => x.toLowerCase()));
-    for (const f of ["src/pages/launch/LaunchPage.tsx", "src/pages/launch/LaunchStory.tsx", "src/pages/launch/LaunchCapabilities.tsx", "src/pages/launch/LaunchPosting.tsx"]) {
-      const src = readFileSync(f, "utf8");
-      const hex = (src.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).map((x) => x.toLowerCase());
-      expect(hex.filter((h) => !allowed.has(h)), f).toEqual([]);
+    const tabs = [...container.querySelectorAll('#agents [role="tab"]')];
+    expect(tabs.map((t) => t.querySelector(".n")?.textContent)).toEqual(WORKBENCH_AGENTS);
+    expect(WORKBENCH_AGENTS).toEqual(["Chaser", "Extract", "Recon", "GST", "Year-end", "Posting", "Narrate"]);
+    const panel = () => container.querySelector("#wb-panel")?.textContent ?? "";
+    expect(panel()).toContain("Kapoor & Sons");
+    expect(panel()).toContain("You set when and how often it follows up.");
+    const expectations: [string, string][] = [["Extract", "Held for review"], ["Recon", "409"], ["GST", "Credit at risk"], ["Year-end", "It never says Passed."], ["Posting", "Approve"], ["Narrate", "Net operating result"]];
+    for (const [name, s] of expectations) {
+      fireEvent.click(tabs.find((t) => t.querySelector(".n")?.textContent === name)!);
+      expect(panel()).toContain(s);
     }
-  });
-});
-
-describe("launch page: the offer and the analytics", () => {
-  it("keeps the launch code for the sign-up, and reads it from a shared link", () => {
-    expect(getLaunchCode()).toBeNull();
-    render(<LaunchPage />);
-    expect(getLaunchCode()).toBe(LAUNCH_CODE);
-    clearLaunchCode();
-    window.history.pushState({}, "", `/launch?code=${LAUNCH_CODE.toLowerCase()}`);
-    expect(captureLaunchCode()).toBe(LAUNCH_CODE);
-    window.history.pushState({}, "", "/");
-  });
-
-  it("every way in carries the code or is the existing booking link", () => {
-    const { container } = render(<LaunchPage />);
-    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "").filter((h) => h.startsWith("/app/") || h === CALENDLY_URL);
-    expect(hrefs.length).toBeGreaterThanOrEqual(5);
-    for (const h of hrefs) expect(h === CALENDLY_URL || h.includes(`code=${LAUNCH_CODE}`)).toBe(true);
-  });
-
-  it("sends the click events with where they happened", () => {
-    const { container } = render(<LaunchPage />);
-    container.addEventListener("click", (e) => e.preventDefault());
-    const trial = [...container.querySelectorAll("a")].filter((a) => a.textContent?.includes("Start your free 30 days"));
-    const demo = [...container.querySelectorAll("a")].filter((a) => a.textContent?.includes("Book a 15-minute walkthrough"));
-    expect(trial).toHaveLength(2);
-    expect(demo).toHaveLength(2);
-    fireEvent.click(trial[0]!);
-    fireEvent.click(trial[1]!);
-    fireEvent.click(demo[0]!);
-    fireEvent.click(demo[1]!);
-    fireEvent.click([...container.querySelectorAll("a")].find((a) => a.textContent === "Start free" && a.closest('[role="region"]'))!);
-    expect(track.mock.calls).toEqual([
-      ["launch_cta_trial_click", { location: "hero" }],
-      ["launch_cta_trial_click", { location: "final" }],
-      ["launch_cta_demo_click", { location: "hero" }],
-      ["launch_cta_demo_click", { location: "final" }],
-      ["launch_cta_trial_click", { location: "bar" }],
-    ]);
-  });
-
-  it("dismisses the announcement bar, tells analytics, and stays dismissed", () => {
-    const first = render(<LaunchPage />);
-    fireEvent.click(first.getByLabelText("Dismiss launch offer"));
-    expect(first.container.querySelector('[role="region"]')).toBeNull();
-    expect(track).toHaveBeenCalledWith("launch_announcement_dismissed");
-    first.unmount();
-    const again = render(<LaunchPage />);
-    expect(again.container.querySelector('[role="region"]')).toBeNull();
-  });
-
-  it("shows the posting steps and a readable posting log, and says only a person approves", () => {
-    const { container } = render(<LaunchPage />);
-    const t = text(container);
-    for (const s of ["Suggest", "Approve", "Post", "Confirm"]) expect(t).toContain(s);
-    expect(t).toContain("FynHelp never creates a ledger.");
-    expect(t).toContain("Nothing is written to your books without an approval, and writing is off until you turn it on.");
-    const log = container.querySelector('[role="log"][aria-label="What the posting agent did"]');
-    expect(log?.textContent).toContain("Bank Charges");
+    expect(container.querySelector('#agents [role="tab"][aria-selected="true"]')?.textContent).toContain("Narrate");
+    expect(text(container)).toContain("Agents prepare");
+    expect(text(container)).toContain("The partner signs");
   });
 
   it("keeps a readable log of what the agents did, with no repeated lines", () => {

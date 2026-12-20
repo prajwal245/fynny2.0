@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, BellRing, ClipboardCheck, Download, FileCheck2, FileDown, GitCompareArrows, Lock, MessageSquareText, Receipt, ScrollText, Send, UserCheck, Users } from "lucide-react";
+import { ArrowUpRight, BellRing, FileCheck2, GitCompareArrows, Send, UserCheck } from "lucide-react";
 import { css } from "./css";
 import { C } from "@/lib/sitePalette";
 import { Em, Head } from "./LaunchStory";
@@ -116,19 +116,6 @@ export const CORE: Core[] = [
   },
 ];
 
-type More = { icon: ReactNode; title: string; body: string };
-export const MORE: More[] = [
-  { icon: <FileCheck2 size={16} />, title: "Statement proof", body: "Every statement is tied to the bank’s own totals. One that does not tie is held for a person." },
-  { icon: <MessageSquareText size={16} />, title: "MIS drafts", body: "Every figure opens to the bank and book lines behind it, ready for the partner to sign." },
-  { icon: <ClipboardCheck size={16} />, title: "Year-end review", body: "Checks from the files already uploaded. A check missing its file says so, and never says Passed." },
-  { icon: <ScrollText size={16} />, title: "Return checks", body: "GSTR-1 and GSTR-3B against your books, month by month, with each difference as a figure." },
-  { icon: <UserCheck size={16} />, title: "Owners and review", body: "Every exception has an owner, a note and a history, with senior review when you want it." },
-  { icon: <Lock size={16} />, title: "Period lock", body: "A closed month never changes silently. If a document changes, the lock says so." },
-  { icon: <FileDown size={16} />, title: "Evidence pack", body: "One click gives the month’s evidence as a PDF and a CSV for your file." },
-  { icon: <Users size={16} />, title: "Unlimited users", body: "Your whole team works in the same close, at one price per active client." },
-  { icon: <Download size={16} />, title: "Your data, yours", body: "Export everything whenever you want. Archived clients can be restored for 14 days." },
-];
-
 const TRIO: [string, string, string][] = [
   ["01", "Agents prepare", "They collect, read, match, check and draft, so your team starts from a short list instead of a blank sheet."],
   ["02", "People decide", "Every exception, every posting and every follow-up waits for a person. Nothing is sent, posted or filed without one."],
@@ -154,17 +141,11 @@ export const BENTO_STYLES = `
 .ls .bn-tag { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:500; color:${C.maroonDeep}; }
 .ls .bn-tag::before { content:""; width:6px; height:6px; border-radius:99px; background:${C.coral}; }
 .ls .bn-more { display:inline-flex; align-items:center; gap:6px; margin-top:auto; padding-top:16px; font-size:14px; font-weight:500; color:${C.ink}; }
-.ls .mini { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; }
-@media (max-width:960px){ .ls .mini { grid-template-columns:repeat(2, minmax(0,1fr)); } }
-@media (max-width:560px){ .ls .mini { grid-template-columns:minmax(0,1fr); } }
-.ls .mn { background:${C.card}; border-radius:20px; padding:20px; box-shadow:0 1px 0 ${C.line}; transition:transform .45s cubic-bezier(.16,1,.3,1), box-shadow .3s ease; }
-.ls .mn:hover { transform:translateY(-3px); box-shadow:0 1px 0 ${C.line}, 0 26px 44px -34px rgba(23,18,8,.5); }
-.ls .mn .ic { width:36px; height:36px; border-radius:99px; background:${C.coral}; color:${C.ink}; display:grid; place-items:center; }
 .ls .trio { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); border-top:1px solid ${C.line}; margin-top:64px; }
 @media (max-width:760px){ .ls .trio { grid-template-columns:minmax(0,1fr); } }
 .ls .trio > div { padding:28px 28px 0 0; } .ls .trio > div + div { padding-left:28px; border-left:1px solid ${C.line}; }
 @media (max-width:760px){ .ls .trio > div + div { padding-left:0; border-left:0; border-top:1px solid ${C.line}; margin-top:24px; } }
-@media (prefers-reduced-motion: reduce) { .ls .bn, .ls .mn { transition:none; } }
+@media (prefers-reduced-motion: reduce) { .ls .bn { transition:none; } }
 `;
 
 const fade = (i: number) => ({ initial: { opacity: 0, y: 18 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-60px" }, transition: { duration: 0.5, delay: (i % 3) * 0.07 } });
@@ -188,18 +169,6 @@ export function Bento() {
           ))}
         </div>
         <p style={css(`margin:14px 0 0;font-size:12.5px;color:${C.muted};text-align:center`)}>Example screens. Names and figures are illustrative.</p>
-
-        <div style={{ height: 88 }} />
-        <Head kicker="Everything else in the close" title={<>What a partner needs <Em>to sign with confidence</Em></>} />
-        <div className="mini">
-          {MORE.map((m, i) => (
-            <motion.div key={m.title} className="mn" {...fade(i)}>
-              <div className="ic">{m.icon}</div>
-              <h3 style={css("margin:16px 0 6px;font-size:16px;font-weight:500")}>{m.title}</h3>
-              <p style={css(`margin:0;font-size:14px;line-height:1.55;color:${C.body}`)}>{m.body}</p>
-            </motion.div>
-          ))}
-        </div>
 
         <div className="trio">
           {TRIO.map(([n, h, t]) => (

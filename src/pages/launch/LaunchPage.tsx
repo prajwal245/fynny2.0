@@ -21,8 +21,6 @@ const CODE: string = LAUNCH_CODE;
 const DEMO_URL: string = CALENDLY_URL;
 /** Sign-up, with the launch code carried in the address so nothing is typed. */
 const TRIAL_URL = `/app/onboarding?mode=signup&code=${CODE}`;
-/** A photo for the founder note. Empty: the note is shown without one. */
-const TARUN_PHOTO: string = "";
 const ready = (v: string) => v !== "" && v !== "TODO";
 
 const FONT = "var(--font-geist-sans), 'Geist', ui-sans-serif, system-ui, sans-serif";
@@ -285,20 +283,6 @@ export default function LaunchPage() {
             })}
           </div>
           <p style={css(`text-align:center;margin:24px 0 0;font-size:14px;color:${C.body}`)}>Prices exclude {GST_PERCENT}% GST. First 100 firms: {LAUNCH_DAYS} days free with code {CODE}.</p>
-        </div>
-      </section>
-
-      {/* FOUNDER NOTE */}
-      <section style={css("padding:0 0 88px")}>
-        <div className="wrap">
-          <figure style={css(`margin:0 auto;max-width:820px;background:${C.pageAlt};border-radius:24px;padding:clamp(24px, 4vw, 48px);display:flex;flex-direction:column;gap:20px`)}>
-            <Pill>A note from the founder</Pill>
-            <blockquote style={css("margin:0;font-size:clamp(16px, 1.8vw, 19px);line-height:1.6;letter-spacing:-0.005em")}>“Before FynHelp, I ran Dark Capital, a corporate gifting business. One reason it closed was simple: our books were always late, and we never had a clear view of our numbers. CA firms are the people who keep India’s small businesses on track, and they’re doing it with WhatsApp, Excel and late nights. We built FynHelp so your month-end runs itself, and you get your time back for the work only you can do.”</blockquote>
-            <figcaption style={css("display:flex;align-items:center;gap:12px")}>
-              {ready(TARUN_PHOTO) && <img src={TARUN_PHOTO} alt="Tarun Adireddy" width={48} height={48} style={css("width:48px;height:48px;border-radius:99px;object-fit:cover")} />}
-              <div style={css("font-size:15px;font-weight:500")}>Tarun Adireddy<span style={css(`font-weight:400;color:${C.body}`)}>, Co-founder &amp; CEO, FynHelp</span></div>
-            </figcaption>
-          </figure>
         </div>
       </section>
 

@@ -7,7 +7,7 @@ const track = vi.fn();
 vi.mock("@/lib/analytics", () => ({ track: (...a: unknown[]) => track(...a) }));
 
 import LaunchPage from "../LaunchPage";
-import { BENTO_AGENTS, CORE, MORE } from "../LaunchBento";
+import { BENTO_AGENTS, CORE } from "../LaunchBento";
 import { CALENDLY_URL } from "@/components/site/cta";
 import { LAUNCH_CODE, captureLaunchCode, clearLaunchCode, getLaunchCode } from "@/lib/launchCode";
 import { PLAN_ORDER, PLANS } from "@/lib/practice/billing/plans";
@@ -46,7 +46,6 @@ describe("launch page: positioning and copy", () => {
       "Your name is on the report. So you stay in control.",
       "A month at a CA firm",
       "Priced per active client",
-      "Before FynHelp, I ran Dark Capital",
       "Straight answers.",
       "Close this month faster.",
     ].map((s) => t.indexOf(s));
@@ -84,13 +83,13 @@ describe("launch page: positioning and copy", () => {
     expect(t).toContain("loan interest and principal reconciliation, are next on our roadmap");
   });
 
-  it("shows the agent team as a bento of product screens and a grid of the rest of the close", () => {
+  it("shows the agent team as a bento of product screens", () => {
     const { container } = render(<LaunchPage />);
     const t = text(container);
     expect(BENTO_AGENTS).toEqual(["Chaser", "GST", "Recon", "Posting"]);
     expect(container.querySelectorAll("#agents .bn")).toHaveLength(CORE.length);
-    expect(container.querySelectorAll("#agents .mn")).toHaveLength(MORE.length);
-    for (const s of ["Collect documents without chasing", "Know your credit position before the portal does", "409", "Update Tally, one approved entry at a time", "Waiting for approval", "You approve every entry. Writing is off until you turn it on", "Year-end review", "It never says Passed.".replace("It never says Passed.", "never says Passed"), "Period lock", "Evidence pack", "Unlimited users", "Agents prepare", "The partner signs"]) expect(t).toContain(s);
+    expect(t).not.toContain("What a partner needs");
+    for (const s of ["Collect documents without chasing", "Know your credit position before the portal does", "409", "Update Tally, one approved entry at a time", "Waiting for approval", "You approve every entry. Writing is off until you turn it on", "Agents prepare", "The partner signs"]) expect(t).toContain(s);
   });
 
   it("keeps a readable log of what the agents did, with no repeated lines", () => {

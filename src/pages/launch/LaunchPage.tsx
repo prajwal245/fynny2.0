@@ -11,6 +11,7 @@ import { track } from "@/lib/analytics";
 import { C, ON_PRIMARY } from "@/lib/sitePalette";
 import FynLogo from "@/components/FynLogo";
 import { css } from "./css";
+import { Workbench, WB_STYLES } from "./LaunchWorkbench";
 import { AgentFlow, Head, Integrations, MonthStory, PainValue, STORY_STYLES } from "./LaunchStory";
 
 /* ── Constants. An element whose value is empty or "TODO" is not shown. ── */
@@ -126,13 +127,16 @@ const FAQS: [string, ReactNode][] = [
   ["How does the launch offer work?", `The first 100 CA firms get ${LAUNCH_DAYS} days free on any plan. Use code ${CODE}. Sign up from this page and it is applied for you. The ${LAUNCH_DAYS} days count from your first upload.`],
   ["What happens after 30 days?", "Choose a plan and continue, or simply stop. We remind you before the trial ends, and your data stays readable and exportable for 30 days after it."],
   ["You’re new. What if something goes wrong?", "Fair question. Early firms get direct access to Tarun, our founder, and a named person to call. Your data stays yours: you can export it any time."],
-  ["What’s coming next?", "GST reconciliation against GSTR-2B is next on our roadmap."],
+  ["What GST work does it do?", "It reconciles GSTR-2B against your purchase register, checks your returns against your books, shows where credit is at risk and drafts the supplier follow-ups. It checks only. Your firm files."],
+  ["What’s coming next?", "Bill-by-bill ageing from Tally’s bill allocations, and loan interest and principal reconciliation, are next on our roadmap."],
 ];
 
 const CONTROL = [
   "Nothing reaches a client until you approve it, unless you switch on automatic sending.",
   "Every number traces to a source document.",
   "Clients can stop reminders anytime, and opt-outs are always respected.",
+  "A check that cannot run says which file it needs. It never shows a partial answer as complete.",
+  "Nothing is written to Tally unless you switch writing on, and then only an entry a partner approved.",
   "Export all your firm’s data whenever you want.",
   "FynHelp prepares the work. Your firm reviews and files.",
 ];
@@ -182,7 +186,7 @@ export default function LaunchPage() {
 
   return (
     <div className="lp">
-      <style>{STYLES + STORY_STYLES}</style>
+      <style>{STYLES + STORY_STYLES + WB_STYLES}</style>
 
       <AnnouncementBar />
 
@@ -195,6 +199,7 @@ export default function LaunchPage() {
               <FynLogo variant="dark" size="md" />
             </a>
             <div style={css("display:flex;align-items:center;gap:20px")}>
+              <a href="#agents" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>The agents</a>
               <a href="#pricing" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>Pricing</a>
               <a href="#faq" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>FAQ</a>
               <StartButton where="hero">Start free</StartButton>
@@ -203,7 +208,7 @@ export default function LaunchPage() {
 
           <div className="rise" style={css("text-align:center;padding:56px 0 64px;display:flex;flex-direction:column;align-items:center;gap:22px")}>
             <h1 style={css("margin:0;font-weight:500;font-size:clamp(32px, 5vw, 48px);line-height:1.1;letter-spacing:-0.03em;max-width:820px")}>Your month-end close, run by agents. Signed by you.</h1>
-            <p style={css(`margin:0;font-size:clamp(15px, 1.6vw, 18px);line-height:1.6;color:${C.body};max-width:700px`)}>FynHelp chases your clients on WhatsApp, reads their documents, reconciles bank to Tally or Zoho, and drafts the MIS, with every figure traced to its source. Your team reviews the exceptions. The partner signs.</p>
+            <p style={css(`margin:0;font-size:clamp(15px, 1.6vw, 18px);line-height:1.6;color:${C.body};max-width:700px`)}>FynHelp chases your clients on WhatsApp, reads their documents, reconciles bank to Tally or Zoho, checks GST against your books, and drafts the MIS, with every figure traced to its source. Your team reviews the exceptions. The partner signs.</p>
             <CtaPair where="hero" />
             <p style={css(`margin:0;font-size:13px;color:${C.body}`)}>No migration. Nothing changes in your Tally. Your clients don’t install anything.</p>
           </div>
@@ -218,6 +223,9 @@ export default function LaunchPage() {
 
       {/* PAIN TO VALUE */}
       <PainValue />
+
+      {/* EVERYTHING IT DOES */}
+      <Workbench />
 
       {/* CONTROL AND TRUST */}
       <section id="trust" style={css("padding:72px 0")}>
@@ -315,7 +323,7 @@ export default function LaunchPage() {
               <p style={css("margin:0;font-size:14px;line-height:1.6")}>Month-end close software for CA firms. Bengaluru, India.</p>
             </div>
             {[
-              ["Product", [["#how-it-works", "How it works"], ["#pricing", "Pricing"], ["/security", "Security"]]],
+              ["Product", [["#how-it-works", "How it works"], ["#agents", "The agents"], ["#pricing", "Pricing"], ["/security", "Security"]]],
               ["Company", [["/about", "About"], ["/blog", "Blog"], ["/contact", "Contact"]]],
               ["Talk to us", [["mailto:support@fynhelp.com", "support@fynhelp.com"]]],
             ].map(([h, links]) => (

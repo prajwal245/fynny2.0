@@ -42,8 +42,8 @@ describe("launch page: positioning and copy", () => {
       "Works with the tools your firm and your clients already use.",
       "Four agents run the month",
       "Ten WhatsApp messages to get one bank statement.",
-      "More than a bank match. The whole month-end, checked.",
-      "Posting to Tally, with a person on every entry.",
+      "Seven agents work the month. You approve what matters.",
+      "Your books updated by an agent. Approved by you.",
       "Your name is on the report. So you stay in control.",
       "A month at a CA firm",
       "Priced per active client",
@@ -85,13 +85,12 @@ describe("launch page: positioning and copy", () => {
     expect(t).toContain("loan interest and principal reconciliation, are next on our roadmap");
   });
 
-  it("shows every capability card, with its chips, and the details strip", () => {
+  it("shows the agent team, each with what stays with a person, and the details strip", () => {
     const { container } = render(<LaunchPage />);
     const t = text(container);
-    const section = container.querySelector("#capabilities");
-    expect(section?.querySelectorAll(".caps .card")).toHaveLength(CAPABILITIES.length);
-    for (const tag of ["Chaser", "Extract", "Recon", "GST", "Returns", "Year-end", "Tally", "Close"]) expect(CAPABILITIES.map((c) => c.tag)).toContain(tag);
-    for (const s of ["GSTR-2B against your purchase register.", "It never says Passed.", "Post to Tally, one approved entry at a time.", "Evidence pack", "Unlimited users", "Archived clients restored for 14 days"]) expect(t).toContain(s);
+    expect(container.querySelectorAll("#capabilities .caps .you")).toHaveLength(CAPABILITIES.length);
+    expect(CAPABILITIES.map((c) => c.tag)).toEqual(["Chaser", "Extract", "Recon", "GST", "Year-end", "Posting", "Narrate"]);
+    for (const s of ["Checks GST before it becomes a problem.", "It says plainly what it could not check.", "Agents prepare. People decide. The partner signs.", "One-click evidence pack", "Unlimited users"]) expect(t).toContain(s);
   });
 });
 
@@ -182,9 +181,9 @@ describe("launch page: the offer and the analytics", () => {
   it("shows the posting steps and a readable posting log, and says only a person approves", () => {
     const { container } = render(<LaunchPage />);
     const t = text(container);
-    for (const s of ["Suggest", "Approve", "Write", "Read back", "Balance"]) expect(t).toContain(s);
+    for (const s of ["Suggest", "Approve", "Post", "Confirm"]) expect(t).toContain(s);
     expect(t).toContain("FynHelp never creates a ledger.");
-    expect(t).toContain("Nothing is written to your books without an approval.");
+    expect(t).toContain("Nothing is written to your books without an approval, and writing is off until you turn it on.");
     const log = container.querySelector('[role="log"][aria-label="What the posting agent did"]');
     expect(log?.textContent).toContain("Bank Charges");
   });

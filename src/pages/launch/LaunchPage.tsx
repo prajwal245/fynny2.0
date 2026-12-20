@@ -128,7 +128,7 @@ const FAQS: [string, ReactNode][] = [
   ["How does the launch offer work?", `The first 100 CA firms get ${LAUNCH_DAYS} days free on any plan. Use code ${CODE}. Sign up from this page and it is applied for you. The ${LAUNCH_DAYS} days count from your first upload.`],
   ["What happens after 30 days?", "Choose a plan and continue, or simply stop. We remind you before the trial ends, and your data stays readable and exportable for 30 days after it."],
   ["You’re new. What if something goes wrong?", "Fair question. Early firms get direct access to Tarun, our founder, and a named person to call. Your data stays yours: you can export it any time."],
-  ["What GST work does it do?", "It reconciles GSTR-2B against your purchase register, checks GSTR-1 and GSTR-3B against your books, and runs more than 30 checks on invoice registers. It tells you where credit is at risk and drafts the supplier follow-ups. It checks only. Your firm files."],
+  ["What GST work does it do?", "It reconciles GSTR-2B against your purchase register, checks your returns against your books, shows where credit is at risk and drafts the supplier follow-ups. It checks only. Your firm files."],
   ["What’s coming next?", "Bill-by-bill ageing from Tally’s bill allocations, and loan interest and principal reconciliation, are next on our roadmap."],
 ];
 

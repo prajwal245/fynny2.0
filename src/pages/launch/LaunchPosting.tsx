@@ -1,11 +1,11 @@
 /**
- * Posting to Tally, shown the way the agents section shows the close: five steps that play while on screen and a log that
+ * Posting to Tally in business terms, shown the way the agents section shows the close: four steps that play while on screen and a log that
  * reads on its own without motion. The entry is an example and the page says so. Every guard listed is enforced in code
  * (docs/TALLY_POSTING.md, docs/TALLY_AUTOMATION.md).
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
-import { BookCheck, Check, Lightbulb, PenLine, Scale, UserCheck } from "lucide-react";
+import { BookCheck, Check, Lightbulb, PenLine, UserCheck } from "lucide-react";
 import { css } from "./css";
 import { C, ON_PRIMARY } from "@/lib/sitePalette";
 import { Head } from "./LaunchStory";
@@ -13,24 +13,20 @@ import { Head } from "./LaunchStory";
 const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace";
 
 export const POST_STEPS: { name: string; icon: ReactNode; line: string; log: string }[] = [
-  { name: "Suggest", icon: <Lightbulb size={20} />, line: "Picks a ledger that already exists in Tally.", log: "HDFC line 14, ₹4,720 out, not in the books. Suggested ledger: Bank Charges, chosen the same way each time before." },
-  { name: "Approve", icon: <UserCheck size={20} />, line: "A partner or manager approves the entry.", log: "Meera approves it as a Payment. One entry is queued, with a fixed id." },
-  { name: "Write", icon: <PenLine size={20} />, line: "The connector on your Tally PC writes one voucher.", log: "Connector writes the voucher. A retry reuses the same id, so it cannot be doubled." },
-  { name: "Read back", icon: <BookCheck size={20} />, line: "Reads the voucher back from Tally.", log: "Type, date, ledgers and amount match what was approved. Marked In Tally." },
-  { name: "Balance", icon: <Scale size={20} />, line: "Compares the day’s balance with the statement.", log: "Tally’s closing balance for the day agrees with the statement’s running balance." },
+  { name: "Suggest", icon: <Lightbulb size={20} />, line: "Picks the right ledger from your own Tally.", log: "HDFC line 14, ₹4,720 out, not in the books. Suggested ledger: Bank Charges, as your team has chosen before." },
+  { name: "Approve", icon: <UserCheck size={20} />, line: "A partner or manager approves the entry.", log: "Meera approves it as a Payment." },
+  { name: "Post", icon: <PenLine size={20} />, line: "The entry goes into Tally.", log: "The entry is posted to your Tally company, once." },
+  { name: "Confirm", icon: <BookCheck size={20} />, line: "Checks it landed, and that balances agree.", log: "Confirmed in Tally. The day’s balance agrees with the statement." },
 ];
 
 const GUARDS = [
-  "Only ledgers that already exist. FynHelp never creates a ledger.",
-  "Never changes or deletes an entry that is already in Tally.",
-  "A reply from Tally is not taken as success until the voucher is read back.",
-  "If the result is unclear, the entry is held for a person, not retried blindly.",
-  "A date outside the company’s financial year is stopped. A signed-off month needs a partner and a reason.",
-  "Writing is off until you switch it on. Automatic approval of repeat entries is off by default, capped, and can be cancelled in an undo window.",
+  "Only your own ledgers. FynHelp never creates a ledger.",
+  "Nothing is written to your books without an approval, and writing is off until you turn it on.",
+  "Every entry is confirmed in Tally, or held for you. Existing entries are never changed.",
 ];
 
 export const POST_STYLES = `
-.ls .pflow { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; }
+.ls .pflow { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
 @media (max-width:1020px){ .ls .pflow { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 @media (max-width:420px){ .ls .pflow { grid-template-columns:minmax(0,1fr); } }
 .ls .pgrid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; margin-top:20px; }
@@ -61,12 +57,12 @@ export function PostingFlow() {
     return () => clearInterval(t);
   }, [seen, reduce]);
   const shown = reduce ? POST_STEPS.map((_, i) => i) : lines;
-  const status = step < 1 ? "Suggested" : step < 2 ? "Approved" : step < 3 ? "Writing" : "In Tally";
+  const status = step < 1 ? "Suggested" : step < 2 ? "Approved" : step < 3 ? "Posting" : "In Tally";
 
   return (
     <section id="posting" className="ls" style={css("padding:56px 0 72px")}>
       <div className="wrap" ref={ref}>
-        <Head kicker="Agentic posting" title="Posting to Tally, with a person on every entry." sub="The agent does the typing and the checking. A partner makes the decision. Nothing is written to your books without an approval." />
+        <Head kicker="Agentic posting" title="Your books updated by an agent. Approved by you." sub="The agent does the data entry and the checking. A partner makes the decision." />
         <div className="pflow">
           {POST_STEPS.map((s, i) => (
             <div key={s.name} className="node" data-on={step === i} data-done={i < step}>
@@ -81,7 +77,7 @@ export function PostingFlow() {
         <div className="pgrid">
           <div className="vch" aria-label="An example entry">
             <div style={css(`font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${C.muted};font-weight:500;margin-bottom:6px`)}>Example entry</div>
-            {[["Voucher type", "Payment"], ["Date", "14 Aug 2026"], ["Amount", "₹4,720.00"], ["Bank ledger", "HDFC Current A/c"], ["Ledger", "Bank Charges"], ["Status", status]].map(([k, v]) => (
+            {[["Entry type", "Payment"], ["Date", "14 Aug 2026"], ["Amount", "₹4,720.00"], ["Bank ledger", "HDFC Current A/c"], ["Ledger", "Bank Charges"], ["Status", status]].map(([k, v]) => (
               <div key={k} className="r"><span className="k">{k}</span><span className="v" style={k === "Status" ? { color: status === "In Tally" ? C.green : C.maroon } : undefined}>{v}</span></div>
             ))}
           </div>
@@ -97,7 +93,7 @@ export function PostingFlow() {
           </div>
         </div>
 
-        <ul style={css("list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr));gap:12px")}>
+        <ul style={css("list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr));gap:12px")}>
           {GUARDS.map((g) => (
             <li key={g} className="lift" style={css(`display:flex;gap:12px;align-items:flex-start;background:${C.card};border:1px solid ${C.line};border-radius:16px;padding:14px 16px;font-size:14.5px;line-height:1.5`)}>
               <span style={css(`flex:0 0 22px;width:22px;height:22px;border-radius:99px;background:${C.maroon};color:${ON_PRIMARY};display:grid;place-items:center;margin-top:1px`)}><Check size={14} strokeWidth={3} aria-hidden="true" /></span>

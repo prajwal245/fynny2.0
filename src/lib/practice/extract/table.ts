@@ -287,6 +287,7 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
   const SET_ASIDE_MARK = /^\s*\*?\(?\s*(optional|memo(randum)?|cancel(l)?ed)\s*\)?\*?(\s|$)/i;
   const NON_BANK_VCH = /^(sales|sale|purchase|journal|credit note|debit note|memorandum|stock journal|rejections? (in|out))\b/i;
   const out: ExtractedRow[] = [];
+  let openingBalance: number | null = null;
   // A Day Book lists each voucher's ledger legs on the lines under its date: the party, any charges, and the bank account. The
   // book entry that must match the bank statement is the BANK leg, whose amount includes the charges (a payment of ₹47,32,488 plus
   // ₹29.21 charges leaves the bank as ₹47,32,517.21). The legs are collected here and the voucher's line is corrected when it ends.
@@ -416,7 +417,8 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
         continue;
       }
     }
-    if (signed === 0) continue; // balance-only or blank amount line
+    // A balance-only line ("Opening balance") gives the balance the first transaction moves from.
+    if (signed === 0) { const b = cell(row, map.balance); if (b && openingBalance === null && !out.length && /\d/.test(b)) openingBalance = round2(normaliseAmount(b)); continue; } // balance-only or blank amount line
     if (
       SUMMARY_LINE.test(description) ||
       (!date && SUMMARY_LINE.test(row.join(" ")))
@@ -487,6 +489,24 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
     }
   }
   flush();
+  // One unsigned amount column and a running balance: the balance says which way each line went. A line whose amount equals the change
+  // in the balance is in (the balance went up) or out (it went down) with no assumption; a line that does not tie keeps the flag (D-068).
+  if (unsignedSingleColumn && map.balance >= 0) {
+    let prev = openingBalance;
+    for (const r of out) {
+      if (r.balance == null) { prev = null; continue; }
+      if (prev !== null && r.amount && r.parse_issues.some((i) => /one unsigned amount column/.test(i))) {
+        const delta = round2(r.balance - prev);
+        if (delta !== 0 && Math.abs(Math.abs(delta) - r.amount) < 0.01) {
+          r.direction = delta > 0 ? "in" : "out";
+          r.parse_issues = r.parse_issues.filter((i) => !/one unsigned amount column/.test(i));
+          r.parse_issues.push("Direction taken from the change in the running balance");
+          if (r.parse_issues.length === 1) r.parse_confidence = 0.97;
+        }
+      }
+      prev = r.balance;
+    }
+  }
   if (cashOnly.size) {
     const keep = out.filter((r) => !cashOnly.has(r));
     out.length = 0;

@@ -650,6 +650,11 @@ export default function DocumentsPage({
                   {active.duplicateCount > 1 ? "s" : ""} skipped
                 </Badge>
               ) : null}
+            {active.duplicateSources?.length ? (
+              <div style={{ fontSize: 12.5, color: V.body, marginTop: 6 }}>
+                Already held by {active.duplicateSources.map((x) => `"${x.name}" (${x.count} line${x.count === 1 ? "" : "s"})`).join(", ")}. They are the same entries read again, so nothing is lost; the client's books hold them once.
+              </div>
+            ) : null}
             </div>
 
             {(active.sender || active.subject) && (

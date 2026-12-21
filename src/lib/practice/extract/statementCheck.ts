@@ -22,6 +22,9 @@ export interface CheckRow {
   flagged?: string;
 }
 
+/** A line whose direction was assumed because the statement has one unsigned amount column. */
+const ASSUMED = /unsigned amount column|money in\/out was assumed/i;
+
 export interface BalanceBreak {
   /** Position of the line in the statement, from 1, in the order a person reads it (oldest first). */
   line: number;
@@ -31,6 +34,8 @@ export interface BalanceBreak {
   expected: number;
   printed: number;
   difference: number;
+  /** The line's direction was assumed (one amount column with no sign), so a break here is not a missing line. */
+  directionAssumed?: boolean;
   note: string;
 }
 
@@ -145,7 +150,9 @@ export function checkStatement(rowsIn: CheckRow[], opts: { printedOpening?: numb
           expected: expected / 100,
           printed: bal / 100,
           difference: diff / 100,
+          ...(ASSUMED.test(r.flagged ?? "") ? { directionAssumed: true } : {}),
           note:
+            ASSUMED.test(r.flagged ?? "") ? `Money in or out is not known for this line: the statement has one amount column with no sign, so the direction was assumed. The line is not missing.` :
             r.flagged ? `This line was flagged when it was read: ${r.flagged}. That is the likely reason the balance does not follow.` :
             Math.abs(diff) === 2 * toPaise(r.amount)
               ? `The balance moved the other way. This line was probably read as ${r.direction === "in" ? "money in" : "money out"} but is ${r.direction === "in" ? "money out" : "money in"}.`
@@ -214,7 +221,9 @@ export function checkStatement(rowsIn: CheckRow[], opts: { printedOpening?: numb
     headline = checks.find((c) => c.label === "Opening balance as printed")!.detail;
   } else if (breaks.length) {
     status = "fail";
-    headline = `The balance does not follow at ${breaks.length} place${breaks.length === 1 ? "" : "s"}. Line ${breaks[0]!.line} (${dateLabel(breaks[0]!.date)}): expected ${inr(breaks[0]!.expected)}, the statement shows ${inr(breaks[0]!.printed)}.`;
+    headline = breaks.every((b) => b.directionAssumed)
+      ? `Money in or out is not known on ${breaks.length} line${breaks.length === 1 ? "" : "s"}: the statement has one amount column with no sign. The lines are all here, they are not missing; confirm the direction of each in Review.`
+      : `The balance does not follow at ${breaks.length} place${breaks.length === 1 ? "" : "s"}. Line ${breaks[0]!.line} (${dateLabel(breaks[0]!.date)}): expected ${inr(breaks[0]!.expected)}, the statement shows ${inr(breaks[0]!.printed)}.`;
   } else if (!enough) {
     status = "unknown";
     headline = withBalance < 2 ? "No balance column, so the lines could not be checked." : `Only ${withBalance} of ${ordered.length} lines carry a balance.`;

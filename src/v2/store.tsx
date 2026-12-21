@@ -116,6 +116,8 @@ export type Doc = {
   passwordSaved?: boolean;
   reviewCount?: number;
   duplicateCount?: number;
+  /** The earlier files that already hold the lines skipped as duplicates, with how many each holds. */
+  duplicateSources?: { name: string; count: number }[];
   sender?: string;
   subject?: string;
   /** Excel file with several sheets: their names, and the one a person chose (none = chosen automatically). */

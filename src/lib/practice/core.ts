@@ -291,6 +291,25 @@ export function dedupeKey(t: {
   ].join("|");
 }
 
+/**
+ * The dedupe key of every line of one file, in file order. The first line with a given key keeps the plain key (existing data is
+ * unaffected); a later line with the same key but a different running balance is a genuine repeat (two equal UPI debits on one day)
+ * and gets the balance added, so it is stored as a line of its own. It must be run over ALL the lines of the file, before any are
+ * skipped: if a re-read skipped the lines it already holds first, the repeat would lose its suffix and be dropped (D-004).
+ */
+export function dedupeKeysInOrder(
+  rows: { date: string; direction: Direction; amount: number; reference: string | null; description: string | null; balance: number | null }[],
+  ctx: { business_id: string | null; side: Side },
+): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const base = dedupeKey({ ...ctx, date: r.date, direction: r.direction, amount: r.amount, reference: r.reference, description: r.description });
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n > 0 && r.balance != null ? `${base}~${Math.round(r.balance * 100)}` : base;
+  });
+}
+
 /** Signed amount the v2 screens show: money in positive, money out negative. */
 export const signedAmount = (t: { amount: number; direction: Direction }) =>
   t.direction === "out" ? -Math.abs(t.amount) : Math.abs(t.amount);

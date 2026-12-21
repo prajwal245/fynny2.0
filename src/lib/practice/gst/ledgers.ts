@@ -230,13 +230,15 @@ export interface PortalLedger {
 export function readPortalLedger(rows: string[][]): PortalLedger | null {
   const kindOf = (): "credit" | "cash" | null => {
     const top = rows.slice(0, 10).map((r) => r.map(cell).join(" ")).join(" ").toLowerCase();
-    if (/electronic credit ledger|credit ledger/.test(top)) return "credit";
-    if (/electronic cash ledger|cash ledger/.test(top)) return "cash";
+    if (/electronic credit ledger|credit ?ledger/.test(top)) return "credit";
+    if (/electronic cash ledger|cash ?ledger/.test(top)) return "cash";
     return null;
   };
   const kind = kindOf();
   if (!kind) return null;
-  const hi = rows.findIndex((r) => r.some((c) => /^date$/.test(norm(c))) && rows.indexOf(r) < 25);
+  // "Date" or the portal's "Date of Deposit/Debit" — never "Reporting Date".
+  const isDateHead = (c: string) => /^date( of [a-z/ ]+)?$/.test(norm(c));
+  const hi = rows.findIndex((r, i) => i < 25 && r.some((c) => isDateHead(c)));
   if (hi < 0) return null;
   const fy = fyStartOf(rows);
   // Header may span two rows: heads on one, credit/debit/balance on the next.
@@ -251,7 +253,9 @@ export function readPortalLedger(rows: string[][]): PortalLedger | null {
     else if (t && !/^(total|balance)?$/.test(t) && !/credit|debit|cr\b|dr\b|bal/.test(t)) current = null;
     const label = `${t} ${u}`;
     if (!current) continue;
-    if (/\bcredit\b|\bcr\b/.test(label)) headCols[current].cr = c;
+    // "Amount (Dr/Cr) Integrated Tax": one column per head, the type column says which way each line goes.
+    if (/dr\/cr|cr\/dr/.test(label) && !/balance|\bbal\b/.test(label)) headCols[current].one = c;
+    else if (/\bcredit\b|\bcr\b/.test(label)) headCols[current].cr = c;
     else if (/\bdebit\b|\bdr\b/.test(label)) headCols[current].dr = c;
     else if (/balance|\bbal\b/.test(label)) headCols[current].bal = c;
     else if (h) headCols[current].one = c;
@@ -259,7 +263,7 @@ export function readPortalLedger(rows: string[][]): PortalLedger | null {
   const typeCol = top.findIndex((x, c) => /transaction type|type|cr\/dr|dr\/cr/.test(x) || /transaction type|cr\/dr|dr\/cr/.test(sub[c] ?? ""));
   const descCol = top.findIndex((x) => /description|particulars|narration/.test(x));
   const periodCol = top.findIndex((x) => /tax period|period/.test(x));
-  const dateCol = top.findIndex((x) => x === "date");
+  const dateCol = top.findIndex((x) => isDateHead(x));
   const out: PortalLedger = { kind, opening: heads(), credits: heads(), debits: heads(), closing: heads(), entries: 0, priorYearCredits: heads(), notes: [] };
   let sawOpening = false, sawClosing = false;
   const start = rows[hi + 1] && sub.some((x) => /credit|debit|balance|\bcr\b|\bdr\b/.test(x)) ? hi + 2 : hi + 1;
@@ -268,7 +272,9 @@ export function readPortalLedger(rows: string[][]): PortalLedger | null {
     const get = (f: "cr" | "dr" | "bal" | "one", h: keyof Heads) => (headCols[h][f] >= 0 ? num(r[headCols[h][f]]) : 0);
     const eachHead = (f: (h: keyof Heads) => number): Heads => heads(f("igst"), f("cgst"), f("sgst"), f("cess"));
     if (/opening balance|opening bal|brought forward|b\/f/.test(text) && !dmy(r[dateCol]) ) {
-      out.opening = eachHead((h) => (headCols[h].bal >= 0 ? get("bal", h) : headCols[h].cr >= 0 ? get("cr", h) : get("one", h))); sawOpening = true; continue;
+      // A file with one block per month repeats the opening row; the first one is the year's opening, the last closing row its closing.
+      if (!sawOpening) out.opening = eachHead((h) => (headCols[h].bal >= 0 ? get("bal", h) : headCols[h].cr >= 0 ? get("cr", h) : get("one", h)));
+      sawOpening = true; continue;
     }
     if (/closing balance|closing bal|carried forward|c\/f/.test(text) && !dmy(r[dateCol])) {
       out.closing = eachHead((h) => (headCols[h].bal >= 0 ? get("bal", h) : headCols[h].cr >= 0 ? get("cr", h) - get("dr", h) : get("one", h))); sawClosing = true; continue;
@@ -459,8 +465,8 @@ export function detectLedgerFile(sheets: { name: string; rows: string[][] }[]): 
     const top = sh.rows.slice(0, 8).map((r) => r.map(cell).join(" ")).join(" ").toLowerCase();
     const has = (re: RegExp) => sh.rows.slice(0, 12).some((r) => r.some((c) => re.test(norm(c))));
     let kind: LedgerFileKind | null = null;
-    if (/electronic credit ledger/.test(top)) kind = "credit_ledger";
-    else if (/electronic cash ledger/.test(top)) kind = "cash_ledger";
+    if (/electronic credit ledger|credit ?ledger ?detail/.test(top)) kind = "credit_ledger";
+    else if (/electronic cash ledger|cash ?ledger ?detail/.test(top)) kind = "cash_ledger";
     else if (/gstr-3b vs\.? gstr-2b itc/.test(top)) kind = "itc_report";
     else if (/input tax credit claimed & utili[sz]ed/.test(top)) kind = "itc_util";
     else if (/challan deposit summary/.test(top) || (has(/^cpin$/) && has(/^month$/))) kind = "challans";

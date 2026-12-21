@@ -59,7 +59,8 @@ const edgeLeft = (i: PosItem) => i.x;
 const edgeRight = (i: PosItem) => i.x + i.width;
 
 function moneyOf(raw: string): number | null {
-  const m = /^\(?(-?)([\d,]+(?:\.\d+)?)\)?\s?(CR|DR|Cr|Dr)?$/.exec(raw.trim());
+  // A figure under one rupee can be printed without its leading zero (".31"): it is 0.31, not nothing (D-064).
+  const m = /^\(?(-?)(\d[\d,]*(?:\.\d+)?|\.\d+)\)?\s?(CR|DR|Cr|Dr)?$/.exec(raw.trim());
   if (!m) return null;
   const n = Number(m[2]!.replace(/,/g, ""));
   if (!Number.isFinite(n)) return null;

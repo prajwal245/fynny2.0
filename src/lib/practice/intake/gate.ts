@@ -9,7 +9,7 @@
 import { compareOwner, holderName } from "../extract/statementOwner";
 import { garbleRatio, printedPages, wordShare } from "./facts";
 
-export type IntakeCode = "empty" | "locked" | "wrong_password" | "low_resolution" | "too_blurry" | "missing_page" | "missing_lines" | "wrong_period" | "wrong_client" | "wrong_type" | "unreadable";
+export type IntakeCode = "empty" | "locked" | "wrong_password" | "low_resolution" | "too_blurry" | "missing_page" | "missing_lines" | "unknown_direction" | "wrong_period" | "wrong_client" | "wrong_type" | "unreadable";
 
 export interface IntakeFacts {
   filename: string;
@@ -124,7 +124,9 @@ export function assessIntake(f: IntakeFacts, e: IntakeExpectation = {}): IntakeI
       add({ code: "missing_page", severity: "hold", title: "A page of the statement is missing", why: `The statement says it has ${p.total} pages; ${f.kind === "pdf" ? `this file has ${have}` : "some are missing"}. Missing: ${which}.`, fix: "Ask the client for the complete statement.", askClient: true, clientAsk: `The statement "${name}" is missing ${which} (it says ${p.total} pages in all). Please download the whole statement again and send every page.` });
     }
   }
-  if (f.check?.status === "fail" && !out.some((i) => i.code === "missing_page"))
+  if (f.check?.status === "fail" && /Money in or out is not known/.test(f.check.reason ?? ""))
+    add({ code: "unknown_direction", severity: "hold", title: "Money in or out is not known on some lines", why: f.check.reason ?? "The statement has one amount column with no sign, so FynHelp cannot tell money in from money out. The lines are all here.", fix: "Confirm the direction of each line in Review, or ask for the statement with separate Debit and Credit columns.", askClient: false, clientAsk: "" });
+  else if (f.check?.status === "fail" && !out.some((i) => i.code === "missing_page"))
     add({ code: "missing_lines", severity: "hold", title: "Lines are missing from the statement", why: f.check.reason ?? "The running balance does not tie from one line to the next, so a line or a page is missing.", fix: "Ask the client for the complete statement, or fetch it again from net banking.", askClient: true, clientAsk: `The statement "${name}" has a gap: the balance does not carry on from one line to the next, so a line or a page is missing. Please download it again from net banking and send the whole statement for ${month ?? "the month"}.` });
 
   // 6. Wrong period.

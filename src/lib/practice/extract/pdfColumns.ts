@@ -16,7 +16,7 @@ export interface PdfTextItem {
 
 const DEBIT_HEADER = /^(debits?|withdrawals?( amt\.?| amount)?|dr\.?|paid out)$/i;
 const CREDIT_HEADER = /^(credits?|deposits?( amt\.?| amount)?|cr\.?|paid in)$/i;
-const AMOUNT = /^\(?-?\d[\d,]*\.\d{2}\)?$/;
+const AMOUNT = /^\(?-?(?:\d[\d,]*)?\.\d{2}\)?$/;   // ".31" is a figure too
 
 export interface StatementColumns {
   debit: { x: number; width: number };

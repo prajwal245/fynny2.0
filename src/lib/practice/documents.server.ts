@@ -13,6 +13,7 @@ import { checkStatement, printedOpeningFromText, findOverlap, overlapSentence, t
 import {
   PracticeError,
   dedupeKey,
+  dedupeKeysInOrder,
   parseDate,
   round2,
   sha256Hex,
@@ -669,7 +670,7 @@ async function processExtractionCore(
   if (side === "bank" && outcome.documentKind !== "invoice" && outcome.documentKind !== "loan_statement" && !/ledger|tally|register|gstr|day_?book|trial|reference/i.test(outcome.documentKind ?? "") && rows.length) {
     const usable = rows.filter((r) => r.date && r.amount && r.direction);
     const check = checkStatement(
-      usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null })),
+      usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null, flagged: r.parse_issues?.find((i) => /both filled|unsigned amount column/.test(i)) })),
       { printedOpening: printedOpeningFromText(outcome.sourceText) },
     );
     let overlap: Overlap | null = null;
@@ -835,12 +836,17 @@ async function processExtractionCore(
   let otherAccountKept = 0;
   // Two lines of one file with the same date, direction, amount and narration but different running balances are two real
   // transactions: the second gets a key of its own (the first keeps the plain key, so existing data is unaffected).
-  const keyCount = new Map<string, number>();
-  const txnRows = rows
-    .filter(
-      (r) => r.route === "transaction" && r.date && r.amount && r.direction,
-    )
-    .filter((r) => {
+  // The key of every candidate line is worked out BEFORE any line is skipped, in file order. If a re-read first dropped the lines the
+  // file already holds, a genuine repeat (two debits of the same amount on one day) would lose its "second occurrence" suffix and take
+  // the plain key of the first line that is still stored, and be thrown away as a duplicate (D-004: one 15,430 debit went missing).
+  const candidates = rows.filter((r) => r.route === "transaction" && r.date && r.amount && r.direction);
+  const candidateKeys = dedupeKeysInOrder(
+    candidates.map((r) => ({ date: r.date!, direction: r.direction!, amount: r.amount!, reference: r.reference, description: r.description, balance: r.balance ?? null })),
+    { business_id: doc.business_id, side },
+  );
+  const txnRows = candidates
+    .map((r, i) => ({ r, key: candidateKeys[i]! }))
+    .filter(({ r }) => {
       const key = sameLine({ date: r.date, direction: r.direction, amount: r.amount, balance: r.balance });
       if (key && alreadyStored.has(key)) {
         reReadSkipped += 1;
@@ -848,7 +854,7 @@ async function processExtractionCore(
       }
       return true;
     })
-    .map((r) => ({
+    .map(({ r, key }) => ({
       ca_firm_id: doc.ca_firm_id,
       business_id: doc.business_id,
       extraction_id: doc.id,
@@ -865,20 +871,7 @@ async function processExtractionCore(
       confidence: r.confidence,
       raw_text: r.raw_text.slice(0, 4000),
       row_index: r.row_index,
-      dedupe_key: (() => {
-        const base = dedupeKey({
-          business_id: doc.business_id,
-          side,
-          date: r.date!,
-          direction: r.direction!,
-          amount: r.amount!,
-          reference: r.reference,
-          description: r.description,
-        });
-        const n = keyCount.get(base) ?? 0;
-        keyCount.set(base, n + 1);
-        return n > 0 && r.balance != null ? `${base}~${Math.round(r.balance * 100)}` : base;
-      })(),
+      dedupe_key: key,
       created_via: "extract",
       created_by: doc.uploaded_by,
       ...reconStatusFor(outcome.documentKind),
@@ -889,6 +882,7 @@ async function processExtractionCore(
 
   let inserted = 0;
   const landed = new Set<string>();
+  const keptOriginal = new Set<string>();   // lines kept as another account's, under a key of their own
   for (let i = 0; i < txnRows.length; i += 500) {
     const chunk = txnRows.slice(i, i + 500);
     const { data, error } = await db
@@ -929,7 +923,9 @@ async function processExtractionCore(
         const keep = skipped
           .filter((r) => {
             const other = tails.get(holders.get(r.dedupe_key) ?? "");
-            return Boolean(other) && other !== mine;
+            const kept = Boolean(other) && other !== mine;
+            if (kept) keptOriginal.add(r.dedupe_key);
+            return kept;
           })
           .map((r) => ({ ...r, dedupe_key: `${r.dedupe_key}@${mine}` }));
         for (let i = 0; i < keep.length; i += 500) {
@@ -944,6 +940,28 @@ async function processExtractionCore(
     }
   }
   const crossDocDuplicates = Math.max(0, txnRows.length - inserted);
+  // Which earlier file already holds the lines that were skipped, so "291 duplicates skipped" can say where they are.
+  const duplicateSources: { name: string; count: number }[] = [];
+  if (crossDocDuplicates > 0) {
+    try {
+      const skippedKeys = txnRows.filter((r) => !landed.has(r.dedupe_key) && !keptOriginal.has(r.dedupe_key)).map((r) => r.dedupe_key).slice(0, 5000);
+      const holderOf = new Map<string, string>();
+      for (let i = 0; i < skippedKeys.length; i += 100) {
+        const { data: hit } = await db.from("ca_txns").select("dedupe_key, extraction_id").eq("ca_firm_id", doc.ca_firm_id).in("dedupe_key", skippedKeys.slice(i, i + 100));
+        for (const h of (hit ?? []) as { dedupe_key: string; extraction_id: string | null }[]) if (h.extraction_id && h.extraction_id !== doc.id) holderOf.set(h.dedupe_key, h.extraction_id);
+      }
+      const perDoc = new Map<string, number>();
+      for (const id of holderOf.values()) perDoc.set(id, (perDoc.get(id) ?? 0) + 1);
+      const ids = [...perDoc.keys()];
+      if (ids.length) {
+        const { data: names } = await db.from("ca_document_extractions").select("id, original_filename").in("id", ids.slice(0, 50));
+        for (const n of (names ?? []) as { id: string; original_filename: string | null }[]) duplicateSources.push({ name: n.original_filename ?? "an earlier file", count: perDoc.get(n.id) ?? 0 });
+        duplicateSources.sort((a, b) => b.count - a.count);
+      }
+    } catch (e) {
+      console.error(`[practice] duplicate sources for ${doc.id} failed: ${(e as Error).message}`);
+    }
+  }
 
   // Audit rule: a re-read never turns a line the file already holds into a question. A line sent to review that has the same date, direction and
   // amount as a line this file already stored is the same line read a second way ("(as per details)" over a bill and its taxes), so it is not
@@ -1031,6 +1049,8 @@ async function processExtractionCore(
         // Who read the lines: the rules, the rules using a remembered layout, or the AI. Shown on the document.
         read_by: outcome.readBy ?? null,
         text_preview: outcome.sourceText.slice(0, 20_000),
+        // Where the lines that were skipped as already held are: the earlier file and how many lines of this one it holds.
+        duplicate_sources: duplicateSources.slice(0, 5),
         // The account this statement is for, so a later statement of another account is never taken for a repeat of this one.
         ...(side === "bank" ? { account_no: statementAccount(outcome.sourceText ?? "", filename).accountNo } : {}),
         ...(statementReport ? { statement_check: statementReport } : {}),

@@ -806,8 +806,10 @@ async function processExtractionCore(
     .from("ca_txns")
     .delete()
     .eq("extraction_id", doc.id)
-    // Unmatched lines, and the invoice lines kept out of reconciliation (a re-read replaces them; a line a person ignored stays).
-    .or("match_status.eq.unmatched,recon_tag.eq.invoice")
+    // Unmatched lines, lines reconciliation left as exceptions (it set that status, not a person), and the invoice lines kept out of
+    // reconciliation: a re-read replaces them. A matched line, and a line a person ignored, stay. Leaving the exceptions behind made
+    // every corrected line look like a duplicate of its old, wrong self, so "Read again" kept the old reading (D-004).
+    .or("match_status.in.(unmatched,exception),recon_tag.eq.invoice")
     .eq("created_via", "extract");
   await db
     .from("ca_review_items")

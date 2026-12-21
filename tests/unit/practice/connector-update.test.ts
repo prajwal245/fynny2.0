@@ -143,15 +143,15 @@ describe("the connector against a fake Tally and a fake FynHelp", { timeout: 40_
 
   it("stages a newer build only after its checksum matches, and writes a status file the tray can show", async () => {
     const pc = await pairedPc();
-    offer = { latest_version: "1.8.0", min_version: "1.0.0", download_url: `${appUrl}/dl/connector.exe`, sha256: SHA };
+    offer = { latest_version: "1.9.0", min_version: "1.0.0", download_url: `${appUrl}/dl/connector.exe`, sha256: SHA };
     served = NEW_BUILD;
     const r = await spawnConnector(pc.dir, "--once", "--config", pc.cfgFile);
     expect(r.code, r.out).toBe(0);
     const staged = JSON.parse(readFileSync(join(pc.dir, "update", "staged.json"), "utf8"));
-    expect(staged).toMatchObject({ version: "1.8.0", sha256: SHA, signatureChecked: false });
+    expect(staged).toMatchObject({ version: "1.9.0", sha256: SHA, signatureChecked: false });
     expect(readFileSync(staged.file).equals(NEW_BUILD)).toBe(true);
     const status = JSON.parse(readFileSync(join(pc.dir, "fynhelp-connector-status.json"), "utf8"));
-    expect(status).toMatchObject({ schema: 1, version: connector.VERSION, tray: "green", update: { state: "staged", latest: "1.8.0" }, internet: { reachable: true }, tally: { reachable: true, companies: ["Acme Traders"] } });
+    expect(status).toMatchObject({ schema: 1, version: connector.VERSION, tray: "green", update: { state: "staged", latest: "1.9.0" }, internet: { reachable: true }, tally: { reachable: true, companies: ["Acme Traders"] } });
     expect(status.lastCheckIn).toBeTruthy();
     // The status and the staged record never hold the token.
     expect(JSON.stringify(status)).not.toContain(pc.token);
@@ -160,7 +160,7 @@ describe("the connector against a fake Tally and a fake FynHelp", { timeout: 40_
 
   it("throws away a download whose checksum does not match", async () => {
     const pc = await pairedPc();
-    offer = { latest_version: "1.8.0", min_version: "1.0.0", download_url: `${appUrl}/dl/connector.exe`, sha256: SHA };
+    offer = { latest_version: "1.9.0", min_version: "1.0.0", download_url: `${appUrl}/dl/connector.exe`, sha256: SHA };
     served = Buffer.from("tampered build");
     const r = await spawnConnector(pc.dir, "--once", "--config", pc.cfgFile);
     expect(r.out).toMatch(/does not match the checksum/);
@@ -170,7 +170,7 @@ describe("the connector against a fake Tally and a fake FynHelp", { timeout: 40_
 
   it("does not download from an address that is not FynHelp's", async () => {
     const pc = await pairedPc();
-    offer = { latest_version: "1.8.0", min_version: "1.0.0", download_url: "https://evil.example/x.exe", sha256: SHA };
+    offer = { latest_version: "1.9.0", min_version: "1.0.0", download_url: "https://evil.example/x.exe", sha256: SHA };
     const r = await spawnConnector(pc.dir, "--once", "--config", pc.cfgFile);
     expect(r.out).toMatch(/not on FynHelp's own site/);
     expect(existsSync(join(pc.dir, "update"))).toBe(false);

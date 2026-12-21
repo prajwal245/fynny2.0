@@ -15,7 +15,9 @@ import { parseDate, round2, toPaise, type ExtractedRow } from "../core";
  */
 const DATE_AT_START =
   /^\s*(?:\d{1,5}\s+(?=\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b))?(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4}|\d{4}-\d{2}-\d{2})\b/;
-const MONEY = /(?:\(?[-+]?[\d,]+\.\d{2}\)?(?:\s?(?:Cr|Dr|CR|DR))?)/g;
+// A figure under one rupee can be printed without its leading zero (".31"): a valid 0.31, not nothing (D-064). The lookbehind keeps the
+// tail of a dotted date (08.07.25) from being read as ".25".
+const MONEY = /(?:\(?[-+]?(?:[\d,]+\.\d{2}|(?<![\d,.])\.\d{2})\)?(?:\s?(?:Cr|Dr|CR|DR))?)/g;
 /** Marks of a pen note beside a printed line ("paid? check w/ Ramesh !!", "personal ->") rather than a wrapped narration. */
 const ANNOTATION = /[?!]|->|=>|<-|~|\bw\/|\bpls\b|\bcheck\b/i;
 /** Printed at the foot of a statement (or a page): never part of a transaction's narration. */

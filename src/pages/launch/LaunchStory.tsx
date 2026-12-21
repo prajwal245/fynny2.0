@@ -18,11 +18,16 @@ const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace";
 const ON_DARK_SOFT = "rgba(247,241,230,.62)";
 const ON_DARK_FAINT = "rgba(247,241,230,.42)";
 
-export const Head = ({ kicker, title, sub }: { kicker: string; title: string; sub?: string }) => (
-  <div style={css("text-align:center;display:flex;flex-direction:column;align-items:center;margin-bottom:44px")}>
-    <div style={css(`display:inline-flex;background:${C.pageAlt};color:${C.maroonDeep};border-radius:999px;padding:6px 14px;font-size:13px;font-weight:500`)}>{kicker}</div>
-    <h2 style={css("margin:18px 0 12px;font-weight:500;font-size:clamp(26px, 3.2vw, 32px);line-height:1.2;letter-spacing:-0.02em;max-width:760px")}>{title}</h2>
-    {sub && <p style={css(`margin:0;font-size:16px;line-height:1.6;color:${C.body};max-width:640px`)}>{sub}</p>}
+/** The serif italic accent used in headlines: one or two words, never a whole line. */
+export const Em = ({ children }: { children: ReactNode }) => (
+  <em style={{ fontFamily: "'Fraunces', Georgia, 'Times New Roman', serif", fontStyle: "italic", fontWeight: 400, letterSpacing: "-0.01em" }}>{children}</em>
+);
+
+export const Head = ({ kicker, title, sub }: { kicker: string; title: ReactNode; sub?: string }) => (
+  <div style={css("text-align:center;display:flex;flex-direction:column;align-items:center;margin-bottom:48px")}>
+    <div style={css(`display:inline-flex;align-items:center;gap:8px;background:${C.card};border:1px solid ${C.line};color:${C.maroonDeep};border-radius:999px;padding:6px 14px;font-size:13px;font-weight:500;box-shadow:0 8px 20px -16px rgba(23,18,8,.4)`)}><i style={css(`width:6px;height:6px;border-radius:99px;background:${C.coral};display:block`)} />{kicker}</div>
+    <h2 style={css("margin:20px 0 12px;font-weight:500;font-size:clamp(28px, 3.8vw, 42px);line-height:1.12;letter-spacing:-0.03em;max-width:780px")}>{title}</h2>
+    {sub && <p style={css(`margin:0;font-size:16px;line-height:1.6;color:${C.body};max-width:620px`)}>{sub}</p>}
   </div>
 );
 
@@ -119,7 +124,7 @@ export function AgentFlow() {
   return (
     <section className="ls" id="how-it-works" style={css("padding:96px 0 40px")}>
       <div className="wrap" ref={ref}>
-        <Head kicker="See it at a glance" title="Four agents run the month. You review what is left." sub="This is one client’s month-end, as it happens. Documents come in on the left, you sign off on the right, and the agents do the work in between." />
+        <Head kicker="See it at a glance" title={<>Four agents run the month. You review <Em>what is left.</Em></>} sub="This is one client’s month-end, as it happens. Documents come in on the left, you sign off on the right, and the agents do the work in between." />
         <div className="flow">
           <div className="ins" style={css("display:grid;gap:8px;align-content:center")}>
             {[[<FileText key="a" size={16} />, "Bank statement"], [<FileSpreadsheet key="b" size={16} />, "Tally export"], [<ImageIcon key="c" size={16} />, "Invoice photo"]].map(([i, l]) => (
@@ -173,7 +178,7 @@ export function PainValue() {
   return (
     <section className="ls" style={css("padding:56px 0")}>
       <div className="wrap">
-        <Head kicker="Where it helps" title="What changes for each thing that eats your week" />
+        <Head kicker="Where it helps" title={<>What changes for each thing that eats <Em>your week</Em></>} />
         <div className="pv">
           {PAINS.map((p, i) => (
             <motion.div key={p.pain} className="card" initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.5, delay: i * 0.08 }}>
@@ -272,7 +277,7 @@ export function MonthStory() {
   return (
     <section className="ls" style={css(`padding:56px 0 72px;background:${C.pageAlt}`)}>
       <div className="wrap">
-        <Head kicker="A month at a CA firm" title="Same firm, same clients. Two different months." sub="Meera runs a 30-client practice. Here is what a close looks like for her team, before and after." />
+        <Head kicker="A month at a CA firm" title={<>Same firm, same clients. Two <Em>different months.</Em></>} sub="Meera runs a 30-client practice. Here is what a close looks like for her team, before and after." />
         <div className="story">
           {[["Without FynHelp", WITHOUT, ""], ["With FynHelp", WITH, "good"]].map(([title, items, cls]) => (
             <div key={title as string} className="card" style={{ padding: 28 }}>

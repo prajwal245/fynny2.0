@@ -31,7 +31,14 @@ A partner, admin or owner turns it on in Settings, Tally (`ca_tally_auto_setting
 - a person has already approved a line on the same statement, so the bank ledger was already confirmed by a person;
 - it is not a Contra or split.
 It goes through `approvePosting`, so the period guard, signed-off months, duplicate and wrong-bank holds and page credits all still apply; any hold leaves the line for a person. The entry is stored with `approval_basis = 'auto'`, recorded as `auto_approved` by the agent (never a person), and kept from the connector for the undo window (default 30 minutes, 10 to 240). A partner can cancel it in that time (the normal Cancel); cancelling resets that pattern's count to zero, so people must approve it again. An approval by the rule never teaches, so the rule cannot reinforce itself. At most 25 per run.
-Not built, on purpose: Journal vouchers for non-bank entries, and a read-back of the day's balance after each batch. Both wait for the real-TallyPrime test to pass.
+Not built, on purpose: Journal vouchers for non-bank entries. They wait for the real-TallyPrime test to pass.
+
+## Day-balance read-back (connector 1.8.0 or later)
+Once an entry is confirmed posted, FynHelp asks the connector for the bank ledger's closing balance in Tally on that date and compares it with the statement's own running balance after the last line of that day (`tallyBalance.ts`, `tallyBalance.server.ts`, table `ca_tally_balance_checks`, one row per company, bank ledger and date). The Tally posting screen shows "Does Tally agree with the statement?" with Agrees, Differs or Not read.
+- It only reads. The connector sends an Export request for one ledger; it never writes, and a failure never touches the posting that triggered it.
+- "Agrees" is strong proof. "Differs" is a figure to explain, not a fault: it is money still missing from Tally, or an opening balance that differs.
+- Only the amounts are compared, not Dr or Cr, because the sign Tally prints for a bank balance has not been checked against a real TallyPrime. The request itself (`ClosingBalance` of the ledger, from the year start to the date) is also unverified until the real test.
+- Nothing is asked when the connector is older than 1.8.0, the company's year is unknown, or the statement line has no printed balance. A request no connector answers within 15 minutes is closed as Not read.
 
 ## Not verified here
 No TallyPrime was available. The Company field names used to read the year (`StartingFrom`, `BooksFrom`) and resend behaviour must be checked on a test company; until then a partner can confirm the year in the app, so a wrong field name cannot block posting for good.

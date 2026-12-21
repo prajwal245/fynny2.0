@@ -987,7 +987,7 @@ export async function listTallyHealth(ctx: AdminCtx) {
     ctx.db.from("ca_tally_companies").select("id, ca_firm_id, connector_id, company_name, business_id, fy_start").limit(5000),
     ctx.db.from("ca_tally_postings").select("company_id, status, approved_at, updated_at").in("status", ["queued", "failed"]).limit(5000),
   ]);
-  const latest = updateOffer(process.env).latest_version ?? "1.7.1";
+  const latest = updateOffer(process.env).latest_version ?? "1.8.0";
   const out = summariseTallyHealth(
     { connectors: (cons ?? []) as never, companies: (cos ?? []) as never, postings: (posts ?? []) as never },
     Date.now(),

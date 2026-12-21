@@ -3,7 +3,7 @@
  * Every colour comes from the marketing site's palette (src/lib/sitePalette.ts); the site is light only, so this page is too.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import { Check, GitCompareArrows, UserCheck, X } from "lucide-react";
 import { GST_PERCENT, PLAN_ORDER, PLANS } from "@/lib/practice/billing/plans";
 import { LAUNCH_CODE, LAUNCH_DAYS, captureLaunchCode } from "@/lib/launchCode";
 import { CALENDLY_URL } from "@/components/site/cta";
@@ -11,7 +11,8 @@ import { track } from "@/lib/analytics";
 import { C, ON_PRIMARY } from "@/lib/sitePalette";
 import FynLogo from "@/components/FynLogo";
 import { css } from "./css";
-import { AgentFlow, Head, Integrations, MonthStory, PainValue, STORY_STYLES } from "./LaunchStory";
+import { Bento, BENTO_STYLES } from "./LaunchBento";
+import { AgentFlow, Em, Head, Integrations, MonthStory, PainValue, STORY_STYLES } from "./LaunchStory";
 
 /* ── Constants. An element whose value is empty or "TODO" is not shown. ── */
 /** Trial code for the first 100 firms. It is the one the sign-up redeems (src/lib/launchCode.ts). */
@@ -20,8 +21,6 @@ const CODE: string = LAUNCH_CODE;
 const DEMO_URL: string = CALENDLY_URL;
 /** Sign-up, with the launch code carried in the address so nothing is typed. */
 const TRIAL_URL = `/app/onboarding?mode=signup&code=${CODE}`;
-/** A photo for the founder note. Empty: the note is shown without one. */
-const TARUN_PHOTO: string = "";
 const ready = (v: string) => v !== "" && v !== "TODO";
 
 const FONT = "var(--font-geist-sans), 'Geist', ui-sans-serif, system-ui, sans-serif";
@@ -34,7 +33,7 @@ const BAR_KEY = "fynhelp-launch-bar-dismissed";
 type Where = "hero" | "final" | "bar";
 
 const STYLES = `
-.lp { font-family:${FONT}; color:${C.ink}; background:${C.page}; -webkit-font-smoothing:antialiased; width:100%; overflow-x:hidden; }
+.lp { font-family:${FONT}; color:${C.ink}; background:radial-gradient(60% 38% at 8% 0%, rgba(226,103,63,.20), transparent 62%), radial-gradient(50% 34% at 96% 6%, rgba(169,56,56,.13), transparent 60%), linear-gradient(180deg, ${C.page} 0%, ${C.page} 100%); -webkit-font-smoothing:antialiased; width:100%; overflow-x:hidden; }
 .lp * { box-sizing:border-box; }
 .lp a { color:${C.maroon}; } .lp a:hover { color:${C.maroonDeep}; }
 .lp .wrap { width:100%; max-width:1200px; margin:0 auto; padding:0 32px; }
@@ -54,12 +53,15 @@ const STYLES = `
 .lp .ghost:hover { transform:translateY(-2px); background:rgba(23,18,8,.05); }
 .lp .dark .ghost { border-color:${ON_DARK_LINE} !important; color:${C.onDark} !important; }
 .lp .dark .ghost:hover { background:rgba(255,255,255,.08); color:${C.onDark} !important; }
+.lp .navlink:hover { background:rgba(247,241,230,.10); color:${C.onDark}; } .lp .navcta { transition:transform .45s cubic-bezier(.16,1,.3,1); } .lp .navcta:hover { transform:translateY(-1px); color:${C.ink}; }
+.lp .floaty { animation:lp-float 6s ease-in-out infinite; } .lp .floaty:nth-child(2) { animation-delay:-3s; }
+@keyframes lp-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
 .lp .lift { transition:transform .45s cubic-bezier(.16,1,.3,1), box-shadow .3s ease; }
 .lp .lift:hover { transform:translateY(-4px); box-shadow:0 22px 40px -28px rgba(23,18,8,.45); }
 .lp .rise { animation:lp-rise .7s cubic-bezier(.16,1,.3,1) both; }
 @keyframes lp-rise { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
 .lp :focus-visible { outline:2px solid ${C.maroon}; outline-offset:2px; }
-@media (prefers-reduced-motion: reduce) { .lp .rise { animation:none; } .lp .cta, .lp .lift, .lp .ghost { transition:none; } }
+@media (prefers-reduced-motion: reduce) { .lp .rise { animation:none; } .lp .cta, .lp .lift, .lp .ghost { transition:none; } .lp .floaty { animation:none; } }
 `;
 
 const Arrow = ({ size }: { size: number }) => (
@@ -113,7 +115,7 @@ const CtaPair = ({ where }: { where: Where }) => (
 );
 
 const Pill = ({ children }: { children: ReactNode }) => (
-  <div style={css(`display:inline-flex;align-items:center;background:${C.pageAlt};color:${C.maroonDeep};border-radius:999px;padding:6px 14px;font-size:13px;font-weight:500`)}>{children}</div>
+  <div style={css(`display:inline-flex;align-items:center;background:${C.card};border:1px solid ${C.line};color:${C.maroonDeep};border-radius:999px;padding:6px 14px;font-size:13px;font-weight:500`)}>{children}</div>
 );
 
 const FAQS: [string, ReactNode][] = [
@@ -126,13 +128,16 @@ const FAQS: [string, ReactNode][] = [
   ["How does the launch offer work?", `The first 100 CA firms get ${LAUNCH_DAYS} days free on any plan. Use code ${CODE}. Sign up from this page and it is applied for you. The ${LAUNCH_DAYS} days count from your first upload.`],
   ["What happens after 30 days?", "Choose a plan and continue, or simply stop. We remind you before the trial ends, and your data stays readable and exportable for 30 days after it."],
   ["You’re new. What if something goes wrong?", "Fair question. Early firms get direct access to Tarun, our founder, and a named person to call. Your data stays yours: you can export it any time."],
-  ["What’s coming next?", "GST reconciliation against GSTR-2B is next on our roadmap."],
+  ["What GST work does it do?", "It reconciles GSTR-2B against your purchase register, checks your returns against your books, shows where credit is at risk and drafts the supplier follow-ups. It checks only. Your firm files."],
+  ["What’s coming next?", "Bill-by-bill ageing from Tally’s bill allocations, and loan interest and principal reconciliation, are next on our roadmap."],
 ];
 
 const CONTROL = [
   "Nothing reaches a client until you approve it, unless you switch on automatic sending.",
   "Every number traces to a source document.",
   "Clients can stop reminders anytime, and opt-outs are always respected.",
+  "A check that cannot run says which file it needs. It never shows a partial answer as complete.",
+  "Nothing is written to Tally unless you switch writing on, and then only an entry a partner approved.",
   "Export all your firm’s data whenever you want.",
   "FynHelp prepares the work. Your firm reviews and files.",
 ];
@@ -182,30 +187,42 @@ export default function LaunchPage() {
 
   return (
     <div className="lp">
-      <style>{STYLES + STORY_STYLES}</style>
+      <style>{STYLES + STORY_STYLES + BENTO_STYLES}</style>
 
       <AnnouncementBar />
 
       {/* HERO */}
       <header id="top" style={css("position:relative")}>
-        <div aria-hidden="true" style={css("position:absolute;inset:0 0 auto;height:520px;background:radial-gradient(60% 80% at 50% 0%, rgba(226,103,63,.13), transparent 70%);pointer-events:none")} />
         <div className="wrap" style={{ position: "relative" }}>
-          <nav style={css("display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px 0")}>
-            <a href="#top" aria-label="FynHelp" style={css("display:flex;align-items:center;text-decoration:none")}>
-              <FynLogo variant="dark" size="md" />
-            </a>
-            <div style={css("display:flex;align-items:center;gap:20px")}>
-              <a href="#pricing" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>Pricing</a>
-              <a href="#faq" className="hide-sm" style={css(`color:${C.ink};text-decoration:none;font-size:14px`)}>FAQ</a>
-              <StartButton where="hero">Start free</StartButton>
+          <nav aria-label="Main" style={css("display:flex;justify-content:center;padding:22px 0 0")}>
+            <div style={css(`display:flex;align-items:center;gap:6px;background:${C.inkDeep};border-radius:20px;padding:8px 8px 8px 12px;box-shadow:0 24px 50px -28px rgba(14,11,6,.7)`)}>
+              <a href="#top" aria-label="FynHelp" style={css("display:flex;align-items:center;text-decoration:none;margin-right:10px")}>
+                <FynLogo variant="light" size="md" />
+              </a>
+              {[["#agents", "The agents"], ["#pricing", "Pricing"], ["#faq", "FAQ"]].map(([h, l]) => (
+                <a key={h} href={h} className="hide-sm navlink" style={css(`color:${C.onDark};text-decoration:none;font-size:14px;padding:8px 12px;border-radius:12px`)}>{l}</a>
+              ))}
+              <a href={TRIAL_URL} onClick={() => track("launch_cta_trial_click", { location: "hero" })} className="navcta" style={css(`margin-left:8px;background:${C.onDark};color:${C.ink};text-decoration:none;font-weight:500;font-size:14px;padding:10px 18px;border-radius:13px`)}>Start free</a>
             </div>
           </nav>
 
-          <div className="rise" style={css("text-align:center;padding:56px 0 64px;display:flex;flex-direction:column;align-items:center;gap:22px")}>
-            <h1 style={css("margin:0;font-weight:500;font-size:clamp(32px, 5vw, 48px);line-height:1.1;letter-spacing:-0.03em;max-width:820px")}>Your month-end close, run by agents. Signed by you.</h1>
-            <p style={css(`margin:0;font-size:clamp(15px, 1.6vw, 18px);line-height:1.6;color:${C.body};max-width:700px`)}>FynHelp chases your clients on WhatsApp, reads their documents, reconciles bank to Tally or Zoho, and drafts the MIS, with every figure traced to its source. Your team reviews the exceptions. The partner signs.</p>
+          <div className="rise" style={css("text-align:center;padding:72px 0 28px;display:flex;flex-direction:column;align-items:center;gap:24px")}>
+            <Pill>
+              <i style={css(`width:6px;height:6px;border-radius:99px;background:${C.coral};display:block;margin-right:8px`)} />Month-end close for CA firms
+            </Pill>
+            <h1 style={css("margin:0;font-weight:500;font-size:clamp(36px, 6vw, 64px);line-height:1.06;letter-spacing:-0.035em;max-width:900px")}>Your month-end close, run by agents. <Em>Signed by you.</Em></h1>
+            <p style={css(`margin:0;font-size:clamp(15px, 1.6vw, 18px);line-height:1.6;color:${C.body};max-width:660px`)}>FynHelp chases your clients on WhatsApp, reads their documents, reconciles bank to Tally or Zoho, checks GST against your books, and drafts the MIS, with every figure traced to its source. Your team reviews the exceptions. The partner signs.</p>
             <CtaPair where="hero" />
             <p style={css(`margin:0;font-size:13px;color:${C.body}`)}>No migration. Nothing changes in your Tally. Your clients don’t install anything.</p>
+          </div>
+
+          <div aria-label="An example client month" style={css("display:flex;flex-wrap:wrap;justify-content:center;gap:14px;padding:12px 0 72px")}>
+            {[[<GitCompareArrows key="a" size={22} />, "Lines matched", "409 of 412"], [<UserCheck key="b" size={22} />, "Left for you to decide", "3 exceptions"]].map(([i, l, v]) => (
+              <div key={String(l)} className="floaty" style={css(`display:flex;align-items:center;gap:14px;background:${C.card};border-radius:20px;padding:14px 26px 14px 14px;box-shadow:0 1px 0 ${C.line}, 0 26px 44px -30px rgba(23,18,8,.5)`)}>
+                <span style={css(`width:48px;height:48px;border-radius:99px;background:${C.coral};color:${C.ink};display:grid;place-items:center`)}>{i as ReactNode}</span>
+                <div><div style={css(`font-size:13px;color:${C.body}`)}>{l as string}</div><div style={css("font-size:22px;font-weight:500;letter-spacing:-0.02em")}>{v as string}</div></div>
+              </div>
+            ))}
           </div>
         </div>
       </header>
@@ -219,11 +236,14 @@ export default function LaunchPage() {
       {/* PAIN TO VALUE */}
       <PainValue />
 
+      {/* EVERYTHING IT DOES */}
+      <Bento />
+
       {/* CONTROL AND TRUST */}
       <section id="trust" style={css("padding:72px 0")}>
         <div className="wrap">
           <div style={css("max-width:760px;margin:0 auto")}>
-            <h2 style={css("margin:0 0 24px;font-weight:500;font-size:clamp(26px, 3.2vw, 32px);line-height:1.2;letter-spacing:-0.02em;text-align:center")}>Your name is on the report. So you stay in control.</h2>
+            <h2 style={css("margin:0 0 24px;font-weight:500;font-size:clamp(26px, 3.2vw, 32px);line-height:1.2;letter-spacing:-0.02em;text-align:center")}>Your name is on the report. So you <Em>stay in control.</Em></h2>
             <ul style={css("list-style:none;margin:0;padding:0;display:grid;gap:12px")}>
               {CONTROL.map((t) => (
                 <li key={t} className="lift" style={css(`display:flex;gap:12px;align-items:flex-start;background:${C.card};border:1px solid ${C.line};border-radius:16px;padding:16px 18px;font-size:15px;line-height:1.5`)}>
@@ -242,7 +262,7 @@ export default function LaunchPage() {
       {/* PRICING */}
       <section id="pricing" className="ls" style={css("padding:88px 0")}>
         <div className="wrap">
-          <Head kicker="Pricing" title="Priced per active client. Unlimited users, so your whole team can use it." sub="If FynHelp saves your team about 9 hours a month, the Firm plan pays for itself." />
+          <Head kicker="Pricing" title={<>Priced per active client. Unlimited users, so <Em>your whole team</Em> can use it.</>} sub="If FynHelp saves your team about 9 hours a month, the Firm plan pays for itself." />
           <div style={css("display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr));gap:16px;align-items:stretch")}>
             {plans.map((p) => {
               const firm = p.key === "professional";
@@ -266,24 +286,10 @@ export default function LaunchPage() {
         </div>
       </section>
 
-      {/* FOUNDER NOTE */}
-      <section style={css("padding:0 0 88px")}>
-        <div className="wrap">
-          <figure style={css(`margin:0 auto;max-width:820px;background:${C.pageAlt};border-radius:24px;padding:clamp(24px, 4vw, 48px);display:flex;flex-direction:column;gap:20px`)}>
-            <Pill>A note from the founder</Pill>
-            <blockquote style={css("margin:0;font-size:clamp(16px, 1.8vw, 19px);line-height:1.6;letter-spacing:-0.005em")}>“Before FynHelp, I ran Dark Capital, a corporate gifting business. One reason it closed was simple: our books were always late, and we never had a clear view of our numbers. CA firms are the people who keep India’s small businesses on track, and they’re doing it with WhatsApp, Excel and late nights. We built FynHelp so your month-end runs itself, and you get your time back for the work only you can do.”</blockquote>
-            <figcaption style={css("display:flex;align-items:center;gap:12px")}>
-              {ready(TARUN_PHOTO) && <img src={TARUN_PHOTO} alt="Tarun Adireddy" width={48} height={48} style={css("width:48px;height:48px;border-radius:99px;object-fit:cover")} />}
-              <div style={css("font-size:15px;font-weight:500")}>Tarun Adireddy<span style={css(`font-weight:400;color:${C.body}`)}>, Co-founder &amp; CEO, FynHelp</span></div>
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-
       {/* FAQ */}
       <section id="faq" className="ls" style={css("padding:0 0 96px")}>
         <div className="wrap" style={{ maxWidth: 880 }}>
-          <Head kicker="Questions partners ask us" title="Straight answers." />
+          <Head kicker="Questions partners ask us" title={<>Straight <Em>answers.</Em></>} />
           <div style={css("display:flex;flex-direction:column;gap:10px")}>
             {FAQS.map(([q, a]) => (
               <details key={q} style={css(`background:${C.card};border:1px solid ${C.line};border-radius:14px;padding:18px 20px`)}>
@@ -298,10 +304,10 @@ export default function LaunchPage() {
       {/* FINAL CTA */}
       <section id="signup" style={css("padding:0 0 88px")}>
         <div className="wrap">
-          <div className="dark" style={{ ...dark, borderRadius: 28, padding: "clamp(32px, 6vw, 72px) clamp(20px, 4vw, 48px)", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 18 }}>
-            <h2 style={css("margin:0;font-weight:500;font-size:clamp(28px, 4vw, 40px);line-height:1.12;letter-spacing:-0.025em")}>Close this month faster.</h2>
-            <p style={css(`margin:0 0 6px;font-size:16px;line-height:1.6;color:${ON_DARK_SOFT}`)}>Free for {LAUNCH_DAYS} days for the first 100 CA firms.</p>
-            <div className="dark"><CtaPair where="final" /></div>
+          <div style={css(`background:radial-gradient(70% 120% at 100% 0%, rgba(226,103,63,.30), transparent 62%), radial-gradient(60% 100% at 0% 100%, rgba(226,103,63,.16), transparent 60%), ${C.card};border-radius:32px;padding:clamp(40px, 7vw, 88px) clamp(20px, 4vw, 48px);display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px;box-shadow:0 1px 0 ${C.line}, 0 40px 70px -50px rgba(23,18,8,.5)`)}>
+            <h2 style={css("margin:0;font-weight:500;font-size:clamp(32px, 5vw, 52px);line-height:1.08;letter-spacing:-0.03em")}>Close this month <Em>faster.</Em></h2>
+            <p style={css(`margin:0 0 8px;font-size:16px;line-height:1.6;color:${C.body}`)}>Free for {LAUNCH_DAYS} days for the first 100 CA firms.</p>
+            <CtaPair where="final" />
           </div>
         </div>
       </section>
@@ -315,7 +321,7 @@ export default function LaunchPage() {
               <p style={css("margin:0;font-size:14px;line-height:1.6")}>Month-end close software for CA firms. Bengaluru, India.</p>
             </div>
             {[
-              ["Product", [["#how-it-works", "How it works"], ["#pricing", "Pricing"], ["/security", "Security"]]],
+              ["Product", [["#how-it-works", "How it works"], ["#agents", "The agents"], ["#pricing", "Pricing"], ["/security", "Security"]]],
               ["Company", [["/about", "About"], ["/blog", "Blog"], ["/contact", "Contact"]]],
               ["Talk to us", [["mailto:support@fynhelp.com", "support@fynhelp.com"]]],
             ].map(([h, links]) => (

@@ -3,7 +3,7 @@
 Use a throwaway company in TallyPrime, never a client's live books. Allow about 90 minutes. Record each result in the release tracker (Defect Log for a failure, Regression Pack for a figure). Use client codes only, never real names, GSTINs or amounts.
 
 ## Before you start
-1. Install **connector 1.7.1** on the Tally PC (Settings > Integrations > TallyPrime > Download). Older versions do not read the financial year and cannot send a large month.
+1. Install **connector 1.8.0** on the Tally PC (1.7.1 works for everything except the balance check) (Settings > Integrations > TallyPrime > Download). Older versions do not read the financial year and cannot send a large month.
 2. Open TallyPrime with a test company loaded. Keep it open for the whole test.
 3. In the connector's setup, answer **Y** to "allow writing". Without it nothing is written, and the app says so.
 4. In FynHelp, link the Tally company to a test client (Settings > Integrations > TallyPrime). The connector should show **Online**.
@@ -71,3 +71,8 @@ Run these after the main guide passes.
 4. **Auto-approve, on.** In Settings, Tally, turn it on with a cap of 5,000. Upload a statement where a person has already approved one line, and which holds a fourth line of the same kind. Within about 15 minutes that line should show "Approved by your rule, sends after HH:MM". It must not reach Tally before that time.
 5. **Undo.** Cancel that entry before the time. Nothing may be written to Tally. The same kind of line must then not be auto-approved again until it has been approved by hand 3 more times.
 6. **Never automatic.** A line above the cap, a Contra, a line in a signed-off month, and a line on a statement where nobody has approved anything must all wait for a person.
+
+## Added 19 Dec: balance read-back (connector 1.8.0)
+7. **Balance check.** Use a statement that prints a running balance. Approve and post a few lines, wait for the Day Book to refresh, then open the client's Tally posting screen. Under "Does Tally agree with the statement?" a row for the last posted date should move from Checking to Agrees or Differs within a few minutes.
+8. **Read it by hand.** Open the same bank ledger in Tally and look at its closing balance on that date. It must match the figure FynHelp shows for Tally. If it shows the same amount with the opposite Dr or Cr, that is fine: only the amount is compared. If the row says Not read, send us the connector log line that starts with "read".
+9. **When it should differ.** Leave one statement line unposted. The row should say Differs, by that line's amount. Post it, and the next check should say Agrees.

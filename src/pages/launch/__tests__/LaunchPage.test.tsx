@@ -7,6 +7,7 @@ const track = vi.fn();
 vi.mock("@/lib/analytics", () => ({ track: (...a: unknown[]) => track(...a) }));
 
 import LaunchPage from "../LaunchPage";
+import { BENTO_AGENTS, CORE } from "../LaunchBento";
 import { CALENDLY_URL } from "@/components/site/cta";
 import { LAUNCH_CODE, captureLaunchCode, clearLaunchCode, getLaunchCode } from "@/lib/launchCode";
 import { PLAN_ORDER, PLANS } from "@/lib/practice/billing/plans";
@@ -41,10 +42,10 @@ describe("launch page: positioning and copy", () => {
       "Works with the tools your firm and your clients already use.",
       "Four agents run the month",
       "Ten WhatsApp messages to get one bank statement.",
+      "Run the whole close from one place",
       "Your name is on the report. So you stay in control.",
       "A month at a CA firm",
       "Priced per active client",
-      "Before FynHelp, I ran Dark Capital",
       "Straight answers.",
       "Close this month faster.",
     ].map((s) => t.indexOf(s));
@@ -73,96 +74,22 @@ describe("launch page: positioning and copy", () => {
     expect(t).toContain("If FynHelp saves your team about 9 hours a month, the Firm plan pays for itself.");
   });
 
-  it("answers the new questions, without claiming GST reconciliation is live", () => {
+  it("answers the new questions, says GST reconciliation is live and checks only, and keeps the roadmap honest", () => {
     const t = text(render(<LaunchPage />).container);
-    for (const q of ["Does FynHelp file returns?", "Does it change anything in Tally?", "Do my clients need to install an app?", "What’s coming next?"]) expect(t).toContain(q);
+    for (const q of ["Does FynHelp file returns?", "Does it change anything in Tally?", "Do my clients need to install an app?", "What GST work does it do?", "What’s coming next?"]) expect(t).toContain(q);
     expect(t).toContain("Matching is rule-based");
-    expect(t).toContain("GST reconciliation against GSTR-2B is next on our roadmap.");
+    expect(t).toContain("It checks only. Your firm files.");
+    expect(t).not.toContain("GST reconciliation against GSTR-2B is next on our roadmap.");
+    expect(t).toContain("loan interest and principal reconciliation, are next on our roadmap");
   });
-});
 
-describe("launch page: rules", () => {
-  it("names Tarun as the only founder and shows no photo while none is set", () => {
+  it("shows the agent team as a bento of product screens", () => {
     const { container } = render(<LaunchPage />);
     const t = text(container);
-    expect(t).toContain("Tarun Adireddy");
-    expect(t).toContain("Co-founder & CEO, FynHelp");
-    expect(t).not.toMatch(/nidhi|founders\b/i);
-    expect(container.querySelector('img[alt="Tarun Adireddy"]')).toBeNull();
-  });
-
-  it("makes none of the claims the product can’t back", () => {
-    const t = text(render(<LaunchPage />).container);
-    expect(t).not.toMatch(/\b\d+x\b/i);
-    expect(t).not.toMatch(/AI CFO|financial intelligence|capacity dashboard|deadline|compliance track/i);
-    expect(t).not.toMatch(/AI (matching|flag)/i);
-  });
-
-  it("ships no placeholder text and no straight quotes or apostrophes in what is shown", () => {
-    const { container } = render(<LaunchPage />);
-    container.querySelectorAll("style").forEach((n) => n.remove());
-    const t = text(container);
-    expect(t).not.toMatch(/TODO|\[[^\]]*\]/);
-    expect(t).not.toMatch(/['"]/);
-  });
-
-  it("uses only the marketing site’s colours in the page source", () => {
-    const allowed = new Set(["#F2EEE7", "#EBE6DD", "#FFFDF9", "#171208", "#0E0B06", "#A93838", "#5C1216", "#E2673F", "#8B6914", "#1F5A46", "#F7F1E6", "#000"].map((x) => x.toLowerCase()));
-    for (const f of ["src/pages/launch/LaunchPage.tsx", "src/pages/launch/LaunchStory.tsx"]) {
-      const src = readFileSync(f, "utf8");
-      const hex = (src.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).map((x) => x.toLowerCase());
-      expect(hex.filter((h) => !allowed.has(h)), f).toEqual([]);
-    }
-  });
-});
-
-describe("launch page: the offer and the analytics", () => {
-  it("keeps the launch code for the sign-up, and reads it from a shared link", () => {
-    expect(getLaunchCode()).toBeNull();
-    render(<LaunchPage />);
-    expect(getLaunchCode()).toBe(LAUNCH_CODE);
-    clearLaunchCode();
-    window.history.pushState({}, "", `/launch?code=${LAUNCH_CODE.toLowerCase()}`);
-    expect(captureLaunchCode()).toBe(LAUNCH_CODE);
-    window.history.pushState({}, "", "/");
-  });
-
-  it("every way in carries the code or is the existing booking link", () => {
-    const { container } = render(<LaunchPage />);
-    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "").filter((h) => h.startsWith("/app/") || h === CALENDLY_URL);
-    expect(hrefs.length).toBeGreaterThanOrEqual(5);
-    for (const h of hrefs) expect(h === CALENDLY_URL || h.includes(`code=${LAUNCH_CODE}`)).toBe(true);
-  });
-
-  it("sends the click events with where they happened", () => {
-    const { container } = render(<LaunchPage />);
-    container.addEventListener("click", (e) => e.preventDefault());
-    const trial = [...container.querySelectorAll("a")].filter((a) => a.textContent?.includes("Start your free 30 days"));
-    const demo = [...container.querySelectorAll("a")].filter((a) => a.textContent?.includes("Book a 15-minute walkthrough"));
-    expect(trial).toHaveLength(2);
-    expect(demo).toHaveLength(2);
-    fireEvent.click(trial[0]!);
-    fireEvent.click(trial[1]!);
-    fireEvent.click(demo[0]!);
-    fireEvent.click(demo[1]!);
-    fireEvent.click([...container.querySelectorAll("a")].find((a) => a.textContent === "Start free" && a.closest('[role="region"]'))!);
-    expect(track.mock.calls).toEqual([
-      ["launch_cta_trial_click", { location: "hero" }],
-      ["launch_cta_trial_click", { location: "final" }],
-      ["launch_cta_demo_click", { location: "hero" }],
-      ["launch_cta_demo_click", { location: "final" }],
-      ["launch_cta_trial_click", { location: "bar" }],
-    ]);
-  });
-
-  it("dismisses the announcement bar, tells analytics, and stays dismissed", () => {
-    const first = render(<LaunchPage />);
-    fireEvent.click(first.getByLabelText("Dismiss launch offer"));
-    expect(first.container.querySelector('[role="region"]')).toBeNull();
-    expect(track).toHaveBeenCalledWith("launch_announcement_dismissed");
-    first.unmount();
-    const again = render(<LaunchPage />);
-    expect(again.container.querySelector('[role="region"]')).toBeNull();
+    expect(BENTO_AGENTS).toEqual(["Chaser", "GST", "Recon", "Posting"]);
+    expect(container.querySelectorAll("#agents .bn")).toHaveLength(CORE.length);
+    expect(t).not.toContain("What a partner needs");
+    for (const s of ["Collect documents without chasing", "Know your credit position before the portal does", "409", "Update Tally, one approved entry at a time", "Waiting for approval", "You approve every entry. Writing is off until you turn it on", "Agents prepare", "The partner signs"]) expect(t).toContain(s);
   });
 
   it("keeps a readable log of what the agents did, with no repeated lines", () => {

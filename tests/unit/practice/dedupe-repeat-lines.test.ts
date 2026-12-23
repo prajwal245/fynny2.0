@@ -26,3 +26,14 @@ describe("a genuine repeat line keeps its own key (D-004)", () => {
     expect(new Set(keys).size).toBe(3);
   });
 });
+
+describe("re-read keeps a second identical-looking line (D-004, real KVB 23-01-2026)", () => {
+  it("one stored debit cancels one candidate, the other is new", async () => {
+    const { takeStoredLine } = await import("@/lib/practice/core");
+    const key = "2026-01-23|out|1543000|22496861";
+    const stored = new Map([[key, 1]]);
+    expect(takeStoredLine(stored, key)).toBe(true);
+    expect(takeStoredLine(stored, key)).toBe(false);
+    expect(takeStoredLine(stored, null)).toBe(false);
+  });
+});

@@ -14,6 +14,7 @@ import {
   PracticeError,
   dedupeKey,
   dedupeKeysInOrder,
+  takeStoredLine,
   parseDate,
   round2,
   sha256Hex,
@@ -823,13 +824,15 @@ async function processExtractionCore(
   // The running balance does not change, so a stored line with the same date, direction, amount and balance is the same line.
   const sameLine = (r: { txn_date?: string | null; date?: string | null; direction: string | null; amount: number | null; balance: number | null }) =>
     r.balance == null || r.amount == null ? null : `${String(r.txn_date ?? r.date ?? "").slice(0, 10)}|${r.direction}|${Math.round(Number(r.amount) * 100)}|${Math.round(Number(r.balance) * 100)}`;
-  const alreadyStored = new Set<string>();
+  // A count, not a set: two real lines can share date, direction, amount and balance (a debit that is reversed a few seconds later leaves the same
+  // balance behind), and if only one of them is still stored the other is a new line, not a duplicate (D-004).
+  const alreadyStored = new Map<string, number>();
   let reReadSkipped = 0;
   {
     const kept = await fetchAll<{ txn_date: string; direction: string; amount: number; balance: number | null }>((a, b) => db.from("ca_txns").select("txn_date, direction, amount, balance").eq("extraction_id", doc.id).order("id").range(a, b) as never, 50_000);
     for (const k of kept as { txn_date: string; direction: string; amount: number; balance: number | null }[]) {
       const key = sameLine(k);
-      if (key) alreadyStored.add(key);
+      if (key) alreadyStored.set(key, (alreadyStored.get(key) ?? 0) + 1);
     }
   }
 
@@ -848,7 +851,7 @@ async function processExtractionCore(
     .map((r, i) => ({ r, key: candidateKeys[i]! }))
     .filter(({ r }) => {
       const key = sameLine({ date: r.date, direction: r.direction, amount: r.amount, balance: r.balance });
-      if (key && alreadyStored.has(key)) {
+      if (takeStoredLine(alreadyStored, key)) {
         reReadSkipped += 1;
         return false;
       }

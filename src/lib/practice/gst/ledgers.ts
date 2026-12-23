@@ -219,6 +219,8 @@ export interface PortalLedger {
   entries: number;
   /** Credits dated in the first month after year start that belong to the previous year's return (tax period before the year start). */
   priorYearCredits: Heads;
+  /** Every dated line of the ledger, all heads added, so a return can be tied to what left the ledger around its filing date. */
+  lines: { date: string; credit: number; debit: number }[];
   notes: string[];
 }
 
@@ -264,7 +266,7 @@ export function readPortalLedger(rows: string[][]): PortalLedger | null {
   const descCol = top.findIndex((x) => /description|particulars|narration/.test(x));
   const periodCol = top.findIndex((x) => /tax period|period/.test(x));
   const dateCol = top.findIndex((x) => isDateHead(x));
-  const out: PortalLedger = { kind, opening: heads(), credits: heads(), debits: heads(), closing: heads(), entries: 0, priorYearCredits: heads(), notes: [] };
+  const out: PortalLedger = { kind, opening: heads(), credits: heads(), debits: heads(), closing: heads(), entries: 0, priorYearCredits: heads(), lines: [], notes: [] };
   let sawOpening = false, sawClosing = false;
   const start = rows[hi + 1] && sub.some((x) => /credit|debit|balance|\bcr\b|\bdr\b/.test(x)) ? hi + 2 : hi + 1;
   for (const r of rows.slice(start)) {
@@ -286,6 +288,7 @@ export function readPortalLedger(rows: string[][]): PortalLedger | null {
     const dr = eachHead((h) => (headCols[h].dr >= 0 ? get("dr", h) : /^dr|debit/.test(type) ? get("one", h) : 0));
     const cr = eachHead((h) => (headCols[h].cr >= 0 ? get("cr", h) : /^cr|credit/.test(type) || (!type && headCols[h].dr < 0) ? get("one", h) : 0));
     out.credits = addH(out.credits, cr); out.debits = addH(out.debits, dr);
+    out.lines.push({ date, credit: totH(cr), debit: totH(dr) });
     const period = periodCol >= 0 ? cell(r[periodCol]).toLowerCase() : "";
     const desc = descCol >= 0 ? norm(r[descCol]) : "";
     const priorMonth = fy != null && /(^|\s)(mar|march)\b/.test(period) && date >= `${fy}-04-01` && date < `${fy}-05-01` || (fy != null && date >= `${fy}-04-01` && date < `${fy}-05-01` && /march/.test(`${period} ${desc}`) && !/apr/.test(`${period} ${desc}`));
@@ -355,7 +358,9 @@ export function inputCreditLedgers<T extends { name: string }>(ledgers: T[]): (T
 
 /* ── Cash ledger loop ──────────────────────────────────── */
 
-export interface CashStep { month: string; filedOn: string; cashUsed: number; rcmUsed: number; deposited: number; balanceAfter: number }
+export interface CashStep { month: string; filedOn: string; cashUsed: number; rcmUsed: number; deposited: number; balanceAfter: number;
+  /** What the portal ledger debited around this return beyond table 6.1 cash and RCM: interest, late fee, a demand order or a voluntary payment. */
+  otherDebits?: number }
 export interface CashLoop {
   steps: CashStep[]; deposited: number; used: number; derivedBalance: number;
   /** The last day the challan report covers; a return filed after it cannot be tested. */
@@ -399,6 +404,20 @@ export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments:
     notes.push(`The portal's cash ledger is on file: ${portalCredits.toLocaleString("en-IN")} credited, ${portalDebits.toLocaleString("en-IN")} debited, closing ${portalClosing.toLocaleString("en-IN")}.`);
     if (Math.abs(other) > 0.5) notes.push(`${other.toLocaleString("en-IN")} was debited from the cash ledger beyond the cash and RCM in table 6.1 (interest, late fee or a demand order). It is counted as used, not left in the balance.`);
     bal = portalClosing; lowest = Math.min(lowest, portalClosing);
+    // The table follows the portal's own ledger: after each return the balance is the ledger's balance on that date, and what the ledger paid out
+    // beyond 6.1 (interest, late fee) is shown as its own figure, so the last row ends where the headline does.
+    const lines = [...portal.lines].sort((a, b) => a.date.localeCompare(b.date));
+    const balanceOn = (date: string) => r2(totH(portal.opening) + lines.filter((l) => l.date <= date).reduce((a, l) => a + l.credit - l.debit, 0));
+    let from = "";
+    let lowestPortal = totH(portal.opening);
+    for (const st of steps) {
+      const debited = r2(lines.filter((l) => l.date > from && l.date <= st.filedOn).reduce((a, l) => a + l.debit, 0));
+      st.otherDebits = r2(Math.max(0, debited - st.cashUsed - st.rcmUsed));
+      st.balanceAfter = balanceOn(st.filedOn);
+      lowestPortal = Math.min(lowestPortal, st.balanceAfter);
+      from = st.filedOn;
+    }
+    lowest = Math.min(lowestPortal, portalClosing);
   } else if (opening === 0) notes.push("The portal's cash ledger is not on file, so the running balance starts at zero and interest or late fee paid from the ledger is not counted. Add the portal's electronic cash ledger (Excel) to close it exactly.");
   notes.push("A deposit can also pay interest, late fee or a demand order, none of which is in table 6.1, and a deposit can sit unused for months, so the proof is the running balance, not a month-by-month match.");
   return {

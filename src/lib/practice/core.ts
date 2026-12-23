@@ -342,3 +342,14 @@ export function formatRupees(n: number): string {
   const whole = Number.isInteger(Math.round(n * 100) / 100);
   return `₹${n.toLocaleString("en-IN", whole ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+/**
+ * A re-read skips a line the file already holds. The stored lines are counted by their date, direction, amount and balance: two real lines can share all four
+ * (a debit reversed seconds later leaves the same balance), so each stored line cancels ONE candidate and a further identical candidate is new (D-004).
+ */
+export function takeStoredLine(stored: Map<string, number>, key: string | null): boolean {
+  const left = key ? stored.get(key) ?? 0 : 0;
+  if (!key || left <= 0) return false;
+  stored.set(key, left - 1);
+  return true;
+}

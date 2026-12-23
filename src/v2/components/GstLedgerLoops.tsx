@@ -219,15 +219,15 @@ function CashView({ cash }: { cash: ReturnType<typeof cashLedgerLoop> | null }) 
         <div className="kt-bar"><strong style={{ fontSize: 15 }}>Running balance, return by return</strong><StatusPill tone={cash.lowestBalance < -0.5 ? "bad" : cash.untested.length ? "warn" : "good"}>{cash.lowestBalance < -0.5 ? "Goes negative" : cash.untested.length ? "Partly tested" : "Closes"}</StatusPill></div>
         <div className="v2-scroll">
           <table className="kt-table">
-            <thead><tr><th>Return</th><th>Filed</th><th className="r">Paid in since last return</th><th className="r">Cash used (6.1 + RCM)</th><th className="r">Balance after</th></tr></thead>
+            <thead><tr><th>Return</th><th>Filed</th><th className="r">Paid in since last return</th><th className="r">Cash used (6.1 + RCM)</th>{cash.steps.some((x) => x.otherDebits) && <th className="r">Interest, late fee, other</th>}<th className="r">Balance after</th></tr></thead>
             <tbody>
               {cash.steps.map((s) => (
                 <tr key={s.month} aria-selected={open?.month === s.month} onClick={() => setOpen(s)}>
-                  <td style={{ fontWeight: 650 }}>{s.month}</td><td>{s.filedOn}</td><td className="r">{inr(s.deposited)}</td><td className="r">{inr(s.cashUsed + s.rcmUsed)}</td>
+                  <td style={{ fontWeight: 650 }}>{s.month}</td><td>{s.filedOn}</td><td className="r">{inr(s.deposited)}</td><td className="r">{inr(s.cashUsed + s.rcmUsed)}</td>{cash.steps.some((x) => x.otherDebits) && <td className="r">{inr(s.otherDebits ?? 0)}</td>}
                   <td className="r" style={{ fontWeight: 650, color: s.balanceAfter < -0.5 ? V.maroon : undefined }}>{inr(s.balanceAfter)}</td>
                 </tr>
               ))}
-              {cash.untested.map((mo) => <tr key={mo} style={{ cursor: "default" }}><td style={{ fontWeight: 650 }}>{mo}</td><td colSpan={3} style={{ color: V.muted }}>Filed after the last challan in the report</td><td className="r"><StatusPill tone="warn">Not tested</StatusPill></td></tr>)}
+              {cash.untested.map((mo) => <tr key={mo} style={{ cursor: "default" }}><td style={{ fontWeight: 650 }}>{mo}</td><td colSpan={cash.steps.some((x) => x.otherDebits) ? 4 : 3} style={{ color: V.muted }}>Filed after the last challan in the report</td><td className="r"><StatusPill tone="warn">Not tested</StatusPill></td></tr>)}
             </tbody>
           </table>
         </div>

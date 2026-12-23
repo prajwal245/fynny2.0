@@ -76,10 +76,11 @@ const csvCell = (v: string | number) => {
 };
 
 /** Totals, search and a CSV download for the rows read from a file. The totals are what an accountant checks against the statement. */
-function RowTools({ rows, name, query, setQuery }: { rows: DocRow[]; name: string; query: string; setQuery: (q: string) => void }) {
+function RowTools({ rows, name, query, setQuery, totals }: { rows: DocRow[]; name: string; query: string; setQuery: (q: string) => void; totals?: { in: number; out: number; count: number } }) {
   const money = (pred: (n: number) => boolean) => rows.filter((r) => pred(r.amount)).reduce((a, r) => a + r.amount, 0);
-  const inn = money((n) => n > 0);
-  const out = money((n) => n < 0);
+  // The whole file when it is longer than the lines shown; otherwise the lines on screen are all of it.
+  const inn = totals ? totals.in : money((n) => n > 0);
+  const out = totals ? -totals.out : money((n) => n < 0);
   const shown = rows.filter((r) => rowMatches(r, query)).length;
   const download = () => {
     const head = ["Date", "Particulars", "Amount (+ in, - out)", "Recon"];
@@ -100,7 +101,7 @@ function RowTools({ rows, name, query, setQuery }: { rows: DocRow[]; name: strin
   return (
     <div style={{ display: "grid", gap: 10 }} data-testid="row-tools">
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))" }}>
-        {cell("Rows read", String(rows.length))}
+        {cell("Rows read", String(totals ? totals.count : rows.length))}
         {cell("Money in", formatINR(inn), V.green)}
         {cell("Money out", formatINR(Math.abs(out)), V.maroon)}
         {cell("Net", formatINR(inn + out))}
@@ -900,7 +901,7 @@ export default function DocumentsPage({
               </p>
             ) : (
               <>
-              <RowTools rows={active.rows} name={active.name} query={rowQuery} setQuery={setRowQuery} />
+              <RowTools rows={active.rows} name={active.name} query={rowQuery} setQuery={setRowQuery} totals={active.rowsTruncated ? active.moneyTotals : undefined} />
               {active.rowsTruncated && (
                 <div role="status" style={{ fontSize: 12.5, color: V.warnFg, background: V.warnBg, borderRadius: 12, padding: "9px 12px" }}>
                   Showing the first {active.rows.length.toLocaleString("en-IN")} of {(active.txnCount ?? 0).toLocaleString("en-IN")} lines. All of them are used for reconciliation.

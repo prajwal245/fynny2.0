@@ -122,6 +122,22 @@ describe("challans, filing status and the cash ledger loop", () => {
     expect(loop.ok).toBe(true);
     expect(loop.unpaidTotal).toBe(110);
   });
+  it("ties each return to the portal cash ledger: interest and late fee are shown, and the last balance is the ledger's closing (D-014)", () => {
+    const H = (cgst = 0, sgst = 0) => ({ igst: 0, cgst, sgst, cess: 0 });
+    const challan = { month: "2025-12", cpin: "9", created: "2026-01-10", amount: H(41650, 41651), total: 83301, mode: "", reason: "", deposited: "2026-01-10", status: "PAID" as const, rawStatus: "Paid" };
+    const filing = { month: "2025-12", type: "GSTR3B", arn: "A", status: "Filed", date: "2026-01-23" };
+    const portal = {
+      kind: "cash" as const, opening: H(), credits: H(41650, 41651), debits: H(41650, 41651), closing: H(), entries: 2, priorYearCredits: H(), notes: [],
+      lines: [{ date: "2026-01-10", credit: 83301, debit: 0 }, { date: "2026-01-23", credit: 0, debit: 83301 }],
+    };
+    const pay = { month: "2025-12", paidCash: { taxable: 0, igst: 0, cgst: 39647, sgst: 39647, cess: 0 }, rcmPaidCash: { taxable: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 } };
+    const later = { ...challan, cpin: "10", created: "2026-02-05", amount: H(), total: 0, deposited: "2026-02-05" };
+    const loop = cashLedgerLoop([challan, later], [filing], [pay], 0, portal);
+    expect(loop.steps[0]!.otherDebits).toBe(4007);
+    expect(loop.steps[0]!.balanceAfter).toBe(0);
+    expect(loop.derivedBalance).toBe(0);
+    expect(loop.ok).toBe(true);
+  });
   it("goes red when a return used more cash than was ever deposited", () => {
     const loop = cashLedgerLoop(challans, filings, [{ month: "2025-04", paidCash: { taxable: 0, igst: 0, cgst: 900, sgst: 900, cess: 0 }, rcmPaidCash: { taxable: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 } }]);
     expect(loop.lowestBalance).toBeLessThan(0);

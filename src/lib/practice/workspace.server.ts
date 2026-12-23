@@ -149,6 +149,21 @@ export async function loadTxnRows(db: Db, docIds: string[], filter?: RowFilter):
   return out;
 }
 
+/**
+ * Money in and out over EVERY line of the given documents, for the panel boxes of a file longer than the lines kept on screen. Read in pages,
+ * so a file of 5,000 lines is added up in full and not just its first ROWS_PER_DOC lines (D-069).
+ */
+export async function loadTxnTotals(db: Db, docIds: string[]): Promise<Map<string, { in: number; out: number; count: number }>> {
+  const out = new Map<string, { in: number; out: number; count: number }>();
+  for (const id of docIds) {
+    const rows = await fetchAll<{ amount: number | string; direction: "in" | "out" }>((from, to) => db.from("ca_txns").select("amount, direction").eq("extraction_id", id).order("id").range(from, to), 100_000);
+    const t = { in: 0, out: 0, count: rows.length };
+    for (const r of rows) t[r.direction] += Number(r.amount);
+    out.set(id, { in: Math.round(t.in * 100) / 100, out: Math.round(t.out * 100) / 100, count: t.count });
+  }
+  return out;
+}
+
 /** The lines of this firm's parsed documents outside a window (or of one document in full), for the background read after the first screen. */
 export async function loadRowsOutside(db: Db, ctx: FirmContext, scope: { start?: string; end?: string; docId?: string }): Promise<Record<string, LoadedRow[]>> {
   let q = db.from("ca_document_extractions").select("id, extract_status, txn_count").eq("ca_firm_id", ctx.firmId);
@@ -292,6 +307,9 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
   // At start-up only the month on screen is read (opts.window); the rest follows in the background (see loadRowsOutside).
   const docIds = (xRes.data ?? []).filter((d) => d.extract_status !== "failed" && d.extract_status !== "queued" && ((d.txn_count ?? 1) > 0 || (d.row_count ?? 0) > 0 && !/^(reference|gst_|gstr|tds_|payroll|gateway|tally_masters|loan_statement|invoice_register)/.test(String((d as { classification?: string | null }).classification ?? "")))).map((d) => d.id);
   const txnsByDoc = await loadTxnRows(db, docIds, opts.window ? { start: opts.window.start, end: opts.window.end } : undefined);
+  // A file longer than the lines kept on screen gets its money totals over the whole file, so the panel boxes agree with the statement.
+  const longDocIds = (xRes.data ?? []).filter((d) => (d.txn_count ?? 0) > ROWS_PER_DOC && docIds.includes(d.id)).map((d) => d.id);
+  const totalsByDoc = longDocIds.length ? await loadTxnTotals(db, longDocIds) : new Map<string, { in: number; out: number; count: number }>();
 
   // Close reads and runs that a timeout cut off, so nothing says "Running" forever.
   const cutoff = Date.now() - STUCK_MS;
@@ -371,6 +389,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       // With a window, the rows outside it are simply not loaded yet: that is `rowsPartial`, not a cut-off.
       rowsTruncated: opts.window ? rows.length >= ROWS_PER_DOC : (r.txn_count ?? 0) > rows.length,
       rowsPartial: (r.txn_count ?? 0) > rows.length || undefined,
+      moneyTotals: totalsByDoc.get(r.id),
       reviewCount: r.review_count ?? 0,
       duplicateCount: r.duplicate_count ?? 0,
       duplicateSources: ex.duplicate_sources?.length ? ex.duplicate_sources : undefined,

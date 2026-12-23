@@ -298,3 +298,17 @@ export function readGstr3bPayment(rows: string[][], month: string): Gstr3bPaymen
   out.found = true;
   return out;
 }
+
+/**
+ * Reverse-charge documents on their own line: number, taxable value and tax. A GSTR-2B total that mixes them in is never the only figure shown,
+ * because the portal's own tax totals leave them out while counts and taxable values include them.
+ */
+export function reverseChargeSummary(invoices: { reverseCharge?: boolean; taxable?: number; igst?: number; cgst?: number; sgst?: number; cess?: number }[]): { count: number; taxable: number; tax: number } {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const rc = invoices.filter((i) => i.reverseCharge);
+  return {
+    count: rc.length,
+    taxable: r2(rc.reduce((t, i) => t + (i.taxable ?? 0), 0)),
+    tax: r2(rc.reduce((t, i) => t + (i.igst ?? 0) + (i.cgst ?? 0) + (i.sgst ?? 0) + (i.cess ?? 0), 0)),
+  };
+}

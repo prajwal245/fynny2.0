@@ -127,13 +127,16 @@ describe("challans, filing status and the cash ledger loop", () => {
     const challan = { month: "2025-12", cpin: "9", created: "2026-01-10", amount: H(41650, 41651), total: 83301, mode: "", reason: "", deposited: "2026-01-10", status: "PAID" as const, rawStatus: "Paid" };
     const filing = { month: "2025-12", type: "GSTR3B", arn: "A", status: "Filed", date: "2026-01-23" };
     const portal = {
-      kind: "cash" as const, opening: H(), credits: H(41650, 41651), debits: H(41650, 41651), closing: H(), entries: 2, priorYearCredits: H(), notes: [],
-      lines: [{ date: "2026-01-10", credit: 83301, debit: 0 }, { date: "2026-01-23", credit: 0, debit: 83301 }],
+      kind: "cash" as const, opening: H(), credits: H(44150, 44151), debits: H(44150, 44151), closing: H(), entries: 4, priorYearCredits: H(), notes: [],
+      lines: [{ date: "2026-01-10", credit: 83301, debit: 0 }, { date: "2026-01-23", credit: 0, debit: 83301 }, { date: "2026-08-04", credit: 5000, debit: 0 }, { date: "2026-08-04", credit: 0, debit: 5000 }],
     };
     const pay = { month: "2025-12", paidCash: { taxable: 0, igst: 0, cgst: 39647, sgst: 39647, cess: 0 }, rcmPaidCash: { taxable: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 } };
     const later = { ...challan, cpin: "10", created: "2026-02-05", amount: H(), total: 0, deposited: "2026-02-05" };
     const loop = cashLedgerLoop([challan, later], [filing], [pay], 0, portal);
     expect(loop.steps[0]!.otherDebits).toBe(4007);
+    // The 5,000 paid in and out in August 2026 is after the last return: the notes say so and do not fold it into 4,007.
+    expect(loop.notes.join(" ")).toMatch(/4,007 was debited with the returns/);
+    expect(loop.notes.join(" ")).toMatch(/5,000 was debited after the last return in the table \(2026-08-04\)/);
     expect(loop.steps[0]!.balanceAfter).toBe(0);
     expect(loop.derivedBalance).toBe(0);
     expect(loop.ok).toBe(true);

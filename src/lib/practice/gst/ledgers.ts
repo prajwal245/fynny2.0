@@ -402,7 +402,6 @@ export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments:
     const used = r2(steps.reduce((a, s) => a + s.cashUsed + s.rcmUsed, 0));
     const other = r2(portalDebits - used);
     notes.push(`The portal's cash ledger is on file: ${portalCredits.toLocaleString("en-IN")} credited, ${portalDebits.toLocaleString("en-IN")} debited, closing ${portalClosing.toLocaleString("en-IN")}.`);
-    if (Math.abs(other) > 0.5) notes.push(`${other.toLocaleString("en-IN")} was debited from the cash ledger beyond the cash and RCM in table 6.1 (interest, late fee or a demand order). It is counted as used, not left in the balance.`);
     bal = portalClosing; lowest = Math.min(lowest, portalClosing);
     // The table follows the portal's own ledger: after each return the balance is the ledger's balance on that date, and what the ledger paid out
     // beyond 6.1 (interest, late fee) is shown as its own figure, so the last row ends where the headline does.
@@ -418,6 +417,15 @@ export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments:
       from = st.filedOn;
     }
     lowest = Math.min(lowestPortal, portalClosing);
+    // Say where the debits beyond table 6.1 sit: with a return in the table (its own column), or after the last return tested (a later payment, not part of any balance above).
+    const inTable = r2(steps.reduce((t, st) => t + (st.otherDebits ?? 0), 0));
+    const lastFiled = steps.at(-1)?.filedOn ?? "";
+    const after = lines.filter((l) => l.debit > 0 && l.date > lastFiled);
+    const afterAmt = r2(after.reduce((t, l) => t + l.debit, 0));
+    if (inTable > 0.5) notes.push(`${inTable.toLocaleString("en-IN")} was debited with the returns in the table beyond the cash and RCM in table 6.1 (interest, late fee or a demand order). It is shown in its own column.`);
+    if (afterAmt > 0.5) notes.push(`${afterAmt.toLocaleString("en-IN")} was debited after the last return in the table (${after[0]!.date}${after.length > 1 ? ` to ${after.at(-1)!.date}` : ""}), such as a voluntary payment. It is not in the balance after any return above.`);
+    const unexplained = r2(other - inTable - afterAmt);
+    if (Math.abs(unexplained) > 0.5) notes.push(`${unexplained.toLocaleString("en-IN")} of the cash ledger debits could not be placed against a return or a later payment.`);
   } else if (opening === 0) notes.push("The portal's cash ledger is not on file, so the running balance starts at zero and interest or late fee paid from the ledger is not counted. Add the portal's electronic cash ledger (Excel) to close it exactly.");
   notes.push("A deposit can also pay interest, late fee or a demand order, none of which is in table 6.1, and a deposit can sit unused for months, so the proof is the running balance, not a month-by-month match.");
   return {

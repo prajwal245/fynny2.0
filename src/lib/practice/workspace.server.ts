@@ -357,6 +357,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       statement_period?: { from: string | null; to: string | null } | null;
       read_by?: "rules" | "rules_remembered" | "ai" | null;
       duplicate_sources?: { name: string; count: number }[];
+      kept_on_reread?: number;
       statement_check?: import("./extract/statementCheck").StatementCheck & { overlap: import("./extract/statementCheck").Overlap | null; hold?: { reason: string; suggested: { id: string; name: string } | null } };
     };
     docName.set(r.id, r.original_filename ?? "Document");
@@ -393,6 +394,7 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       reviewCount: r.review_count ?? 0,
       duplicateCount: r.duplicate_count ?? 0,
       duplicateSources: ex.duplicate_sources?.length ? ex.duplicate_sources : undefined,
+      keptOnReread: ex.kept_on_reread || undefined,
       sender:
         r.gmail_sender_email ??
         (r.source_metadata as { wa_from?: string } | null)?.wa_from ??

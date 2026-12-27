@@ -6,6 +6,7 @@ import { Badge, Card, EmptyState, PageHeader, Stat, Tabs, V } from "../ui";
 import { useV2 } from "../store";
 import { AgentTrace } from "../components/AgentTrace";
 import { readGstFile, toCsv } from "@/lib/practice/gst/files";
+import { reverseChargeSummary } from "@/lib/practice/gst/reports";
 import type { ReadInvoices } from "@/lib/practice/gst/invoices";
 import { reconcileGstr2b, vendorMessage, type Gstr2bRecon } from "@/lib/practice/gst/reconcile";
 import { runValidations, type ValidationRun } from "@/lib/practice/gst/validations";
@@ -254,6 +255,14 @@ export default function GstPage() {
             <Stat label="Not booked" value={inr(recon.totals.unbookedItc)} hint={`${recon.missingInBooks.length} on GSTR-2B, not in books`} onClick={() => setTab("unbooked")} />
             <Stat label="Amount differences" value={String(recon.mismatched.length)} hint={recon.mismatched.length ? `Tax differs by ${inr(Math.abs(recon.totals.mismatchTaxDiff))}` : "None"} tone={recon.mismatched.length ? "bad" : "good"} onClick={() => setTab("diff")} />
           </div>
+          {(() => {
+            const rc = reverseChargeSummary(portal?.read.invoices ?? []);
+            return rc.count ? (
+              <p data-testid="rcm-line" style={{ color: V.muted, fontSize: 12.5, margin: "0 0 8px" }}>
+                Reverse charge on GSTR-2B, shown on its own: {rc.count} document{rc.count === 1 ? "" : "s"}, taxable value {inr(rc.taxable)}, tax {inr(rc.tax)}. These are paid by you, not claimed from the supplier, so they are not in the credit totals above.
+              </p>
+            ) : null;
+          })()}
           {recon.notes.map((n) => <p key={n} style={{ color: V.muted, fontSize: 12, margin: "0 0 6px" }}>{n}</p>)}
         </motion.div>
       )}

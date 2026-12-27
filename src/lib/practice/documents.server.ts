@@ -1172,14 +1172,26 @@ export async function removeDocument(db: Db, ctx: FirmContext, extractionId: str
   let reversed = 0;
   const reopenBank = new Set<string>();
   const reopenBooks = new Set<string>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const chunk = ids.slice(i, i + 200);
-    // A match is reversed when either side was in this file.
-    const { data: byBank } = await db.from("ca_recon_matches").select("id, bank_txn_id, book_txn_ids").eq("status", "active").in("bank_txn_id", chunk);
-    const { data: byBook } = await db.from("ca_recon_matches").select("id, bank_txn_id, book_txn_ids").eq("status", "active").overlaps("book_txn_ids", chunk);
-    for (const m of [...(byBank ?? []), ...(byBook ?? [])] as { id: string; bank_txn_id: string; book_txn_ids: string[] }[]) {
-      const done = await db.from("ca_recon_matches").update({ status: "reversed", reversed_at: now, reversed_by: ctx.userId, notes: `The file ${filename} was removed.` }).eq("id", m.id).eq("status", "active").select("id");
-      if (!done.data?.length) continue;
+  // A match is reversed when either side was in this file. Read the matches in parallel batches, then reverse them in batches by id:
+  // one request per match made removing a file of a few thousand lines take minutes.
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  const found = new Map<string, { id: string; bank_txn_id: string; book_txn_ids: string[] }>();
+  for (let i = 0; i < chunks.length; i += 6) {
+    const batch = await Promise.all(chunks.slice(i, i + 6).map(async (chunk) => {
+      const [byBank, byBook] = await Promise.all([
+        db.from("ca_recon_matches").select("id, bank_txn_id, book_txn_ids").eq("status", "active").in("bank_txn_id", chunk),
+        db.from("ca_recon_matches").select("id, bank_txn_id, book_txn_ids").eq("status", "active").overlaps("book_txn_ids", chunk),
+      ]);
+      return [...(byBank.data ?? []), ...(byBook.data ?? [])] as { id: string; bank_txn_id: string; book_txn_ids: string[] }[];
+    }));
+    for (const m of batch.flat()) found.set(m.id, m);
+  }
+  const matchIds = [...found.keys()];
+  for (let i = 0; i < matchIds.length; i += 200) {
+    const done = await db.from("ca_recon_matches").update({ status: "reversed", reversed_at: now, reversed_by: ctx.userId, notes: `The file ${filename} was removed.` }).in("id", matchIds.slice(i, i + 200)).eq("status", "active").select("id");
+    for (const row of (done.data ?? []) as { id: string }[]) {
+      const m = found.get(row.id)!;
       reversed++;
       reopenBank.add(m.bank_txn_id);
       for (const b of m.book_txn_ids ?? []) reopenBooks.add(b);
@@ -1188,7 +1200,7 @@ export async function removeDocument(db: Db, ctx: FirmContext, extractionId: str
   const gone = new Set(ids);
   const reopen = [...reopenBank, ...reopenBooks].filter((x) => !gone.has(x));
   for (let i = 0; i < reopen.length; i += 200) await db.from("ca_txns").update({ match_status: "unmatched" }).in("id", reopen.slice(i, i + 200)).eq("match_status", "matched");
-  for (let i = 0; i < ids.length; i += 200) await db.from("ca_txns").delete().in("id", ids.slice(i, i + 200));
+  for (let i = 0; i < chunks.length; i += 6) await Promise.all(chunks.slice(i, i + 6).map((chunk) => db.from("ca_txns").delete().in("id", chunk)));
   await db.from("ca_review_items").delete().eq("extraction_id", extractionId);
   await db.from("ca_document_extractions").delete().eq("id", extractionId).eq("ca_firm_id", ctx.firmId);
   await logActivity(db, ctx.firmId, doc.business_id as string | null, "extract", `${filename} was removed${lines.length ? `: ${lines.length} line${lines.length === 1 ? "" : "s"} taken out` : ""}${reversed ? `, ${reversed} match${reversed === 1 ? "" : "es"} reversed and the other side is open again` : ""}. The original file is kept.`.slice(0, 1900));

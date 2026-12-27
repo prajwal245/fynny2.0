@@ -360,7 +360,9 @@ export function inputCreditLedgers<T extends { name: string }>(ledgers: T[]): (T
 
 export interface CashStep { month: string; filedOn: string; cashUsed: number; rcmUsed: number; deposited: number; balanceAfter: number;
   /** What the portal ledger debited around this return beyond table 6.1 cash and RCM: interest, late fee, a demand order or a voluntary payment. */
-  otherDebits?: number }
+  otherDebits?: number;
+  /** Interest and late fee named in the return's own GSTR-3B report, paid from the cash ledger with the return. */
+  interest?: number; lateFee?: number }
 export interface CashLoop {
   steps: CashStep[]; deposited: number; used: number; derivedBalance: number;
   /** The last day the challan report covers; a return filed after it cannot be tested. */
@@ -374,7 +376,7 @@ export interface CashLoop {
  * on file, so it starts at zero; a balance that goes negative means a challan is missing from the report or there was an opening balance.
  * Returns filed after the last challan in the report are listed as untested, never counted as zero deposit.
  */
-export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments: { month: string; paidCash: TaxSplit; rcmPaidCash: TaxSplit }[], opening = 0, portal: PortalLedger | null = null): CashLoop {
+export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments: { month: string; paidCash: TaxSplit; rcmPaidCash: TaxSplit; interest?: number; lateFee?: number }[], opening = 0, portal: PortalLedger | null = null): CashLoop {
   if (portal) opening = totH(portal.opening);
   const paid = challans.filter((c) => c.status === "PAID");
   const f3 = filings.filter((f) => f.type === "GSTR3B" && f.date).sort((a, b) => a.date!.localeCompare(b.date!));
@@ -393,7 +395,7 @@ export function cashLedgerLoop(challans: Challan[], filings: Filing[], payments:
     if (coveredUntil && f.date! > coveredUntil) { untested.push(f.month); continue; }
     bal = r2(bal + dep - cash - rcm);
     lowest = Math.min(lowest, bal);
-    steps.push({ month: f.month, filedOn: f.date!, cashUsed: cash, rcmUsed: rcm, deposited: dep, balanceAfter: bal });
+    steps.push({ month: f.month, filedOn: f.date!, cashUsed: cash, rcmUsed: rcm, deposited: dep, balanceAfter: bal, ...(p.interest ? { interest: p.interest } : {}), ...(p.lateFee ? { lateFee: p.lateFee } : {}) });
   }
   if (untested.length) notes.push(`The challan report's last entry is ${coveredUntil}, so the returns for ${untested.join(", ")} (filed later) are not tested. Ask for the full-year challan report.`);
   if (portal) {

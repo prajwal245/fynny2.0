@@ -35,3 +35,26 @@ describe("portal cash ledger, month-block layout", () => {
     expect(readPortalLedger(rows)!.closing).toMatchObject({ cgst: 500, sgst: 500 });
   });
 });
+
+describe("GSTR-3B annual report: interest and late fee by name (D-014)", () => {
+  it("reads the Interest and Late Fees rows for the month", async () => {
+    const { readGstr3bPayment } = await import("@/lib/practice/gst/reports");
+    const blank = () => Array.from({ length: 70 }, () => "");
+    const rows: string[][] = [];
+    for (let i = 0; i < 12; i++) rows.push(blank());
+    rows[4]![7] = "April";
+    rows[5]![0] = "Payment of tax (other than RCM)";
+    rows[6]![1] = "Tax payable";
+    rows[8]![0] = "INTEREST & LATE FEES";
+    rows[9]![0] = "1)"; rows[9]![1] = "Interest";
+    rows[10]![0] = "2)"; rows[10]![1] = "Late Fees";
+    // December is the 9th month of the year: columns 7 + 5 * 8.
+    const b = 7 + 5 * 8;
+    rows[9]![b + 1] = "1528.41"; rows[9]![b + 2] = "1529.01";
+    rows[10]![b + 1] = "475"; rows[10]![b + 2] = "475";
+    const p = readGstr3bPayment(rows, "2025-12");
+    expect(p.interest).toBe(3057.42);
+    expect(p.lateFee).toBe(950);
+    expect(readGstr3bPayment(rows, "2026-01")).toMatchObject({ interest: 0, lateFee: 0 });
+  });
+});

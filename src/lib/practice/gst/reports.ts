@@ -275,6 +275,9 @@ export interface Gstr3bPayment {
   /** Reverse charge liability, always paid in cash. */
   rcmPayable: TaxSplit;
   rcmPaidCash: TaxSplit;
+  /** The report's own "Interest" and "Late Fees" rows for the month, all heads added. Paid from the cash ledger with the return. */
+  interest?: number;
+  lateFee?: number;
   found: boolean;
 }
 
@@ -295,6 +298,12 @@ export function readGstr3bPayment(rows: string[][], month: string): Gstr3bPaymen
   };
   out.payable = grab(secOther, /^tax payable/); out.paidItc = grab(secOther, /^paid through itc/); out.paidCash = grab(secOther, /^paid through cash/);
   if (secRcm >= 0) { out.rcmPayable = grab(secRcm, /^tax payable/); out.rcmPaidCash = grab(secRcm, /^paid through cash/); }
+  const fee = (re: RegExp) => {
+    const hdr = rows.findIndex((r) => /^interest\s*&\s*late fees?/i.test(cell(r[0])));
+    const r = hdr >= 0 ? rows.slice(hdr, hdr + 6).find((x) => re.test(norm(x[1]))) : undefined;
+    return r ? Math.round((num(r[base]) + num(r[base + 1]) + num(r[base + 2]) + num(r[base + 3])) * 100) / 100 : 0;
+  };
+  out.interest = fee(/^interest$/); out.lateFee = fee(/^late fees?$/);
   out.found = true;
   return out;
 }

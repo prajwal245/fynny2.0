@@ -120,6 +120,8 @@ export type Doc = {
   duplicateCount?: number;
   /** The earlier files that already hold the lines skipped as duplicates, with how many each holds. */
   duplicateSources?: { name: string; count: number }[];
+  /** Lines this file already held from its earlier read, kept as they were (a re-read). Not duplicates. */
+  keptOnReread?: number;
   sender?: string;
   subject?: string;
   /** Excel file with several sheets: their names, and the one a person chose (none = chosen automatically). */

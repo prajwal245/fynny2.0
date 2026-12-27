@@ -1037,7 +1037,8 @@ async function processExtractionCore(
       row_count: rows.length,
       txn_count: Math.max(inserted, storedTxns ?? 0),
       review_count: openReview ?? 0,
-      duplicate_count: outcome.duplicateRows + crossDocDuplicates + reReadSkipped,
+      // Lines this file already held from its earlier read are not duplicates: they are kept, and counted on their own (kept_on_reread).
+      duplicate_count: outcome.duplicateRows + crossDocDuplicates,
       error_message:
         rows.length === 0
           ? "No transactions were found in this file."
@@ -1054,6 +1055,7 @@ async function processExtractionCore(
         text_preview: outcome.sourceText.slice(0, 20_000),
         // Where the lines that were skipped as already held are: the earlier file and how many lines of this one it holds.
         duplicate_sources: duplicateSources.slice(0, 5),
+        kept_on_reread: reReadSkipped,
         // The account this statement is for, so a later statement of another account is never taken for a repeat of this one.
         ...(side === "bank" ? { account_no: statementAccount(outcome.sourceText ?? "", filename).accountNo } : {}),
         ...(statementReport ? { statement_check: statementReport } : {}),

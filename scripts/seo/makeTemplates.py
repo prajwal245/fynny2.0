@@ -188,4 +188,38 @@ widths(ws, [6, 74, 18, 34])
 ws["B29"] = "If the difference is not nil, the usual causes are a date difference, a bank charge or interest not booked, a duplicate entry, a transposed digit, or a split payment."
 ws["B29"].font = NOTE
 wb.save("public/templates/bank-reconciliation-statement-template.xlsx")
+
+# ---------- 3. closing entries register ----------
+wb = Workbook()
+ws = wb.active
+ws.title = "Closing entries register"
+ws["A1"] = "Closing entries register (made-up sample rows: replace with the client's)"
+ws["A1"].font = Font(bold=True, size=13)
+ws["A2"] = "One row per entry. Debits must equal credits; the sheet flags any row that does not, and any row with no evidence or approver."
+ws["A2"].font = NOTE
+cols = ["Date", "Entry type", "Narration", "Debit ledger", "Credit ledger", "Debit amount", "Credit amount", "Evidence reference", "Prepared by", "Approved by", "Check"]
+head(ws, 4, cols)
+rows = [
+    (datetime.date(2026, 11, 30), "Depreciation", "Monthly depreciation, machinery (illustrative)", "Depreciation", "Accumulated depreciation", 10000, 10000, "Asset register line 14", "Junior A", "Partner"),
+    (datetime.date(2026, 11, 30), "Accrual", "Electricity for November, bill not yet received (illustrative)", "Electricity", "Outstanding expenses", 18400, 18400, "Meter reading 30-Nov", "Junior A", "Partner"),
+    (datetime.date(2026, 11, 30), "Prepaid", "Insurance paid for 12 months, one month expensed (illustrative)", "Insurance", "Prepaid insurance", 2500, 2500, "Policy 5519", "Junior B", ""),
+]
+for i, row in enumerate(rows, 5):
+    for c, v in enumerate(row, 1):
+        cell = ws.cell(row=i, column=c, value=v)
+        cell.fill = INPUT
+        if c == 1:
+            cell.number_format = "dd-mmm-yyyy"
+        if c in (6, 7):
+            cell.number_format = INR
+    ws.cell(row=i, column=11, value=f'=IF(F{i}<>G{i},"Debit and credit differ",IF(OR(H{i}="",J{i}=""),"Missing evidence or approver","OK"))')
+for i in range(8, 30):
+    ws.cell(row=i, column=11, value=f'=IF(AND(F{i}="",G{i}=""),"",IF(F{i}<>G{i},"Debit and credit differ",IF(OR(H{i}="",J{i}=""),"Missing evidence or approver","OK")))')
+ws.cell(row=31, column=5, value="Totals").font = BOLD
+ws.cell(row=31, column=6, value="=SUM(F5:F29)").number_format = INR
+ws.cell(row=31, column=7, value="=SUM(G5:G29)").number_format = INR
+ws.cell(row=32, column=5, value="Difference (must be nil)").font = BOLD
+ws.cell(row=32, column=6, value="=ROUND(F31-G31,2)").number_format = INR
+widths(ws, [13, 14, 52, 22, 26, 14, 14, 24, 13, 13, 30])
+wb.save("public/templates/closing-entries-register-template.xlsx")
 print("saved")

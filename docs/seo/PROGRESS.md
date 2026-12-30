@@ -66,13 +66,25 @@ Before the redirects ship: run `docs/seo/out/post-fixes.up.sql` and `docs/seo/ou
 | 4.5 Case study template | done | `docs/seo/templates/case-study-template.md`, empty |
 
 ## Phase 5: new content
-Not started.
+| Item | Status | Where |
+| --- | --- | --- |
+| Posts 1 to 8 as unpublished drafts | partial | `docs/seo/drafts/01` to `08`. Posts 1, 2, 3 have the structure and FynHelp's own column filled from the code, and every competitor cell marked `[VERIFY]` (vendor sites could not be read). Post 4 is drafted, with a downloadable register (`public/templates/closing-entries-register-template.xlsx`, checked in LibreOffice). Post 8 is drafted with `[VERIFY]` marks for TallyPrime menu paths. **Posts 5, 6 and 7 are not written**: only their structure, the facts the plan gives, and the places a CA must fill from the official source, because tax facts cannot be confirmed from this repo |
+| Outlines 9 to 25 | done | `docs/seo/outlines.md`; topics 15, 22 and 25 outline the method only |
+| How to publish | | Paste each draft into the blog admin as a draft; none is in the database |
 
 ## Phase 6: llms.txt and internal links
-Not started.
+| Task | Status | Notes |
+| --- | --- | --- |
+| 6.1 llms.txt | done | Company, data location, what FynHelp does not do, the settled GST wording, and both templates. Kept in line with `siteFacts` by `tests/unit/seo-llms.test.ts`. Written by hand, not generated. No comparison pages exist yet to add |
+| 6.2 Internal links | partial | Agent pages now carry module FAQs; the Excel templates are linked from their posts. A full product-page-to-guide link pass was not done |
+| 6.3 Footer Compare group | done | Published pages only; add Suvit alternatives when it is published |
+| 6.4 IndexNow | not done | The OpenSEO connector has an IndexNow submit tool; it was not run. Submit changed URLs after deployment |
 
 ## Phase 7: checks that stop this happening again
-Not started.
+`npm run seo:check` (`scripts/seo/check.mjs`) starts the site, reads the sitemap and checks title, description (160), canonical, one h1, unique titles and descriptions, heading order, JSON-LD, FAQ text on the page, image address whitespace, banned claims and old prices, sitemap URLs (200, indexable) and internal links that redirect or break. Run against the site as it stands today it reports only database-content findings (the old blog text and links) that the two SQL files fix. `.github/workflows/seo-check.yml` runs it on pull requests, non-blocking until the SQL has been run. Not covered: a price check against `siteFacts` beyond the old prices, and redirect chains (the unit test covers the 20 redirects).
 
 ## Phase 8: measurement
-Not started.
+| Task | Status | Notes |
+| --- | --- | --- |
+| 8.1 AI-search channel | done | New first-touch channel `ai-search` for chatgpt.com, chat.openai.com, perplexity.ai, claude.ai, gemini.google.com, copilot.microsoft.com and `utm_source` values naming them (`src/lib/attribution.ts`, tests). It follows the existing consent behaviour. Reports that list channels in the admin were not changed (none enumerates them) |
+| 8.2 Prompt log | done | `docs/seo/prompts.csv`, 25 questions with the 30 Dec ChatGPT results |

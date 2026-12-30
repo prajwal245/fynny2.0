@@ -56,3 +56,23 @@ export const PRICING_FAQS: [string, string][] = [
     "If you don’t choose a plan, the account becomes read-only for 30 days: you can still view and export everything. After that the data is deleted, and we email you 7 days and 1 day before.",
   ],
 ];
+
+/** The security page's "Is FynHelp safe to use?" answers. Each statement is one the page and the code already make (docs/seo/CLAIMS.md). */
+export const SAFETY_FAQS: [string, string][] = [
+  [
+    "Is FynHelp safe to use?",
+    "FynHelp is a new product (launched in October 2026) run by FIVENTO AI PRIVATE LIMITED, and it does not hold an independent security certification yet. What is in place: each firm's data is walled off in the database, files sit in private storage and open only through links that expire after five minutes, partner-only actions are checked on the server, and every match, ignore, sign-off and correction is logged. Before you upload client files, try the sample files, then one closed client-month.",
+  ],
+  [
+    "Where is client data stored, and who processes it?",
+    "The database and files are on Supabase (AWS, Sydney region, ap-southeast-2), and the app is served by Vercel. Moving data to an Indian region is planned, with no date yet. To read documents and draft MIS insights, document text is sent to Google Gemini, Groq and OCR.space through their APIs. Client data is never used to train models.",
+  ],
+  [
+    "Can FynHelp change my books?",
+    "Not by default. FynHelp is read-only. If your firm switches writing on, a partner or manager can approve entries one at a time for Tally or Zoho Books, and in Tally FynHelp can also create one plain ledger when asked. It never changes or deletes an existing Tally entry.",
+  ],
+  [
+    "What happens to our data if we stop using FynHelp?",
+    "If you do not choose a plan after the trial, the account becomes read-only for 30 days so you can still view and export everything. After that the data is deleted, and we email you 7 days and 1 day before. You can also write to support@fynhelp.com from the firm owner's email and we will delete the firm's documents and data.",
+  ],
+];

@@ -123,7 +123,7 @@ update public.blog_posts set content = $post$<p class="answer"><strong>Short ans
 <p><strong>Limits:</strong> it is read-only by default (writing to Tally is off unless the firm switches it on, and each entry then needs a person's approval), and it works from files you upload, not from a live connection to the GST portal. A young product: no third-party reviews yet.</p>
 <p><strong>Choose it if</strong> your firm closes 10 to 75+ clients a month and wants reconciliation and the MIS in one place. <a href="/pricing">Pricing</a> · <a href="/agents/recon">How Recon works</a>.</p>
 
-<h2>2. Suvit</h2>
+<h2>2. Suvit (now Vyapar TaxOne)</h2>
 
 <p><strong>What it is:</strong> Tally automation for data entry. Per the vendor and ICAI's member-benefits page (October 2026), it imports bank statements in PDF, image, Excel and CSV, maps columns to Tally fields, recognises recurring entries, and offers GST reconciliation reports including GSTR-2A/2B. ICAI members get 50% off.</p>
 <p><strong>Strengths:</strong> deep Tally focus; strong where the problem is getting entries into Tally at all.</p>

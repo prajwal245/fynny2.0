@@ -71,4 +71,6 @@ export const RULES = [
 <p>The sections below show how each of these is handled.</p>
 
 <h2>What "automated" should mean (and what it should not)</h2>` },
+  /* 3.3 the Suvit rename the plan asks the comparison to state; the vendors' own prices and dates are rechecked by a person (NEEDS-INPUT.md) */
+  { task: "3.3", slugs: ["best-bank-reconciliation-software-ca-firms-india"], find: "<h2>2. Suvit</h2>", replace: "<h2>2. Suvit (now Vyapar TaxOne)</h2>" },
 ];

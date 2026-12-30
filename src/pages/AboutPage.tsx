@@ -61,7 +61,7 @@ export default function AboutPage() {
           </div>
         </div>
         <p style={{ fontSize: 13.5, color: C.muted, margin: "14px 0 0", maxWidth: 760 }}>
-          FynHelp is operated by {COMPANY.entity} (CIN {COMPANY.cin}).
+          FynHelp is operated by {COMPANY.entity} (CIN {COMPANY.cin}) and works from Bengaluru. It launched in October 2026.
         </p>
       </div>
 

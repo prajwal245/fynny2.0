@@ -1169,7 +1169,7 @@ export const savePracticeFirm = createServerFn({ method: "POST" })
         /** First-touch source from the browser. Used only when the firm is created. */
         attribution: z
           .object({
-            channel: z.enum(["paid-search", "paid-social", "organic-search", "organic-social", "email", "referral", "direct", "other"]),
+            channel: z.enum(["paid-search", "paid-social", "organic-search", "organic-social", "ai-search", "email", "referral", "direct", "other"]),
             source: z.string().max(100).optional(),
             medium: z.string().max(100).optional(),
             campaign: z.string().max(100).optional(),

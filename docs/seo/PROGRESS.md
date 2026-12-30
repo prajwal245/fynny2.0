@@ -47,10 +47,23 @@ How the database posts are changed: nothing here writes to the database. `node s
 Checked in the server-rendered HTML (task 0.2): `/`, `/pricing`, `/security`, `/agents/recon`, `/blog` return the main text, title, canonical, JSON-LD and one h1 in the first response, before any script runs.
 
 ## Phase 3: clean up the blog
-Not started.
+| Task | Status | Files / notes |
+| --- | --- | --- |
+| 3.1 Merge and redirect (12) | done in code and SQL, **not run** | `src/lib/blogRedirects.json` (the list), `src/lib/redirects.ts` (301 in the server entry), `docs/seo/out/blog-structure.up.sql` archives the 12 merged posts (nothing deleted), `.down.sql` restores them. Internal links in posts are rewritten to the new addresses by the post-fix tool. The "Why bank reconciliation takes so long" section is added to the merged guide. Other unique sections in merged posts still need a person (NEEDS-INPUT.md) |
+| 3.2 Rename and redirect (8) | done in code and SQL, **not run** | same files; the SQL changes each slug by post id. Slug rule: lowercase words, hyphens, at most 70 characters, checked in `tests/unit/seo-redirects.test.ts`. The blog admin does not yet enforce it |
+| 3.3 Posts with impressions | partial | Done: downloadable `.xlsx` for the MIS post and the bank reconciliation statement post (`public/templates/`, built by `scripts/seo/makeTemplates.py`, totals checked in LibreOffice); the 2A-vs-2B table and the cause/see/fix table already existed; correct prices, claims and the Suvit rename on the bank reconciliation software post. **Not done:** rewrite of the Zoho Books post, the competitor price recheck with dates (no access to the vendors' sites), the traced-MIS walkthrough, the copyable checklist |
+| 3.4 Post template | partial | Comparison posts show a disclosure line. The page already shows published and updated dates and one h1 and a short answer. **Not done:** author and reviewer names (none supplied), a Sources list on tax posts (needs a CA) |
+
+Before the redirects ship: run `docs/seo/out/post-fixes.up.sql` and `docs/seo/out/blog-structure.up.sql` (in that order or either order: both address posts by id) in the Supabase SQL editor, then deploy. Deploying first would redirect visitors of a renamed post to a page that does not exist yet.
 
 ## Phase 4: trust and product pages
-Not started.
+| Task | Status | Files / notes |
+| --- | --- | --- |
+| 4.1 Security: "Is FynHelp safe to use?" | done | `#is-fynhelp-safe` on `/security` (entity, CIN, newness, certifications, first steps) and four FAQs with FAQPage data (`SAFETY_FAQS`) |
+| 4.2 About and contact | partial | CIN, Bengaluru and the launch month on About. **The registered office stays on the legal pages only** because a repo rule and test require it; see NEEDS-INPUT.md. The People component was not built (no names supplied) |
+| 4.3 Product pages | done | `src/content/agentDetails.ts` and `AgentPage`: what it does, what a person decides, what it does not do, and 3 to 4 buyer questions per module with FAQPage data. **Not done:** `/ca-firms` questions. Verified in code: clients upload without logging in (`/u/$token`); WhatsApp reminders are on every plan in `plans.ts` (the plan's "Firm and above" is not what the code says) |
+| 4.4 Positioning | done | The homepage pill now says "Month-end close software for CA and accounting firms in India" in real text above the unchanged h1 |
+| 4.5 Case study template | done | `docs/seo/templates/case-study-template.md`, empty |
 
 ## Phase 5: new content
 Not started.

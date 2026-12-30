@@ -3,6 +3,9 @@ import { ArrowRight, Check } from "lucide-react";
 import SiteShell, { PageHero, Section, CtaBand, Reveal } from "@/components/site/SiteShell";
 import { CTA_DEMO, CTA_START, SIGNUP_URL, trackCta } from "@/components/site/cta";
 import { DemoLink } from "@/components/site/BookDemo";
+import { Faq } from "@/components/site/Faq";
+import { SAFETY_FAQS } from "@/content/faqs";
+import { SITE_FACTS } from "@/lib/siteFacts";
 
 /**
  * /security — what is actually in place today, stated plainly. Nothing here
@@ -67,7 +70,33 @@ export default function SecurityPage() {
         }
       />
 
-      <Section kicker="Controls" title="Six things in place" italic="from day one">
+      <Section id="is-fynhelp-safe" kicker="Is FynHelp safe to use?" title="Who runs it," italic="and what to do first">
+        <div className="fh-card" style={{ marginTop: 40 }}>
+          <ul className="fh-list">
+            <li>
+              <Check size={15} />
+              <span>
+                <b>Who runs it.</b> {SITE_FACTS.legalEntity}, CIN {SITE_FACTS.cin}. The team works from Bengaluru; the registered office is on the <Link to="/terms">terms</Link>. Support: <a href="mailto:support@fynhelp.com">support@fynhelp.com</a>.
+              </span>
+            </li>
+            <li>
+              <Check size={15} />
+              <span>
+                <b>It is new.</b> FynHelp launched in October 2026. {SITE_FACTS.certifications}
+              </span>
+            </li>
+            <li>
+              <Check size={15} />
+              <span>
+                <b>Before you upload client files.</b> Try the <Link to="/samples">sample files</Link> first, then close one client-month and check every number against the source.
+              </span>
+            </li>
+          </ul>
+        </div>
+        <Faq items={SAFETY_FAQS} />
+      </Section>
+
+      <Section alt kicker="Controls" title="Six things in place" italic="from day one">
         <div className="fh-grid fh-g3" style={{ marginTop: 40 }}>
           {CONTROLS.map((c, i) => (
             <Reveal key={c.t} delay={(i % 3) * 80}>
@@ -80,7 +109,7 @@ export default function SecurityPage() {
         </div>
       </Section>
 
-      <Section alt kicker="The facts" title="Where your data lives" italic="and who sees it">
+      <Section kicker="The facts" title="Where your data lives" italic="and who sees it">
         <div className="fh-card" style={{ marginTop: 40 }}>
           <ul className="fh-list">
             {FACTS.map(([k, v]) => (
@@ -95,7 +124,7 @@ export default function SecurityPage() {
         </div>
       </Section>
 
-      <Section kicker="Report a problem" title="Found a security issue?" italic="Tell us first">
+      <Section alt kicker="Report a problem" title="Found a security issue?" italic="Tell us first">
         <Reveal>
           <p style={{ marginTop: 24, maxWidth: "62ch", lineHeight: 1.7 }}>
             Email <a href="mailto:support@fynhelp.com">support@fynhelp.com</a> with the details. A founder reads

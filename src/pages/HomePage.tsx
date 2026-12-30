@@ -577,7 +577,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
               </div>
 
               <div className="fh-pills">
-                <span className="fh-pill a">AI agents for CA &amp; accounting firms</span>
+                <span className="fh-pill a">Month-end close software for CA and accounting firms in India</span>
               </div>
               <h1>
                 Your clients&rsquo; books, <span className="ital">closed by AI.</span>

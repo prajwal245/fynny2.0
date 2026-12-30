@@ -159,7 +159,7 @@ const STYLES = `
 .fa-tabs button:focus-visible { outline:2px solid var(--acc-ink); outline-offset:-2px; }
 .fa-sub { display:flex; align-items:center; gap:10px; padding:12px 20px; border-bottom:1px solid var(--line); font-size:13px; color:var(--mute); }
 .fa-sheetbody { padding:22px 22px 26px; }
-.fa-sheetbody h4 { font-size:20px; letter-spacing:-0.03em; font-weight:400; }
+.fa-sheetbody .fa-sh { font-size:20px; letter-spacing:-0.03em; font-weight:400; }
 .fa-sheetbody .sm { font-size:13px; color:var(--mute); margin-top:3px; }
 .fa-stats { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:12px; margin-top:18px; }
 .fa-stats > div { padding:14px 16px; } .fa-stats > div + div { border-left:1px solid var(--line); }
@@ -266,7 +266,7 @@ const STYLES = `
 .fa-close .acts { margin-top:30px; display:flex; flex-direction:column; align-items:center; gap:18px; }
 .fa-foot { border-top:1px solid rgba(244,242,236,.1); padding:56px 0 30px; }
 .fa-cols { display:grid; grid-template-columns:1.5fr repeat(5, minmax(0,1fr)); gap:28px; }
-.fa-cols h5 { font-size:12px; font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:rgba(244,242,236,.5); margin:0 0 16px; }
+.fa-cols .fa-colh { font-size:12px; font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:rgba(244,242,236,.5); margin:0 0 16px; }
 .fa-cols a { display:block; text-decoration:none; font-size:15px; padding:6px 0; color:rgba(244,242,236,.88); } .fa-cols a:hover { color:#fff; text-decoration:underline; }
 .fa-cols .about { font-size:16px; line-height:1.5; color:rgba(244,242,236,.75); max-width:20em; margin-top:16px; font-weight:300; }
 .fa-cols .fa-cookie { display:block; background:none; border:0; padding:6px 0; font:inherit; font-size:15px; color:rgba(244,242,236,.88); cursor:pointer; text-align:left; }
@@ -566,7 +566,7 @@ function Workspace() {
             <div className="fa-sheetbody" role="tabpanel">
               {tab === "docs" && (
                 <>
-                  <h4>Documents</h4>
+                  <p className="fa-sh">Documents</p>
                   <div className="sm">
                     Uploads, Gmail and WhatsApp in one inbox
                   </div>
@@ -590,7 +590,7 @@ function Workspace() {
               )}
               {tab === "exceptions" && (
                 <>
-                  <h4>Bank to books</h4>
+                  <p className="fa-sh">Bank to books</p>
                   <div className="sm">HDFC current account · October</div>
                   <div className="fa-stats">
                     <div>
@@ -619,7 +619,7 @@ function Workspace() {
               )}
               {tab === "mis" && (
                 <>
-                  <h4>October MIS</h4>
+                  <p className="fa-sh">October MIS</p>
                   <div className="sm">
                     Draft · built from matched lines only
                   </div>
@@ -670,12 +670,12 @@ function Hero() {
     <section className="fa-hero">
       <div className="wrap">
         <div className="fa-crumb" aria-label="Breadcrumb">
-          <Link to="/">Home</Link>/<Link to="/use-cases">Use cases</Link>/
+          <Link to="/">Home</Link>/<Link to="/pipeline">Use cases</Link>/
           <span>Accounting firms</span>
         </div>
         <span className="fa-badge">For accounting firms</span>
         <h1>
-          Close every client’s month
+          Close every client’s month{" "}
           <br />
           without the grind.
         </h1>
@@ -712,7 +712,7 @@ function Statement() {
   return (
     <section className="wrap fa-state">
       <h2>
-        Your team knows the clients.
+        Your team knows the clients.{" "}
         <br />
         FynHelp does the legwork.
       </h2>
@@ -726,7 +726,7 @@ function Bento() {
   return (
     <section className="sec wrap">
       <h2 className="h2">
-        Everything your firm
+        Everything your firm{" "}
         <br />
         needs to close the month.
       </h2>
@@ -781,7 +781,7 @@ function Bento() {
                     <Inbox size={15} />
                   </span>
                   <span style={{ lineHeight: 1.3 }}>
-                    Mehta Textiles
+                    Mehta Textiles{" "}
                     <br />
                     <span style={{ color: "var(--mute)", fontSize: 12.5 }}>
                       October documents
@@ -799,7 +799,7 @@ function Bento() {
                 }}
               >
                 <span style={{ lineHeight: 1.3 }}>
-                  Anyone with
+                  Anyone with{" "}
                   <br />
                   the link
                 </span>
@@ -890,7 +890,7 @@ function Bento() {
               </div>
               <div className="r">
                 <span style={{ lineHeight: 1.35 }}>
-                  Row 14 · ₹12,400
+                  Row 14 · ₹12,400{" "}
                   <br />
                   <span style={{ color: "var(--mute)", fontSize: 12.5 }}>
                     Read from a photo
@@ -1070,7 +1070,7 @@ function Process() {
   return (
     <section className="sec wrap" id="how">
       <h2 className="h2">
-        From missing documents
+        From missing documents{" "}
         <br />
         to a signed-off MIS.
       </h2>
@@ -1134,7 +1134,7 @@ function Integrations() {
       <div className="fa-int">
         <div>
           <h2 className="h2">
-            Keep the tools your
+            Keep the tools your{" "}
             <br />
             firm already uses.
           </h2>
@@ -1178,7 +1178,7 @@ function Trust() {
       <div className="fa-dark">
         <div>
           <h2 className="h2">
-            Client data,
+            Client data,{" "}
             <br />
             handled with care.
           </h2>
@@ -1236,7 +1236,7 @@ function Faq() {
       <div className="fa-faqgrid">
         <div>
           <h2 className="h2">
-            Questions,
+            Questions,{" "}
             <br />
             answered.
           </h2>
@@ -1271,7 +1271,7 @@ function Closing() {
       <div className="wrap fa-close">
         <h2>Spend month-end on the judgment.</h2>
         <p>
-          Let FynHelp do the collecting, reading and matching.
+          Let FynHelp do the collecting, reading and matching.{" "}
           <br />
           Your team makes the calls.
         </p>
@@ -1295,7 +1295,7 @@ function Closing() {
             </div>
             {FOOTER_COLUMNS.map((c) => (
               <nav key={c.heading} aria-label={c.heading}>
-                <h5>{c.heading}</h5>
+                <p className="fa-colh">{c.heading}</p>
                 {c.links.map((l) =>
                   "action" in l ? (
                     <button

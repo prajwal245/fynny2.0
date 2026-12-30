@@ -1,0 +1,31 @@
+{
+  "merged": {
+    "chatgptforaccountingvsfynhelpwhatindiancafirmsactuallyneed": "chatgpt-for-accounting-vs-fynhelp-ca-firms-india",
+    "automatedbankreconciliationforaccountantsinindia": "bank-reconciliation-automation-ca-firms-india",
+    "5reasonsbankreconciliationtakeslongerthanexpected": "bank-reconciliation-automation-ca-firms-india",
+    "mythvsfactbankreconciliationismorethanmatchingtwotransactions": "bank-reconciliation-automation-ca-firms-india",
+    "everymonthendyourcateamlosesdaystoreconciliation": "bank-reconciliation-automation-ca-firms-india",
+    "5reasonsyourcateamkeepschasingclientsfordocuments": "client-document-collection-reminder-templates-ca-firms",
+    "5operationalbottlenecksthatappearasacafirmgrows": "how-ca-firms-grow-without-hiring",
+    "mythvsfacthiringmorejuniorsistheonlywaytohandlemoreclientsinaca": "how-ca-firms-grow-without-hiring",
+    "gstmismatchesunidentifiedcreditsandmissinginvoicesstoplettingexceptions": "itc-mismatch-gstr-2b-books-reasons",
+    "traditionalcafirmworkflowvsaconnecteddigitalworkflowwhatchangeswheny": "managing-30-clients-spreadsheets-vs-practice-workflow",
+    "manualmonthendworkvsaconnectedcloseprocesshowcafirmscanimprovetheir": "managing-30-clients-spreadsheets-vs-practice-workflow",
+    "manual-invoicing-despite-digital-adoption-india": "manual-invoice-processing-india-study"
+  },
+  "renamed": {
+    "managing30clientswithspreadsheetsvsacentralisedpracticeworkflowwhatch": "managing-30-clients-spreadsheets-vs-practice-workflow",
+    "mythvsfactaccountingsoftwaredoesnotmanageyourentirecapractice": "accounting-software-vs-practice-management-ca-firms",
+    "howcafirmscancreatemisreportsthateverynumbercanbetracedbacktoits": "traceable-mis-reports-ca-firms",
+    "zohobooksstatementreconciliationsoftware": "zoho-books-bank-statement-reconciliation",
+    "tallybankstatementimportautomationwhatcafirmsshouldknow": "tally-bank-statement-import-automation",
+    "aibankstatementanalyzerforcafirms": "ai-bank-statement-analyzer-ca-firms",
+    "junioraccountantsshouldlearnjudgementnotspendyearsasmatchingmachines": "junior-accountants-judgement-not-matching",
+    "dontreplacetallyorzohobooksfixtheworkhappeningaroundthem": "keep-tally-zoho-books-fix-the-work-around-them"
+  },
+  "gone": [
+    "/blog/5-signs-you-need-ai-cfo",
+    "/blog/budgetvsforecast",
+    "/blog/how-we-cut-dso-67-to-41-days"
+  ]
+}

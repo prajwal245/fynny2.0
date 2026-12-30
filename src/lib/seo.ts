@@ -12,6 +12,7 @@
  */
 import { COMPANY } from "@/content/legal/company";
 import { PLANS as BILLING_PLANS, PLAN_ORDER } from "@/lib/practice/billing/plans";
+import { SITE_FACTS } from "@/lib/siteFacts";
 
 /** The one public address of the site. Preview deployments are noindexed (vercel.json). */
 export const SITE_URL = (
@@ -25,18 +26,24 @@ export const ORG_NAME = "FynHelp";
  * Official profiles, for Organization.sameAs. Add each URL once the profile
  * exists and describes FynHelp the same way (month-end close for CA firms).
  */
-export const SAME_AS: string[] = [
-  // "https://www.linkedin.com/company/<your-page>",
-  // "https://www.g2.com/products/fynhelp",
-  // "https://www.capterra.in/software/<id>/fynhelp",
-  // "https://www.crunchbase.com/organization/fynhelp",
-];
+export const SAME_AS: string[] = [...SITE_FACTS.sameAs];
 export const SUPPORT_EMAIL = "support@fynhelp.com";
 export const DEFAULT_OG = { path: "/og/default.png", alt: "FynHelp: month-end close software for CA firms in India" };
 
 type Meta = Record<string, unknown>;
 type Link = { rel: string; href: string; [k: string]: string };
 export type JsonLd = Record<string, unknown>;
+
+/**
+ * An image address from the database or a form, made safe to put in og:image, twitter:image and JSON-LD: stray whitespace (a tab or a space
+ * pasted inside a URL once broke a post's share image) is removed, and anything that is not an http(s) URL or a site path falls back to `fallback`.
+ */
+export function cleanImageUrl(raw: string | null | undefined, fallback: string = DEFAULT_OG.path): string {
+  const v = String(raw ?? "").replace(/\s+/g, "");
+  if (!v) return fallback;
+  if (/^https?:\/\/[^/\s]+\S*$/i.test(v) || /^\/[^/\s]\S*$/.test(v)) return v;
+  return fallback;
+}
 
 export function absoluteUrl(path: string): string {
   if (/^https?:\/\//.test(path)) return path;
@@ -68,7 +75,7 @@ export function seo(input: SeoInput): { meta: Meta[]; links: Link[] } {
   const title =
     input.rawTitle || input.title.includes(SITE_NAME) || withBrand.length > 62 ? input.title : withBrand;
   const url = absoluteUrl(input.path);
-  const image = absoluteUrl(input.image ?? DEFAULT_OG.path);
+  const image = absoluteUrl(cleanImageUrl(input.image, DEFAULT_OG.path));
   const imageAlt = input.imageAlt ?? (input.image ? input.title : DEFAULT_OG.alt);
   const robots = input.noindex
     ? "noindex, follow"
@@ -128,6 +135,8 @@ export function organizationLd(): JsonLd {
     "@id": ORG_ID,
     name: ORG_NAME,
     legalName: COMPANY.entity || undefined,
+    ...(COMPANY.cin ? { identifier: { "@type": "PropertyValue", propertyID: "CIN", value: COMPANY.cin } } : {}),
+    foundingDate: SITE_FACTS.launched,
     url: `${SITE_URL}/`,
     ...(SAME_AS.length ? { sameAs: SAME_AS } : {}),
     logo: { "@type": "ImageObject", url: absoluteUrl("/logo.png") },
@@ -179,6 +188,8 @@ export function softwareLd(): JsonLd {
     featureList: [
       "Bank statement and Tally export extraction",
       "Bank-to-books reconciliation (exact, fuzzy and rule-based)",
+      "GSTR-2B against purchase register reconciliation, invoice by invoice, with supplier follow-up messages",
+      "GSTIN check-digit validation on every register and invoice read",
       "Exception and review queues",
       "Source-traceable monthly MIS with partner sign-off",
       "Automated document follow-ups by email and WhatsApp",
@@ -268,6 +279,12 @@ export function webPageLd(o: { type?: string; name: string; description: string;
   };
 }
 
+/** A byline that is a real person's name. "FynHelp Team", "FynHelp" and empty values are the company, not a person. */
+export function isPersonName(name: string | null | undefined): name is string {
+  const n = String(name ?? "").trim();
+  return n.length > 1 && !/^(the )?(fynhelp|fyn help)( team| editorial| staff| research)?$/i.test(n);
+}
+
 export function articleLd(p: {
   title: string;
   description: string;
@@ -276,6 +293,11 @@ export function articleLd(p: {
   publishedTime?: string | null;
   modifiedTime?: string | null;
   authorName?: string | null;
+  /** A real person's profile page, and job title. Shown in the data only when a name is supplied. */
+  authorUrl?: string | null;
+  authorJobTitle?: string | null;
+  /** Who reviewed it: a practising professional, with the page that vouches for them. Left out when empty. */
+  reviewedBy?: { name: string; jobTitle?: string | null; url?: string | null } | null;
   section?: string | null;
   tags?: string[] | null;
   wordCount?: number;
@@ -294,10 +316,13 @@ export function articleLd(p: {
     description: p.description,
     mainEntityOfPage: { "@type": "WebPage", "@id": absoluteUrl(p.path) },
     url: absoluteUrl(p.path),
-    image: [absoluteUrl(p.image || DEFAULT_OG.path)],
+    image: [absoluteUrl(cleanImageUrl(p.image, DEFAULT_OG.path))],
     ...(p.publishedTime ? { datePublished: p.publishedTime } : {}),
     ...(p.modifiedTime || p.publishedTime ? { dateModified: p.modifiedTime || p.publishedTime } : {}),
-    author: p.authorName ? { "@type": "Person", name: p.authorName } : { "@id": ORG_ID },
+    author: isPersonName(p.authorName)
+      ? { "@type": "Person", name: p.authorName, ...(p.authorUrl ? { url: p.authorUrl } : {}), ...(p.authorJobTitle ? { jobTitle: p.authorJobTitle } : {}) }
+      : { "@type": "Organization", "@id": ORG_ID, name: ORG_NAME },
+    ...(p.reviewedBy?.name ? { reviewedBy: { "@type": "Person", name: p.reviewedBy.name, ...(p.reviewedBy.jobTitle ? { jobTitle: p.reviewedBy.jobTitle } : {}), ...(p.reviewedBy.url ? { url: p.reviewedBy.url } : {}) } } : {}),
     publisher: { "@id": ORG_ID },
     inLanguage: "en-IN",
     ...(p.section ? { articleSection: p.section } : {}),

@@ -138,7 +138,7 @@ export default function PressPage({ items }: { items: PressEntry[] }) {
 
       <Section id="contact" alt>
         <p className="pp-contact">
-          <b>About FynHelp.</b> FynHelp is month-end close software for chartered accountant (CA) firms in India, based in Bengaluru. It collects client documents, reconciles bank statements to Tally or Zoho books, and drafts a source-traceable MIS that a partner signs off.
+          <b>About FynHelp.</b> FynHelp is month-end close software for chartered accountant (CA) firms in India, based in Bengaluru. It collects client documents, reconciles bank statements to Tally or Zoho books, and drafts a source-traceable MIS that a partner signs off.{" "}
           <br />
           For interviews, quotes or a product walkthrough, write to <a href="mailto:support@fynhelp.com?subject=Media%20enquiry">support@fynhelp.com</a>.
         </p>

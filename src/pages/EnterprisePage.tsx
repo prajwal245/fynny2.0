@@ -35,7 +35,7 @@ const FONT = '"Inter", "DM Sans", system-ui, sans-serif';
 
 const STEPS = [
   { icon: Inbox, n: "1", t: "Collect", d: "Reads Indian bank statements (PDF, Excel, even a phone photo), the Tally day book and supporting documents. Clients can send them on WhatsApp or email." },
-  { icon: GitCompareArrows, n: "2", t: "Reconcile", d: "Matches bank lines to your Tally or Zoho books. Surfaces only real exceptions with clear reasons. GST and TDS matching is in design with finance heads." },
+  { icon: GitCompareArrows, n: "2", t: "Reconcile", d: "Matches bank lines to your Tally or Zoho books. Surfaces only real exceptions with clear reasons. GSTR-2B against the purchase register is live; wider GST and TDS matching is in design with finance heads." },
   { icon: BookOpenCheck, n: "3", t: "Narrate", d: "Generates a source-traceable close pack. Every number links back to the original document." },
   { icon: ClipboardCheck, n: "4", t: "Review and approve", d: "Your team reviews only what needs attention. Approved entries can be written to your ledger, never without human approval." },
 ];
@@ -118,7 +118,7 @@ function Hero() {
     <section style={{ background: `linear-gradient(180deg, ${GROUND} 0%, #fff 100%)` }}>
       <div className="mx-auto max-w-[1180px] px-6 pt-20 pb-16 md:pt-28 md:pb-24 text-center">
         <h1 className="text-[40px] md:text-[68px] leading-[1.04] font-medium tracking-[-0.03em]" style={{ color: INK, fontFamily: FONT }}>
-          End the manual month-end.
+          End the manual month-end.{" "}
           <br />
           Keep your existing books.
         </h1>

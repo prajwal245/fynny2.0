@@ -294,7 +294,7 @@ export const WORKFLOWS: Workflow[] = [
     title: "Export for Zoho Books or Tally",
     category: "erp",
     summary:
-      "Turn the lines the books are missing into files a CA imports by hand: CSVs for Zoho Books, or an XML of Payment and Receipt vouchers for Tally. The format follows the books the client keeps. FynHelp never writes to either for this, so it carries no risk and needs no connection.",
+      "Turn the lines the books are missing into files a CA imports by hand: CSVs for Zoho Books, or an XML of Payment and Receipt vouchers for Tally. The format follows the books the client keeps. For this workflow FynHelp writes nothing to Tally or Zoho Books itself: your team imports the file by hand, so it needs no connection and cannot change the books on its own.",
     pipeline: ["Open bank-side exceptions", "Pick client and period", "Download CSV", "Import in Zoho, re-run Recon"],
     logic: "Human-in-the-loop",
     confidence: "Nothing is sent anywhere: a person imports the file and checks every guess",

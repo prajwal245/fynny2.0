@@ -104,6 +104,9 @@ export default function BlogArticlePage({ post, related }: { post: BlogPost; rel
                 </span>
               </span>
             </div>
+            {post.category === "Comparisons" && (
+              <p className="fa-disclose">FynHelp publishes this page and sells one of the products compared. Prices and features of other products are as the vendors published them on the date shown on this page.</p>
+            )}
             {inShort ? (
               <aside className="fa-short" data-speakable="true" aria-label="In short"><b>In short</b><p>{inShort}</p></aside>
             ) : excerpt ? (
@@ -135,6 +138,7 @@ export default function BlogArticlePage({ post, related }: { post: BlogPost; rel
             .fa-role { color: rgba(23,18,8,0.6); }
             .fa-meta { display: block; font-size: 12.5px; color: rgba(23,18,8,0.55); margin-top: 2px; }
             .fa-lede { font-family: Inter, sans-serif; font-size: 19px; line-height: 1.6; color: rgba(23,18,8,0.72); margin: 0; }
+            .fa-disclose { margin: 0 0 14px; font-size: 13px; line-height: 1.55; color: #6B5F4E; }
             .fa-short { background: #fff; border: 1px solid rgba(23,18,8,0.1); border-left: 4px solid ${RED}; border-radius: 12px; padding: 16px 20px; }
             .fa-short b { display: block; font-family: Inter, sans-serif; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: ${RED}; margin-bottom: 6px; }
             .fa-short p { margin: 0; font-family: Inter, sans-serif; font-size: 16.5px; line-height: 1.6; color: ${INK}; }

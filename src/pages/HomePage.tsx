@@ -199,7 +199,7 @@ ${LIQUID_BUTTON_CSS}
 @media (max-width:920px){ .fh-split2.flip > *:first-child{ order:0; } }
 .fh-featlist { margin-top:28px; display:grid; gap:20px; }
 .fh-feat { display:flex; gap:14px; }
-.fh-feat h4 { font-size:17px; font-weight:600; letter-spacing:-0.02em; }
+.fh-feat h3 { font-size:17px; font-weight:600; letter-spacing:-0.02em; }
 .fh-feat p { font-size:15.5px; color:${C.body}; line-height:1.6; margin-top:5px; }
 .fh-frame { border-radius:24px; padding:22px; background:linear-gradient(150deg, rgba(226,103,63,.14), rgba(169,56,56,.07)); border:1px solid ${C.line}; }
 
@@ -396,7 +396,7 @@ const FEATURES = [
 // (tests/unit/practice/sample-benchmark.test.ts). Price: the Scale plan.
 const PER_CLIENT_FROM = Math.min(...Object.values(BILLING_PLANS).map((p) => p.monthly / p.clientsIncluded));
 const TILES = [
-  { cls: "m", badge: "Processing speed", fig: "< 1 sec", cap: "From file to reconciled numbers and drafted MIS figures for a client-month. Measured on our sample files: under 0.4 s each. Your team’s time goes into reviewing, not matching." },
+  { cls: "m", badge: "Processing speed", fig: "< 1 sec", cap: "From file to reconciled numbers and drafted MIS figures for a client-month. Measured on our sample files in an automated test: under one second each. Your team’s time goes into reviewing, not matching." },
   { cls: "d", badge: "Automation", fig: "4 agents", cap: "Collect, read, reconcile and draft the MIS on their own, with bank matched to books in 5 passes: exact, same-day, close, your firm’s rules and split payments. Your team only sees the exceptions, each with a reason." },
   { cls: "c", badge: "Traceable", fig: "100%", cap: "of MIS figures are computed in code and linked to the bank and book lines behind them. AI reads the documents and writes the commentary; it never computes a figure." },
   { cls: "g", badge: "Cost per client", fig: "PRICE", cap: "a client a month on Scale, plus GST. Offer a monthly MIS to every client and grow fees without adding staff." },
@@ -577,7 +577,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
               </div>
 
               <div className="fh-pills">
-                <span className="fh-pill a">AI agents for CA &amp; accounting firms</span>
+                <span className="fh-pill a">Month-end close software for CA and accounting firms in India</span>
               </div>
               <h1>
                 Your clients&rsquo; books, <span className="ital">closed by AI.</span>
@@ -704,7 +704,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
             <Reveal>
               <span className="fh-kicker">What FynHelp does</span>
               <h2 className="fh-h2">
-                How FynHelp keeps
+                How FynHelp keeps{" "}
                 <br />
                 <span className="ital">your close clear</span>
               </h2>
@@ -719,7 +719,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
                       <f.icon size={17} />
                     </div>
                     <div>
-                      <h4>{f.t}</h4>
+                      <h3>{f.t}</h3>
                       <p>{f.d}</p>
                     </div>
                   </div>
@@ -754,7 +754,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
             <div>
               <span className="fh-kicker">Inside the product</span>
               <h2 className="fh-h2">
-                How FynHelp simplifies
+                How FynHelp simplifies{" "}
                 <br />
                 <span className="ital">your month-end</span>
               </h2>
@@ -1003,7 +1003,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
             <div>
               <span className="fh-kicker">Commonly asked questions</span>
               <h2 className="fh-h2">
-                Got questions?
+                Got questions?{" "}
                 <br />
                 <span className="ital">We&rsquo;ve got you covered</span>
               </h2>

@@ -135,7 +135,7 @@ ${LIQUID_BUTTON_CSS}
 @media (max-width:920px){ .fh-split2.flip > *:first-child{ order:0; } }
 .fh-featlist { margin-top:28px; display:grid; gap:20px; }
 .fh-feat { display:flex; gap:14px; }
-.fh-feat h4 { font-size:15.5px; font-weight:600; letter-spacing:-0.02em; }
+.fh-feat h3 { font-size:15.5px; font-weight:600; letter-spacing:-0.02em; }
 .fh-feat p { font-size:13.5px; color:${C.body}; line-height:1.6; margin-top:5px; }
 .fh-frame { border-radius:24px; padding:22px; background:linear-gradient(150deg, rgba(226,103,63,.14), rgba(169,56,56,.07)); border:1px solid ${C.line}; }
 

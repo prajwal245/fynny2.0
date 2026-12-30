@@ -5,6 +5,8 @@ import { AGENT_SEO, AGENTS, agentBySlug } from "@/components/site/agents";
 import { C } from "@/components/site/siteTheme";
 import { CTA_DEMO, CTA_START, SIGNUP_URL, trackCta } from "@/components/site/cta";
 import { DemoLink } from "@/components/site/BookDemo";
+import { Faq } from "@/components/site/Faq";
+import { AGENT_DETAILS } from "@/content/agentDetails";
 
 export default function AgentPage({ slug }: { slug: string }) {
   const agent = agentBySlug(slug);
@@ -18,7 +20,7 @@ export default function AgentPage({ slug }: { slug: string }) {
           italic="exist yet"
           sub="Browse the four modules that ship with FynHelp today."
           actions={
-            <Link to="/use-cases" className="fh-btn fh-btn-primary">
+            <Link to="/pipeline" className="fh-btn fh-btn-primary">
               See all modules
             </Link>
           }
@@ -28,6 +30,8 @@ export default function AgentPage({ slug }: { slug: string }) {
   }
 
   const others = AGENTS.filter((a) => a.slug !== agent.slug).slice(0, 3);
+  const detail = AGENT_DETAILS[agent.slug];
+  const jobs = ["", "One", "Two", "Three", "Four", "Five"][agent.useCases.length] ?? String(agent.useCases.length);
 
   return (
     <SiteShell>
@@ -63,7 +67,7 @@ export default function AgentPage({ slug }: { slug: string }) {
 
       <Section
         kicker="What it handles"
-        title="Three jobs it does"
+        title={`${jobs} ${agent.useCases.length === 1 ? "job" : "jobs"} it does`}
         italic="every single month"
         lead="Not dashboards for their own sake. Each one ends in a decision someone would otherwise take late."
       >
@@ -79,6 +83,34 @@ export default function AgentPage({ slug }: { slug: string }) {
           ))}
         </div>
       </Section>
+
+      {detail && (
+        <Section kicker="In plain words" title="What it does," italic="and what you still decide">
+          <div className="fh-split2" style={{ marginTop: 40 }}>
+            <Reveal>
+              <div className="fh-card">
+                <h3>What it does</h3>
+                <p>{detail.answer}</p>
+                <h3 style={{ marginTop: 18 }}>What a person still decides</h3>
+                <p>{detail.humanDecides}</p>
+              </div>
+            </Reveal>
+            <Reveal delay={100}>
+              <div className="fh-card">
+                <h3>What it does not do</h3>
+                <ul className="fh-list">
+                  {detail.doesNot.map((x) => (
+                    <li key={x}>
+                      <Check size={15} />
+                      <span>{x}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Reveal>
+          </div>
+        </Section>
+      )}
 
       <Section alt kicker="Inputs and outputs" title="What goes in," italic="what comes out">
         <div className="fh-split2" style={{ marginTop: 40 }}>
@@ -133,6 +165,12 @@ export default function AgentPage({ slug }: { slug: string }) {
           ))}
         </div>
       </Section>
+
+      {detail && detail.faqs.length > 0 && (
+        <Section id="faq" kicker="Questions" title="Questions about" italic={agent.name}>
+          <Faq items={detail.faqs} />
+        </Section>
+      )}
 
       <CtaBand
         title={`Put the ${agent.name.toLowerCase()}`}

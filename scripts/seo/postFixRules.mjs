@@ -57,4 +57,18 @@ export const RULES = [
   { task: "1.6", find: "Measured recon time: a median of 72 ms per client-month in our tests.", replace: "Reconciling and drafting the MIS for a client-month took under one second on our sample files in an automated test." },
   { task: "1.6", find: "Automated, this takes milliseconds per client; FynHelp's median is 72 ms per client-month in our tests.", replace: "Automated, this takes seconds per client, not hours; FynHelp reconciled and drafted the MIS for a client-month in under one second on our sample files in an automated test." },
   { task: "1.6", find: "the median run is 72 ms per client-month in our tests.", replace: "reconciling and drafting the MIS for a client-month took under one second on our sample files in an automated test." },
+  /* 3.1 the merged bank reconciliation guide gets the "why it takes so long" section its merged posts were found for */
+  { task: "3.1", slugs: ["bank-reconciliation-automation-ca-firms-india"], find: '<h2>What "automated" should mean (and what it should not)</h2>', replace: `<h2>Why bank reconciliation takes so long</h2>
+
+<p>Volume is only part of it. Five problems cost most of the hours, and each is a reason the work is slow even when the number of lines is modest.</p>
+<ol>
+<li><strong>Incomplete or inconsistent data.</strong> Abbreviated bank narrations, missing ledger narrations, different date formats, duplicated rows and inconsistent columns all have to be fixed before anything can be compared.</li>
+<li><strong>Timing differences.</strong> A payment booked on 31 December that the bank debits on 2 January looks unmatched in December. Cheques not yet presented and deposits booked before the bank credits them are the same thing, and have to be told apart from real errors.</li>
+<li><strong>Split and combined payments.</strong> A customer who owes ₹60,000 may pay ₹35,000 and ₹25,000 on different days (an illustrative case). The books hold one invoice and the bank shows two credits, so no one-to-one rule matches them.</li>
+<li><strong>Weak references.</strong> Real narrations are abbreviated, generic or missing the invoice number, so a line has to be identified from the amount, the date and the party instead.</li>
+<li><strong>Exceptions with no owner.</strong> With 470 of 500 lines matched (an illustrative case), the 30 left over still take most of the time if nobody is responsible for them and each one is investigated more than once.</li>
+</ol>
+<p>The sections below show how each of these is handled.</p>
+
+<h2>What "automated" should mean (and what it should not)</h2>` },
 ];

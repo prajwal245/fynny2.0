@@ -30,7 +30,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Accounting firms", to: "/for/accounting-firms" },
       { label: "CA firms", to: "/ca-firms" },
       { label: "Finance teams", to: "/enterprise" },
-      { label: "All use cases", to: "/use-cases" },
+      { label: "All use cases", to: "/pipeline" },
     ],
   },
   {

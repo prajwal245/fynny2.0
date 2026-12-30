@@ -14,6 +14,9 @@ import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 export const BACKUP = join(root, "docs/seo/backup/blog_posts.2026-12-30.json");
+export const REDIRECTS = JSON.parse(readFileSync(join(root, "src/lib/blogRedirects.json"), "utf8"));
+/** old slug -> the slug that now holds the content, for every merged or renamed post */
+export const MOVED = { ...REDIRECTS.merged, ...REDIRECTS.renamed };
 
 /** Applies exact-text rules, longest find first. A rule that matches nothing is reported, so a stale rule is never silent. */
 export function applyRules(content, rules) {
@@ -80,6 +83,17 @@ export function boldToHeadings(content) {
   return { content: out, h2, h3 };
 }
 
+/** Internal links to an old blog address are pointed at the page that now holds the content, so no link goes through a redirect. */
+export function rewriteLinks(content, moved = MOVED) {
+  let out = content;
+  let n = 0;
+  for (const [from, to] of Object.entries(moved)) {
+    const re = new RegExp(`/blog/${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=["'#?\\s<)]|$)`, "g");
+    out = out.replace(re, () => (n++, `/blog/${to}`));
+  }
+  return { content: out, links: n };
+}
+
 const dq = (s) => {
   let tag = "post";
   while (s.includes(`$${tag}$`)) tag += "x";
@@ -90,8 +104,39 @@ export function sqlFor(updates) {
   const up = ["-- Blog fixes from the AEO/GEO plan. Review, then run in a transaction. Rollback: post-fixes.down.sql.", "begin;"];
   const down = ["-- Restores each post's content from docs/seo/backup/blog_posts.2026-12-30.json.", "begin;"];
   for (const u of updates) {
-    up.push(`update public.blog_posts set content = ${dq(u.after)} where slug = '${u.slug.replace(/'/g, "''")}' and status = '${u.status}';`);
-    down.push(`update public.blog_posts set content = ${dq(u.before)} where slug = '${u.slug.replace(/'/g, "''")}';`);
+    // By id, so the order of this file and blog-structure.up.sql (which renames slugs) does not matter.
+    up.push(`update public.blog_posts set content = ${dq(u.after)} where id = '${u.id}'; -- ${u.slug}`);
+    down.push(`update public.blog_posts set content = ${dq(u.before)} where id = '${u.id}'; -- ${u.slug}`);
+  }
+  up.push("commit;");
+  down.push("commit;");
+  return { up: up.join("\n") + "\n", down: down.join("\n") + "\n" };
+}
+
+/** SQL that renames the kept posts and archives the merged ones. Nothing is deleted. */
+export function structureSql(posts) {
+  const bySlug = new Map(posts.map((p) => [p.slug, p]));
+  const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
+  const up = ["-- Blog structure from the AEO/GEO plan (3.1 and 3.2). Run BEFORE deploying the redirects. Rollback: blog-structure.down.sql.", "begin;"];
+  const down = ["-- Undoes blog-structure.up.sql.", "begin;"];
+  for (const [from, to] of Object.entries(REDIRECTS.renamed)) {
+    const p = bySlug.get(from);
+    if (!p) continue;
+    up.push(`update public.blog_posts set slug = ${q(to)} where id = '${p.id}' and slug = ${q(from)};`);
+    down.push(`update public.blog_posts set slug = ${q(from)} where id = '${p.id}';`);
+  }
+  for (const [from] of Object.entries(REDIRECTS.merged)) {
+    const p = bySlug.get(from);
+    if (!p) continue;
+    up.push(`update public.blog_posts set status = 'archived', archived_at = now() where id = '${p.id}' and status = 'published'; -- ${from}`);
+    down.push(`update public.blog_posts set status = ${q(p.status)}, archived_at = ${p.archived_at ? q(p.archived_at) : "null"} where id = '${p.id}';`);
+  }
+  // A share image stored with a tab or space in it (2.3) is cleared, so the template falls back to the cover image or the default.
+  for (const p of posts) {
+    if (p.og_image && /\s/.test(p.og_image)) {
+      up.push(`update public.blog_posts set og_image = null where id = '${p.id}'; -- ${p.slug}`);
+      down.push(`update public.blog_posts set og_image = ${q(p.og_image)} where id = '${p.id}';`);
+    }
   }
   up.push("commit;");
   down.push("commit;");
@@ -110,6 +155,9 @@ export async function plan(rules, { headings = true } = {}) {
     const a = applyRules(after, forPost);
     after = a.content;
     notes.push(...a.hits.filter((h) => h.matches).map((h) => `${h.task}: ${h.matches}x`));
+    const lk = rewriteLinks(after);
+    after = lk.content;
+    if (lk.links) notes.push(`3.1: ${lk.links} link(s) to moved posts`);
     const j = removeJunk(after);
     after = j.content;
     if (j.removed) notes.push(`1.5: removed ${j.removed} leftover line(s)`);
@@ -119,7 +167,7 @@ export async function plan(rules, { headings = true } = {}) {
       if (b.h2 || b.h3) notes.push(`2.4: ${b.h2} h2, ${b.h3} h3`);
     }
     if (after !== before) {
-      updates.push({ slug: p.slug, status: p.status, before, after });
+      updates.push({ id: p.id, slug: p.slug, status: p.status, before, after });
       report.push({ slug: p.slug, status: p.status, notes });
     }
   }
@@ -139,6 +187,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const { up, down } = sqlFor(updates);
     writeFileSync(join(out, "post-fixes.up.sql"), up);
     writeFileSync(join(out, "post-fixes.down.sql"), down);
-    console.log(`Wrote docs/seo/out/post-fixes.up.sql and post-fixes.down.sql (not run).`);
+    const st = structureSql(JSON.parse(readFileSync(BACKUP, "utf8")));
+    writeFileSync(join(out, "blog-structure.up.sql"), st.up);
+    writeFileSync(join(out, "blog-structure.down.sql"), st.down);
+    console.log(`Wrote post-fixes.*.sql and blog-structure.*.sql in docs/seo/out (not run).`);
   } else console.log("Dry run only. Add --write-sql to write the SQL files.");
 }

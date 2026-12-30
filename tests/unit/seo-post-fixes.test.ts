@@ -28,8 +28,9 @@ describe("post-fix tool", () => {
     expect(r.content).toBe("<h2>1. Why do CA firms need this?</h2><p><strong>Short Answer. </strong>Because.</p><p><strong>Key Takeaway.</strong></p>");
   });
   it("quotes text safely in SQL, even if it contains the quote tag", () => {
-    const { up } = sqlFor([{ slug: "a'b", status: "published", before: "x", after: "has $post$ inside" }]);
-    expect(up).toContain("slug = 'a''b'");
+    const { up, down } = sqlFor([{ id: "11111111-1111-1111-1111-111111111111", slug: "a-b", status: "published", before: "x", after: "has $post$ inside" }]);
+    expect(up).toContain("where id = '11111111-1111-1111-1111-111111111111'");
+    expect(down).toContain("$post$x$post$");
     expect(up).toContain("$postx$has $post$ inside$postx$");
   });
 });

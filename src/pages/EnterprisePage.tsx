@@ -118,7 +118,7 @@ function Hero() {
     <section style={{ background: `linear-gradient(180deg, ${GROUND} 0%, #fff 100%)` }}>
       <div className="mx-auto max-w-[1180px] px-6 pt-20 pb-16 md:pt-28 md:pb-24 text-center">
         <h1 className="text-[40px] md:text-[68px] leading-[1.04] font-medium tracking-[-0.03em]" style={{ color: INK, fontFamily: FONT }}>
-          End the manual month-end.
+          End the manual month-end.{" "}
           <br />
           Keep your existing books.
         </h1>

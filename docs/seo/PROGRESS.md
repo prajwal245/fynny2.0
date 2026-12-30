@@ -33,7 +33,18 @@ Status: done, partial, blocked (see NEEDS-INPUT.md), or not started.
 How the database posts are changed: nothing here writes to the database. `node scripts/seo/postFixes.mjs` is a dry run. `--write-sql` writes `docs/seo/out/post-fixes.up.sql` (21 posts) and `post-fixes.down.sql`, which restores each post from the backup. A person reviews and runs them in the Supabase SQL editor; rules are tested in `tests/unit/seo-post-fixes.test.ts`.
 
 ## Phase 2: technical fixes and structured data
-Not started.
+| Task | Status | Files / notes |
+| --- | --- | --- |
+| 2.1 Organization JSON-LD | done, profiles unopened | Legal name, CIN, founding date and the three `sameAs` profiles in `src/lib/seo.ts` (read from `siteFacts`). **The three profile URLs could not be opened from this environment** (network allow-list); see NEEDS-INPUT.md |
+| 2.2 BlogPosting JSON-LD | done | `articleLd`: a byline of "FynHelp Team" or empty is the Organization; a real name is a Person with optional URL and job title; optional `reviewedBy`; `speakable` kept because `data-speakable` is on the article page. Test: `tests/unit/seo-ld.test.ts` |
+| 2.3 Broken share images | done in code, data fix pending | `cleanImageUrl` repairs or replaces any image address in og:image, twitter:image and JSON-LD. The two stored values with a tab (both on posts being merged or renamed) are cleared by `blog-structure.up.sql` |
+| 2.4 Headings | done | Bold paragraph titles became h2 in 6 posts (rules, run via SQL). Footer column headings and the homepage feature titles no longer skip a level; pricing, accounting-firms and contact pages fixed; a space is added before every line break inside a heading so text no longer runs together ("keeps your") |
+| 2.5 FAQ component | done | `src/components/site/Faq.tsx`; agent pages use it with the same list in the FAQPage data. The home, pricing and accounting-firms pages already feed the visible list and the data from one array |
+| 2.6 Titles and descriptions | done | `/agents/extract`, `/agents/recon`, `/for/accounting-firms`, `/pricing` descriptions cut to 160 characters or fewer; `seo:check` enforces it |
+| 2.7 Sitemap and old URLs | done | Real `lastmod` dates, no `priority` or `changefreq`. `/use-cases` stays out because it 301s to `/pipeline` (the plan said to add it). `src/lib/redirects.ts` redirects the 20 moved posts (301) and returns 410 for three removed pages, in the server entry. `/signup` is a real page and `/waitlist` still opens the demo calendar: left, see NEEDS-INPUT.md. The `?amp=` URL already canonicalises to the clean page (canonical is built from the path only) |
+| 2.8 Images and speed | partial | No `<img>` without `alt` in the code or in the server-rendered HTML of 25 pages; the 7 images the audit saw are not in the page source. **Lighthouse was not run** (no browser tooling for it here); log in NEEDS-INPUT.md |
+
+Checked in the server-rendered HTML (task 0.2): `/`, `/pricing`, `/security`, `/agents/recon`, `/blog` return the main text, title, canonical, JSON-LD and one h1 in the first response, before any script runs.
 
 ## Phase 3: clean up the blog
 Not started.

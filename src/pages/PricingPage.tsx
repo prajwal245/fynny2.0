@@ -134,14 +134,14 @@ const STYLES = `
 @media (max-width:960px){ .fh-trustgrid{ grid-template-columns:1fr 1fr; } }
 @media (max-width:480px){ .fh-trustgrid{ grid-template-columns:1fr; } }
 .fh-trust { background:${C.card}; border:1px solid ${C.line}; border-radius:16px; padding:18px; }
-.fh-trust h4 { font-size:14.5px; margin-bottom:6px !important; }
+.fh-trust h3 { font-size:14.5px; margin-bottom:6px !important; }
 .fh-trust p { font-size:13px; color:${C.body}; line-height:1.55; margin:0; }
 
 .fh-steps { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:34px; counter-reset:s; }
 @media (max-width:860px){ .fh-steps{ grid-template-columns:1fr; } }
 .fh-step { background:${C.card}; border:1px solid ${C.line}; border-radius:18px; padding:22px; counter-increment:s; }
 .fh-step::before { content:counter(s); display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:${C.maroon}; color:#F7F1E6; font-weight:700; font-size:14px; margin-bottom:12px; }
-.fh-step h4 { font-size:16px; margin-bottom:6px !important; }
+.fh-step h3 { font-size:16px; margin-bottom:6px !important; }
 .fh-step p { font-size:14px; color:${C.body}; line-height:1.6; margin:0; }
 
 .fh-founder { max-width:760px; margin:34px auto 0; background:${C.card}; border:1px solid ${C.line}; border-radius:22px; padding:28px; font-size:15.5px; line-height:1.7; color:${C.body}; }
@@ -523,7 +523,7 @@ export default function PricingPage() {
             ["DPDP Act readiness", "Consent, purpose limits and deletion are built in, following India’s DPDP Act."],
           ].map(([t, d], i) => (
             <Reveal key={t} delay={i * 50}>
-              <div className="fh-trust"><h4>{t}</h4><p>{d}</p></div>
+              <div className="fh-trust"><h3>{t}</h3><p>{d}</p></div>
             </Reveal>
           ))}
         </div>
@@ -534,19 +534,19 @@ export default function PricingPage() {
         <div className="fh-steps">
           <Reveal>
             <div className="fh-step">
-              <h4>Sign up, no card</h4>
+              <h3>Sign up, no card</h3>
               <p>A sample firm is there to explore. Your {TRIAL_DAYS}-day clock starts only when you upload your first document.</p>
             </div>
           </Reveal>
           <Reveal delay={80}>
             <div className="fh-step">
-              <h4>Close one real month</h4>
+              <h3>Close one real month</h3>
               <p>Run one reconciliation and make one MIS on your own data within the {TRIAL_DAYS} days, and see a full month-end before you pay.</p>
             </div>
           </Reveal>
           <Reveal delay={160}>
             <div className="fh-step">
-              <h4>Choose a plan, or don't</h4>
+              <h3>Choose a plan, or don't</h3>
               <p>The trial covers {TRIAL_MAX_ACTIVE_CLIENTS} active clients and {TRIAL_MAX_DOCUMENTS} documents with every Firm feature, including {TRIAL_CREDITS} free WhatsApp reminder credits. Without a plan, your data stays readable for 30 days.</p>
             </div>
           </Reveal>

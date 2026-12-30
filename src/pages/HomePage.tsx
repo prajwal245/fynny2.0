@@ -199,7 +199,7 @@ ${LIQUID_BUTTON_CSS}
 @media (max-width:920px){ .fh-split2.flip > *:first-child{ order:0; } }
 .fh-featlist { margin-top:28px; display:grid; gap:20px; }
 .fh-feat { display:flex; gap:14px; }
-.fh-feat h4 { font-size:17px; font-weight:600; letter-spacing:-0.02em; }
+.fh-feat h3 { font-size:17px; font-weight:600; letter-spacing:-0.02em; }
 .fh-feat p { font-size:15.5px; color:${C.body}; line-height:1.6; margin-top:5px; }
 .fh-frame { border-radius:24px; padding:22px; background:linear-gradient(150deg, rgba(226,103,63,.14), rgba(169,56,56,.07)); border:1px solid ${C.line}; }
 
@@ -704,7 +704,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
             <Reveal>
               <span className="fh-kicker">What FynHelp does</span>
               <h2 className="fh-h2">
-                How FynHelp keeps
+                How FynHelp keeps{" "}
                 <br />
                 <span className="ital">your close clear</span>
               </h2>
@@ -719,7 +719,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
                       <f.icon size={17} />
                     </div>
                     <div>
-                      <h4>{f.t}</h4>
+                      <h3>{f.t}</h3>
                       <p>{f.d}</p>
                     </div>
                   </div>
@@ -754,7 +754,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
             <div>
               <span className="fh-kicker">Inside the product</span>
               <h2 className="fh-h2">
-                How FynHelp simplifies
+                How FynHelp simplifies{" "}
                 <br />
                 <span className="ital">your month-end</span>
               </h2>
@@ -1003,7 +1003,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
             <div>
               <span className="fh-kicker">Commonly asked questions</span>
               <h2 className="fh-h2">
-                Got questions?
+                Got questions?{" "}
                 <br />
                 <span className="ital">We&rsquo;ve got you covered</span>
               </h2>

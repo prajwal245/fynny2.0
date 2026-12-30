@@ -121,7 +121,7 @@ export const AGENT_SEO: Record<string, { title: string; description: string; key
     h1Italic: "for CA firms",
     title: "Bank statement & Tally export extraction for CA firms",
     description:
-      "Convert client bank statements (PDF, Excel, scans) and Tally exports or a connected Zoho Books ledger into dated transactions. Lines below 75% confidence go to review first.",
+      "Convert client bank statements (PDF, Excel, scans) and Tally or Zoho exports into dated transactions. Lines below 75% confidence go to review first.",
     keyword: "Bank statement extraction",
   },
   recon: {
@@ -129,7 +129,7 @@ export const AGENT_SEO: Record<string, { title: string; description: string; key
     h1Italic: "for CA firms",
     title: "Bank reconciliation software for CA firms",
     description:
-      "Bank reconciliation software for CA firms in India: exact, same-day, close and split-payment matches to Tally or a connected Zoho Books. Only real exceptions reach you.",
+      "Bank reconciliation for CA firms in India: five rule-based passes against Tally or Zoho Books, plus GSTR-2B against purchases. Only real exceptions reach you.",
     keyword: "Bank reconciliation",
   },
   narrate: {

@@ -12,12 +12,15 @@ import { DemoLink } from "./BookDemo";
 export function Reveal({
   children,
   delay = 0,
+  shown = false,
 }: {
   children: ReactNode;
   delay?: number;
+  /** Visible from the first paint, without waiting for JavaScript. Use above the fold. */
+  shown?: boolean;
 }) {
   return (
-    <div className="fh-rv" style={{ transitionDelay: `${delay}ms` }}>
+    <div className={shown ? "fh-rv in" : "fh-rv"} style={{ transitionDelay: `${delay}ms` }}>
       {children}
     </div>
   );
@@ -42,7 +45,7 @@ const FOOT_STYLES = `
 .sf { background:${C.inkDeep}; color:rgba(247,241,230,.62); font-family:'Instrument Sans','Inter',system-ui,sans-serif; }
 .sf-wrap { max-width:1200px; margin:0 auto; padding:0 22px; }
 .sf-cols { display:grid; grid-template-columns:1.9fr repeat(5, minmax(0,1fr)); gap:32px; padding:64px 0 48px; }
-.sf-cols h4 { color:${C.onDark}; font-size:13px; font-weight:600; margin:0 0 14px; letter-spacing:0; text-transform:none; }
+.sf-cols .sf-head { color:${C.onDark}; font-size:13px; font-weight:600; margin:0 0 14px; letter-spacing:0; text-transform:none; }
 .sf-cols .sf-cookie { display:block; background:none; border:0; padding:5px 0; font:inherit; font-size:14px; color:rgba(247,241,230,.62); cursor:pointer; text-align:left; }
 .sf-cols .sf-cookie:hover { color:#F7F1E6; }
 .sf-cols nav a { display:block; color:rgba(247,241,230,.62); text-decoration:none; font-size:14px; padding:5px 0; transition:color .15s; }
@@ -88,7 +91,7 @@ export function SiteFooter() {
           </div>
           {FOOTER_COLUMNS.map((col) => (
             <nav key={col.heading} aria-label={col.heading}>
-              <h4>{col.heading}</h4>
+              <p className="sf-head">{col.heading}</p>
               {col.links.map((l) =>
                 "action" in l ? (
                   <button
@@ -133,7 +136,7 @@ export default function SiteShell({ children }: { children: ReactNode }) {
     <div className="fyn-home">
       <style>{SITE_STYLES}</style>
       <Navbar />
-      {children}
+      <main>{children}</main>
       <SiteFooter />
     </div>
   );
@@ -158,7 +161,7 @@ export function PageHero({
     <section className={`fh-phero${center ? " center" : ""}`}>
       <div className="fh-wrap">
         <div className="in">
-          <Reveal>
+          <Reveal shown>
             <div>
               <span className="fh-kicker">{kicker}</span>
               <h1>

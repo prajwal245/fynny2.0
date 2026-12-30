@@ -5,6 +5,7 @@
  */
 import { SITE_URL, absoluteUrl } from "./seo";
 import { publishedStatic } from "@/content/blog";
+import { SEARCH_OVERRIDES } from "@/content/blog/searchOverrides";
 
 export const INDEXABLE_PAGES: { path: string; changefreq: "weekly" | "monthly" | "yearly"; priority: string }[] = [
   { path: "/", changefreq: "weekly", priority: "1.0" },
@@ -87,7 +88,8 @@ export async function buildSitemap(): Promise<string> {
       const lastmod = p.path === "/blog" ? newestPost : p.path === "/press" ? pressDay : null;
       return `  <url><loc>${esc(absoluteUrl(p.path))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`;
     }),
-    ...posts.map((p) => {
+    // A post that points to another as its main version stays out of the sitemap.
+    ...posts.filter((p) => !SEARCH_OVERRIDES[p.slug]?.mainSlug).map((p) => {
       const lastmod = day(p.updated_at ?? p.published_at);
       return `  <url><loc>${esc(`${SITE_URL}/blog/${p.slug}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>monthly</changefreq><priority>0.6</priority></url>`;
     }),

@@ -4,7 +4,7 @@ import { ACCOUNTING_FAQS } from "@/content/accountingFirmsFaqs";
 import { breadcrumbLd, faqLd, seo, webPageLd } from "@/lib/seo";
 
 const description =
-  "A workspace for every client. FynHelp collects documents, reads statements, matches bank to books and drafts the MIS. A partner signs off before anything is posted or sent.";
+  "Month-end close software for accounting firms: collect documents, read statements, match bank to books and draft the MIS. A partner signs off first.";
 
 export const Route = createFileRoute("/_main/for/accounting-firms")({
   component: AccountingFirmsPage,

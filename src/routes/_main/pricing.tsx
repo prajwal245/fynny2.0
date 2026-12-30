@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_main/pricing")({
     seo({
       title: "Pricing for CA firms: per client, unlimited users",
       description:
-        "FynHelp pricing for CA firms: Essential ₹1,999, Firm ₹4,499 and Scale ₹9,999 a month + GST, priced per active client. Unlimited users, free trial from your first upload, no card needed.",
+        "FynHelp pricing for CA firms: ₹1,999, ₹4,499 or ₹9,999 a month + GST, by active clients. Unlimited users and a 14-day free trial, no card needed.",
       path: "/pricing",
       image: "/og/pricing.png",
       imageAlt: "FynHelp pricing for CA firms",

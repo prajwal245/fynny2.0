@@ -22,7 +22,7 @@ import SearchPalette from "@/components/system/SearchPalette";
 import FloatingContact from "@/components/system/FloatingContact";
 import CrispChat from "@/components/system/CrispChat";
 import NotFound from "@/pages/NotFound";
-import { Sentry } from "@/lib/monitoring";
+import { ErrorBoundary } from "@/lib/monitoring";
 import { usePageTracking } from "@/hooks/usePageTracking";
 import { reportLovableError } from "@/lib/lovable-error-reporting";
 import "@/v2/sessionWatch";
@@ -39,7 +39,7 @@ const DEFAULT_DESCRIPTION =
 const GOOGLE_SITE_VERIFICATION =
   (import.meta.env.VITE_GOOGLE_SITE_VERIFICATION as string | undefined) || "lwPij_cJgAb2D1gva7DUy_Bnc4sj99qXMxpdXwKODmg";
 
-// Fonts the marketing site and the app need for first paint, in one request.
+// Fonts the marketing site and the app use first. Added by script so the request never blocks first paint; text shows in the fallback font until they arrive.
 const CORE_FONTS =
   "https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fraunces:ital,wght@0,400;0,600;1,300;1,400&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap";
 // Fonts only older pages use: loaded after first paint so they never block it.
@@ -47,7 +47,7 @@ const LATER_FONTS = [
   "https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=DM+Sans:wght@400;500;600;700&family=Work+Sans:wght@400;500;600&family=Playfair+Display:wght@700;900&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@400;600;700&family=Bebas+Neue&display=swap",
   "https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=satoshi@400,500,700&display=swap",
 ];
-const LOAD_LATER_FONTS = `(function(){var u=${JSON.stringify(LATER_FONTS)};function go(){u.forEach(function(h){var l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l);});}if(document.readyState==="complete")go();else window.addEventListener("load",go);})();`;
+const LOAD_FONTS = `(function(){var u=${JSON.stringify(LATER_FONTS)};function add(h){var l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l);}add(${JSON.stringify(CORE_FONTS)});function go(){u.forEach(add);}if(document.readyState==="complete")go();else window.addEventListener("load",go);})();`;
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -80,7 +80,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://qfowcjyueonpwmxzthmz.supabase.co", crossOrigin: "anonymous" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: CORE_FONTS },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
       { rel: "apple-touch-icon", href: "/favicon.png" },
       { rel: "alternate", type: "text/plain", href: "/llms.txt", title: "FynHelp product summary for AI assistants" },
@@ -100,7 +99,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         children:
           'document.documentElement.classList.remove("dark");document.documentElement.classList.add("light");',
       },
-      { children: LOAD_LATER_FONTS },
+      { children: LOAD_FONTS },
     ],
   }),
   shellComponent: RootShell,
@@ -169,7 +168,7 @@ function RootComponent() {
   }, []);
 
   return (
-    <Sentry.ErrorBoundary fallback={ErrorFallback}>
+    <ErrorBoundary fallback={ErrorFallback}>
       <QueryClientProvider client={queryClient}>
         <HelmetProvider>
           <TooltipProvider>
@@ -190,7 +189,7 @@ function RootComponent() {
           </TooltipProvider>
         </HelmetProvider>
       </QueryClientProvider>
-    </Sentry.ErrorBoundary>
+    </ErrorBoundary>
   );
 }
 

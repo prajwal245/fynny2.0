@@ -26,10 +26,10 @@ export const ORG_NAME = "FynHelp";
  * exists and describes FynHelp the same way (month-end close for CA firms).
  */
 export const SAME_AS: string[] = [
-  // "https://www.linkedin.com/company/<your-page>",
-  // "https://www.g2.com/products/fynhelp",
-  // "https://www.capterra.in/software/<id>/fynhelp",
-  // "https://www.crunchbase.com/organization/fynhelp",
+  "https://www.linkedin.com/company/fynhelp",
+  "https://www.crunchbase.com/organization/fynhelp",
+  "https://yourstory.com/companies/fynhelp",
+  "https://www.f6s.com/company/fynhelp",
 ];
 export const SUPPORT_EMAIL = "support@fynhelp.com";
 export const DEFAULT_OG = { path: "/og/default.png", alt: "FynHelp: month-end close software for CA firms in India" };
@@ -53,6 +53,8 @@ export interface SeoInput {
   description: string;
   /** Path of this page; becomes the canonical URL. */
   path: string;
+  /** Only when another page is the main version of this one: that page's path. */
+  canonicalPath?: string;
   image?: string;
   imageAlt?: string;
   type?: "website" | "article";
@@ -102,7 +104,7 @@ export function seo(input: SeoInput): { meta: Meta[]; links: Link[] } {
   for (const ld of input.jsonLd ?? []) meta.push({ "script:ld+json": ld });
 
   // Noindexed pages still get a canonical so signals consolidate on the real page.
-  return { meta, links: [{ rel: "canonical", href: url }] };
+  return { meta, links: [{ rel: "canonical", href: input.canonicalPath ? absoluteUrl(input.canonicalPath) : url }] };
 }
 
 /** For app, auth and admin areas: never in search results, and nothing to share. */

@@ -6,11 +6,17 @@ FynHelp works on top of the ledger a firm already uses; it does not replace Tall
 
 Pricing is per active client with unlimited users, and every price excludes GST: Essential ₹1,999/month (10 clients included), Firm ₹4,499/month (30) and Scale ₹9,999/month (75), with extra clients priced per client and yearly billing at ten months for twelve. The free trial is 14 days from the first upload with no card; the first 100 firms get 30 days free through https://www.fynhelp.com/launch. Payments run through Razorpay.
 
+## Common questions
+
+- Can FynHelp reconcile bank statements with Tally for a CA firm? Yes. Upload the bank statement (CSV, Excel, PDF or scan) and the Tally bank ledger (Excel) or Day Book (XML). It matches them in five rule-based passes and lists only the lines that do not tie, each with a reason. AI does not decide a match.
+- Who is it for? Chartered accountant and accounting firms in India that close the books of many clients each month.
+- Does it replace Tally or Zoho Books? No. It is month-end close software that works on top of them: documents, reconciliation, exceptions, MIS and partner sign-off.
+
 ## Product
 
 - [How it works](https://www.fynhelp.com/pipeline): The month-end close pipeline for CA firms.
 - [Extract](https://www.fynhelp.com/agents/extract): Bank statement and Tally export extraction.
-- [Recon](https://www.fynhelp.com/agents/recon): Bank reconciliation for CA firms.
+- [Recon](https://www.fynhelp.com/agents/recon): Reconcile client bank statements with Tally or Zoho Books, for CA firms.
 - [Narrate](https://www.fynhelp.com/agents/narrate): Source-traceable MIS reports for chartered accountants.
 - [Chaser](https://www.fynhelp.com/agents/chaser): Automated client document follow-ups.
 - [For CA firms](https://www.fynhelp.com/ca-firms): Month-end workflow for CA practices.

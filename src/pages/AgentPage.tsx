@@ -3,6 +3,7 @@ import { Check, ArrowRight } from "lucide-react";
 import SiteShell, { PageHero, Section, CtaBand, Reveal } from "@/components/site/SiteShell";
 import { AGENT_SEO, AGENTS, agentBySlug } from "@/components/site/agents";
 import { C } from "@/components/site/siteTheme";
+import { RECON_FAQS } from "@/content/faqs";
 import { CTA_DEMO, CTA_START, SIGNUP_URL, trackCta } from "@/components/site/cta";
 import { DemoLink } from "@/components/site/BookDemo";
 
@@ -118,6 +119,23 @@ export default function AgentPage({ slug }: { slug: string }) {
           </Reveal>
         </div>
       </Section>
+
+      {agent.slug === "recon" && (
+        <Section kicker="FAQ" title="Bank reconciliation with Tally," italic="answered">
+          <div className="fh-faq" style={{ marginTop: 32 }}>
+            {RECON_FAQS.map(([q, a]) => (
+              <details key={q}>
+                <summary>{q}</summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
+          <p className="fh-note">
+            Doing it by hand today? Read{" "}
+            <Link to="/blog/bank-reconciliation-in-tally-prime">bank reconciliation in TallyPrime, step by step</Link>.
+          </p>
+        </Section>
+      )}
 
       <Section kicker="Other modules" title="Works alongside" italic="the rest of the pipeline">
         <div className="fh-grid fh-g3" style={{ marginTop: 40 }}>

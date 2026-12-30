@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import BlogArticlePage from "@/pages/BlogArticlePage";
 import { articleBodyHtml, faqFromHtml, fetchPost, fetchRelated, postDescription } from "@/lib/blog";
 import { wordCount } from "@/lib/articleStructure";
+import { SEARCH_OVERRIDES } from "@/content/blog/searchOverrides";
 import { articleLd, breadcrumbLd, faqLd, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_main/blog/$slug")({
@@ -15,8 +16,9 @@ export const Route = createFileRoute("/_main/blog/$slug")({
     if (!loaderData) return {};
     const { post } = loaderData;
     const path = `/blog/${post.slug}`;
-    const description = postDescription(post);
-    const title = (post.seo_title || post.title).trim();
+    const fix = SEARCH_OVERRIDES[post.slug];
+    const description = fix?.description ?? postDescription(post);
+    const title = (fix?.title || post.seo_title || post.title).trim();
     const image = post.og_image || post.cover_image_url || undefined;
     const faqs = faqFromHtml(post.content);
     const words = wordCount(articleBodyHtml(post));
@@ -26,6 +28,7 @@ export const Route = createFileRoute("/_main/blog/$slug")({
       rawTitle: title.length > 50,
       description,
       path,
+      canonicalPath: fix?.mainSlug ? `/blog/${fix.mainSlug}` : undefined,
       type: "article",
       image,
       imageAlt: post.title,

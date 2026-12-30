@@ -54,4 +54,5 @@ export function captureMessage(message: string, level: "info" | "warning" | "err
   Sentry.captureMessage(message, level);
 }
 
-export { Sentry };
+/** Only the boundary is re-exported: exporting the whole namespace puts all of Sentry in the first download. */
+export { ErrorBoundary } from "@sentry/react";

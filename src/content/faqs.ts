@@ -56,3 +56,27 @@ export const PRICING_FAQS: [string, string][] = [
     "If you don’t choose a plan, the account becomes read-only for 30 days: you can still view and export everything. After that the data is deleted, and we email you 7 days and 1 day before.",
   ],
 ];
+
+/** Shown on /agents/recon and in its FAQPage data: what firms ask before trying it with Tally. */
+export const RECON_FAQS: [string, string][] = [
+  [
+    "Can FynHelp reconcile a bank statement with Tally?",
+    "Yes. Upload the bank statement as CSV, Excel, PDF or a scan, and the Tally bank ledger as an Excel export or the Day Book as XML. Recon matches the two and lists only the lines that do not tie, each with a reason. Zoho Books can be connected directly.",
+  ],
+  [
+    "Does AI decide which entries match?",
+    "No. Matching is done by rules in code, in five passes: exact, same-day, close, your firm’s own rules, then split payments. Every match names the rule behind it. AI is used to read documents and write the MIS commentary.",
+  ],
+  [
+    "Does it change anything in Tally?",
+    "Not by default: it reads your exports. FynHelp writes into Tally only entries your partner has approved, one at a time, and only if writing is switched on at the connector. It never creates a ledger.",
+  ],
+  [
+    "We already reconcile in TallyPrime. What does this add?",
+    "In TallyPrime you reconcile one bank ledger at a time, inside one company’s books. FynHelp works on top of Tally across all your firm’s clients: it reads the statements, matches them, queues the exceptions for your team and carries the matched lines into a monthly MIS for partner sign-off.",
+  ],
+  [
+    "What does it cost?",
+    "Plans start at ₹1,999 a month plus GST for 10 active clients, with unlimited users. The free trial runs 14 days from your first upload, with no card.",
+  ],
+];

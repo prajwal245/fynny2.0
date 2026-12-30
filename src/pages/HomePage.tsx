@@ -199,7 +199,7 @@ ${LIQUID_BUTTON_CSS}
 @media (max-width:920px){ .fh-split2.flip > *:first-child{ order:0; } }
 .fh-featlist { margin-top:28px; display:grid; gap:20px; }
 .fh-feat { display:flex; gap:14px; }
-.fh-feat h4 { font-size:17px; font-weight:600; letter-spacing:-0.02em; }
+.fh-feat h3 { font-size:17px; font-weight:600; letter-spacing:-0.02em; }
 .fh-feat p { font-size:15.5px; color:${C.body}; line-height:1.6; margin-top:5px; }
 .fh-frame { border-radius:24px; padding:22px; background:linear-gradient(150deg, rgba(226,103,63,.14), rgba(169,56,56,.07)); border:1px solid ${C.line}; }
 
@@ -520,9 +520,10 @@ const PLANS = [
 
 
 
-function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
+/** `shown`: visible from the first paint, without waiting for JavaScript (the hero). */
+function Reveal({ children, delay = 0, shown = false }: { children: React.ReactNode; delay?: number; shown?: boolean }) {
   return (
-    <div className="fh-rv" style={{ transitionDelay: `${delay}ms` }}>
+    <div className={shown ? "fh-rv in" : "fh-rv"} style={{ transitionDelay: `${delay}ms` }}>
       {children}
     </div>
   );
@@ -548,10 +549,11 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
       <style>{STYLES}</style>
       <Navbar />
 
+      <main>
       {/* ── HERO ── */}
       <section className="fh-hero">
         <div className="fh-wrap" style={{ position: "relative", zIndex: 2 }}>
-          <Reveal>
+          <Reveal shown>
             <div className="fh-stage">
               <svg className="fh-fl" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M212 50 C 270 50, 290 80, 318 112" />
@@ -607,7 +609,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
               <div className="fh-proof">Built with practising CAs · Works with Tally and Zoho Books</div>
             </div>
           </Reveal>
-          <Reveal delay={140}>
+          <Reveal shown>
             <div style={{ maxWidth: 1080, margin: "44px auto 0" }}>
               <figure style={{ margin: 0 }}>
                 <div
@@ -621,7 +623,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
                 >
                   <video
                     src="https://res.cloudinary.com/ghxledou/video/upload/v1793529574/launch%20video.mp4"
-                    poster="/guide/09-recon-results.jpg"
+                    poster="/guide/09-recon-results-poster.webp"
                     autoPlay
                     muted
                     loop
@@ -719,7 +721,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
                       <f.icon size={17} />
                     </div>
                     <div>
-                      <h4>{f.t}</h4>
+                      <h3>{f.t}</h3>
                       <p>{f.d}</p>
                     </div>
                   </div>
@@ -1050,6 +1052,7 @@ export default function HomePage({ press = [] }: { press?: PressEntry[] }) {
       </section>
 
 
+      </main>
       {/* ── FOOTER ── */}
       <SiteFooter />
     </div>

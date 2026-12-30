@@ -121,15 +121,15 @@ export const AGENT_SEO: Record<string, { title: string; description: string; key
     h1Italic: "for CA firms",
     title: "Bank statement & Tally export extraction for CA firms",
     description:
-      "Convert client bank statements (PDF, Excel, scans) and Tally exports or a connected Zoho Books ledger into dated transactions. Lines below 75% confidence go to review first.",
+      "Turn client bank statements (PDF, Excel, scans) and Tally or Zoho Books exports into dated transactions. Low-confidence lines go to review first.",
     keyword: "Bank statement extraction",
   },
   recon: {
     h1: "Bank reconciliation",
     h1Italic: "for CA firms",
-    title: "Bank reconciliation software for CA firms",
+    title: "Bank reconciliation software for CA firms on Tally",
     description:
-      "Bank reconciliation software for CA firms in India: exact, same-day, close and split-payment matches to Tally or a connected Zoho Books. Only real exceptions reach you.",
+      "Reconcile client bank statements with Tally or Zoho Books in five matching passes. Built for CA firms in India: only real exceptions reach your team.",
     keyword: "Bank reconciliation",
   },
   narrate: {

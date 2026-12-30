@@ -31,3 +31,6 @@ See `docs/seo/NEEDS-INPUT.md`. Most important: **the Terms still say FynHelp doe
 
 ## Roll back
 Run `docs/seo/out/blog-structure.down.sql` and `post-fixes.down.sql` (they restore from `docs/seo/backup/blog_posts.2026-12-30.json`), then revert the merge.
+
+## Status after deployment (30 Dec 2026)
+`post-fixes.up.sql`, `blog-structure.up.sql` and `followup.up.sql` were run in that order against production, then PR 186 was merged and deployed. Live checks: the old addresses answer 301 (and 410 for the three removed pages), the renamed posts answer 200, and `node scripts/seo/check.mjs --url https://www.fynhelp.com --posts 40` passes (55 pages, 62 internal links). The follow-up fixed one old price in a post summary and two posts whose headings started at h3. Rollback files: `post-fixes.down.sql`, `blog-structure.down.sql`, `followup.down.sql`. Still open: Search Console resubmission, IndexNow, and the items in NEEDS-INPUT.md.

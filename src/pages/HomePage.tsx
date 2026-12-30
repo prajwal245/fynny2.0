@@ -396,7 +396,7 @@ const FEATURES = [
 // (tests/unit/practice/sample-benchmark.test.ts). Price: the Scale plan.
 const PER_CLIENT_FROM = Math.min(...Object.values(BILLING_PLANS).map((p) => p.monthly / p.clientsIncluded));
 const TILES = [
-  { cls: "m", badge: "Processing speed", fig: "< 1 sec", cap: "From file to reconciled numbers and drafted MIS figures for a client-month. Measured on our sample files: under 0.4 s each. Your team’s time goes into reviewing, not matching." },
+  { cls: "m", badge: "Processing speed", fig: "< 1 sec", cap: "From file to reconciled numbers and drafted MIS figures for a client-month. Measured on our sample files in an automated test: under one second each. Your team’s time goes into reviewing, not matching." },
   { cls: "d", badge: "Automation", fig: "4 agents", cap: "Collect, read, reconcile and draft the MIS on their own, with bank matched to books in 5 passes: exact, same-day, close, your firm’s rules and split payments. Your team only sees the exceptions, each with a reason." },
   { cls: "c", badge: "Traceable", fig: "100%", cap: "of MIS figures are computed in code and linked to the bank and book lines behind them. AI reads the documents and writes the commentary; it never computes a figure." },
   { cls: "g", badge: "Cost per client", fig: "PRICE", cap: "a client a month on Scale, plus GST. Offer a monthly MIS to every client and grow fees without adding staff." },

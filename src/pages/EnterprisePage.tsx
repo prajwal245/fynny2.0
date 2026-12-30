@@ -35,7 +35,7 @@ const FONT = '"Inter", "DM Sans", system-ui, sans-serif';
 
 const STEPS = [
   { icon: Inbox, n: "1", t: "Collect", d: "Reads Indian bank statements (PDF, Excel, even a phone photo), the Tally day book and supporting documents. Clients can send them on WhatsApp or email." },
-  { icon: GitCompareArrows, n: "2", t: "Reconcile", d: "Matches bank lines to your Tally or Zoho books. Surfaces only real exceptions with clear reasons. GST and TDS matching is in design with finance heads." },
+  { icon: GitCompareArrows, n: "2", t: "Reconcile", d: "Matches bank lines to your Tally or Zoho books. Surfaces only real exceptions with clear reasons. GSTR-2B against the purchase register is live; wider GST and TDS matching is in design with finance heads." },
   { icon: BookOpenCheck, n: "3", t: "Narrate", d: "Generates a source-traceable close pack. Every number links back to the original document." },
   { icon: ClipboardCheck, n: "4", t: "Review and approve", d: "Your team reviews only what needs attention. Approved entries can be written to your ledger, never without human approval." },
 ];

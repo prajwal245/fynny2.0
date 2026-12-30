@@ -1019,6 +1019,8 @@ export default function DocumentsPage({
                     void refresh();
                   } catch (e) {
                     toast.error(e instanceof Error ? e.message : "Could not remove it.");
+                    // Show what is really held now: a failed removal changes nothing, a slow one may have finished.
+                    void refresh();
                   } finally {
                     setRemoveBusy(false);
                   }

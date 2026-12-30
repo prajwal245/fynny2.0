@@ -6,7 +6,7 @@ import { Badge, Card, EmptyState, PageHeader, Stat, Tabs, V } from "../ui";
 import { useV2 } from "../store";
 import { AgentTrace } from "../components/AgentTrace";
 import { readGstFile, toCsv } from "@/lib/practice/gst/files";
-import { reverseChargeSummary } from "@/lib/practice/gst/reports";
+import { RcmLine } from "@/v2/components/RcmLine";
 import type { ReadInvoices } from "@/lib/practice/gst/invoices";
 import { reconcileGstr2b, vendorMessage, type Gstr2bRecon } from "@/lib/practice/gst/reconcile";
 import { runValidations, type ValidationRun } from "@/lib/practice/gst/validations";
@@ -247,6 +247,8 @@ export default function GstPage() {
         <EmptyState icon={<FileSpreadsheet size={28} />} title="Add your purchase register and GSTR-2B" description="You get a list of suppliers whose invoices are missing from GSTR-2B, with the tax credit at risk and a message to send each of them. Add just the register to run the 30+ GST checks on it." />
       )}
 
+      {portal && <RcmLine invoices={portal.read.invoices} />}
+
       {recon && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} data-testid="gst-recon">
           <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginBottom: 20 }}>
@@ -255,14 +257,6 @@ export default function GstPage() {
             <Stat label="Not booked" value={inr(recon.totals.unbookedItc)} hint={`${recon.missingInBooks.length} on GSTR-2B, not in books`} onClick={() => setTab("unbooked")} />
             <Stat label="Amount differences" value={String(recon.mismatched.length)} hint={recon.mismatched.length ? `Tax differs by ${inr(Math.abs(recon.totals.mismatchTaxDiff))}` : "None"} tone={recon.mismatched.length ? "bad" : "good"} onClick={() => setTab("diff")} />
           </div>
-          {(() => {
-            const rc = reverseChargeSummary(portal?.read.invoices ?? []);
-            return rc.count ? (
-              <p data-testid="rcm-line" style={{ color: V.muted, fontSize: 12.5, margin: "0 0 8px" }}>
-                Reverse charge on GSTR-2B, shown on its own: {rc.count} document{rc.count === 1 ? "" : "s"}, taxable value {inr(rc.taxable)}, tax {inr(rc.tax)}. These are paid by you, not claimed from the supplier, so they are not in the credit totals above.
-              </p>
-            ) : null;
-          })()}
           {recon.notes.map((n) => <p key={n} style={{ color: V.muted, fontSize: 12, margin: "0 0 6px" }}>{n}</p>)}
         </motion.div>
       )}

@@ -1202,9 +1202,12 @@ export async function removeDocument(db: Db, ctx: FirmContext, extractionId: str
   const gone = new Set(ids);
   const reopen = [...reopenBank, ...reopenBooks].filter((x) => !gone.has(x));
   for (let i = 0; i < reopen.length; i += 200) await db.from("ca_txns").update({ match_status: "unmatched" }).in("id", reopen.slice(i, i + 200)).eq("match_status", "matched");
-  for (let i = 0; i < chunks.length; i += 6) await Promise.all(chunks.slice(i, i + 6).map((chunk) => db.from("ca_txns").delete().in("id", chunk)));
-  await db.from("ca_review_items").delete().eq("extraction_id", extractionId);
-  await db.from("ca_document_extractions").delete().eq("id", extractionId).eq("ca_firm_id", ctx.firmId);
+  // One statement removes the file and, by the database's own cascade, every line, review item and exception that hangs from it: the removal
+  // either completes or changes nothing. Deleting the lines in many requests first left a file half removed when the request was cut off
+  // (D-070: 1,200 of 1,624 lines left, and the file still listed as complete). The match reversal above is repeatable, so a retry finishes the job.
+  const del = await db.from("ca_document_extractions").delete().eq("id", extractionId).eq("ca_firm_id", ctx.firmId).select("id");
+  if (del.error) throw new PracticeError("db_error", `The file could not be removed: ${del.error.message}. Nothing was removed; try again.`);
+  if (!(del.data ?? []).length) throw new PracticeError("not_found", "The file was already removed.");
   await logActivity(db, ctx.firmId, doc.business_id as string | null, "extract", `${filename} was removed${lines.length ? `: ${lines.length} line${lines.length === 1 ? "" : "s"} taken out` : ""}${reversed ? `, ${reversed} match${reversed === 1 ? "" : "es"} reversed and the other side is open again` : ""}. The original file is kept.`.slice(0, 1900));
   return { filename, lines: lines.length, matchesReversed: reversed };
 }

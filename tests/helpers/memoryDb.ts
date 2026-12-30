@@ -65,6 +65,11 @@ export function memoryDb(
       if (op === "delete") {
         const h = hit();
         tables[name] = rows.filter((r) => !h.includes(r));
+        // The database deletes what hangs from a file by itself (ON DELETE CASCADE on extraction_id); the stand-in does the same.
+        if (name === "ca_document_extractions") {
+          const gone = new Set(h.map((r) => r["id"]));
+          for (const child of ["ca_txns", "ca_review_items"]) if (tables[child]) tables[child] = tables[child]!.filter((r) => !gone.has(r["extraction_id"]));
+        }
         return { data: h, error: null };
       }
       // order("a").order("b", { ascending: false }): sorted by each key in turn, as the database would.

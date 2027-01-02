@@ -327,6 +327,9 @@ export function scoreRow(
   let category = row.category;
   let counterparty = row.counterparty;
 
+  // The running balance is proof, the narration is a hint: when the balance moved by exactly this amount in this direction (nothing on the row says
+  // otherwise), an AI doubt from a word like RETURN or REVERSAL does not hold the line (D-075).
+  const balanceProves = row.balance != null && row.parse_confidence >= 0.9 && !row.parse_issues.some((i) => /not confirmed|does not move|unsigned|both filled/i.test(i));
   if (verdict) {
     if (
       verdict.category &&
@@ -343,14 +346,21 @@ export function scoreRow(
       typeof verdict.confidence === "number" &&
       Number.isFinite(verdict.confidence)
     ) {
-      confidence = Math.min(
-        confidence,
-        Math.max(0, Math.min(1, verdict.confidence)),
-      );
-      if (verdict.confidence < threshold && verdict.reason)
-        issues.push(verdict.reason);
+      // A line whose date, amount and direction were read and tie to the statement is a transaction. The AI doubting WHO the party is (no customer named,
+      // purpose of receipt not a name) is a doubt about the label, not about the money, so it never holds the line back (D-074). Only a direction doubt
+      // or a line that looks like a total does.
+      const fullyRead = row.parse_confidence >= threshold && !!row.amount && !!row.date && !!row.direction && (!verdict.direction_doubt || balanceProves)
+        && !/\b(total|opening balance|closing balance|balance b\/?f|balance c\/?f|carried forward|brought forward)\b/i.test(row.raw_text);
+      if (!fullyRead) {
+        confidence = Math.min(
+          confidence,
+          Math.max(0, Math.min(1, verdict.confidence)),
+        );
+        if (verdict.confidence < threshold && verdict.reason)
+          issues.push(verdict.reason);
+      }
     }
-    if (verdict.direction_doubt) {
+    if (verdict.direction_doubt && !balanceProves) {
       issues.push(
         "Narration suggests the money in/out direction may be reversed",
       );

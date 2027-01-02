@@ -160,4 +160,9 @@ describe("GSTR-2B matching: what the Day Book cannot say (D-056, D-057, D-058)",
     expect(r.missingInPortal).toHaveLength(1);
     expect(r.missingInBooks).toHaveLength(1);
   });
+  it("a reverse-charge document on GSTR-2B that is not in the books is listed, but is not credit not booked (D-083)", () => {
+    const r = reconcileGstr2b([], [inv({ no: "BR/2291", taxable: 42000, igst: 2100, reverseCharge: true, itc: "Y" }), inv({ no: "X-2", taxable: 1000, igst: 180, itc: "Y" })]);
+    expect(r.missingInBooks.map((i) => i.no).sort()).toEqual(["BR/2291", "X-2"]);
+    expect(r.totals.unbookedItc).toBe(180);
+  });
 });

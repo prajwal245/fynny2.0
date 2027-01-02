@@ -5,12 +5,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("ai pricing", () => {
   it("prices flash-lite before flash", () => {
-    expect(rateFor("gemini-flash-lite-latest")).toEqual([0.3, 2.5]);
+    expect(rateFor("gemini-flash-lite-latest", new Date("2026-11-12"))).toEqual([0.3, 2.5]);
     expect(rateFor("gemini-2.5-flash-lite", new Date("2026-11-12"))).toEqual([0.1, 0.4]);
     expect(rateFor("gemini-flash-latest", new Date("2026-11-12"))).toEqual([0.75, 3.75]);
   });
   it("computes cost from tokens", () => {
-    expect(tokenCostUsd("gemini-flash-latest", 1_000_000, 100_000)).toBeCloseTo(0.75 + 0.375, 6);
+    expect(tokenCostUsd("gemini-flash-latest", 1_000_000, 100_000, new Date("2026-11-12"))).toBeCloseTo(0.75 + 0.375, 6);
     expect(tokenCostUsd("x", null, null)).toBeNull();
   });
   it("lets AI_PRICING_JSON override a rate", () => {

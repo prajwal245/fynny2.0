@@ -170,6 +170,39 @@ export function parseDate(raw: unknown): string | null {
   return null;
 }
 
+/**
+ * Whether a file writes its numeric dates month first (4/25/2025, US style) or day first. A date with a first part above 12 proves day first;
+ * one with a second part above 12 proves month first; a file that shows both is mixed and is left to the day-first rule. When no date in the
+ * lines settles it, the dates printed above the table (a "Period 4/1/2025 to 6/30/2025" line) are used the same way. Null means not settled.
+ */
+export function detectSlashDateOrder(cells: string[], hints: string[] = []): "mdy" | "dmy" | null {
+  const look = (list: string[]) => {
+    let dmy = false, mdy = false;
+    for (const c of list) {
+      const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s.*)?$/.exec(c);
+      if (!m) continue;
+      if (Number(m[1]) > 12) dmy = true;
+      if (Number(m[2]) > 12) mdy = true;
+    }
+    return dmy && mdy ? "mixed" : dmy ? "dmy" : mdy ? "mdy" : null;
+  };
+  const r = look(cells);
+  if (r === "mixed") return null;
+  if (r) return r;
+  const found = hints.flatMap((h) => h.match(/\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2})/g) ?? []);
+  const h = look(found);
+  return h === "mixed" ? null : h;
+}
+
+/** parseDate, with a month-first file's slash dates read month first. */
+export function parseDateIn(raw: unknown, order: "mdy" | "dmy" | null): string | null {
+  if (order === "mdy") {
+    const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s.*)?$/.exec(String(raw ?? ""));
+    if (m) return validYmd(fullYear(m[3]!), Number(m[1]), Number(m[2]));
+  }
+  return parseDate(raw);
+}
+
 export function daysBetween(a: string, b: string): number {
   return Math.round(
     Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) /

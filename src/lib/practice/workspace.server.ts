@@ -370,7 +370,8 @@ export async function loadWorkspace(db: Db, ctx: FirmContext, opts: { window?: {
       clientId: r.business_id ?? "",
       source: channelOf(r.source_type, ex),
       status: docStatus(r.extract_status, r.review_state),
-      date: String(r.created_at ?? "").slice(0, 10),
+      // The day in India, not the UTC day: a file uploaded at 01:40 IST on the 30th arrived on the 30th (D-088).
+      date: r.created_at ? new Date(String(r.created_at)).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "",
       rows,
       side: r.side ?? undefined,
       kind: r.file_kind ?? undefined,

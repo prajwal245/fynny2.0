@@ -173,7 +173,10 @@ function mapHeader(cells: string[]): Partial<Record<Field, number>> {
   // Longer, more specific names first, so "invoice value" is the total and "invoice number" is the number.
   (Object.keys(SYNONYMS) as Field[]).forEach((f) => {
     for (const w of SYNONYMS[f]) {
-      const i = norm.findIndex((c, k) => !taken.has(k) && c !== "" && (typeof w === "string" ? c === w || (w.length >= 4 && c.startsWith(w)) : w.test(c)));
+      // "Supplier Invoice No." starts with "supplier" but is the invoice number, not the party: a heading that only STARTS with a word never
+      // takes a column that names a number, date or amount of a document.
+      const namesDocument = (c: string) => /\b(invoice|inv|bill|voucher|document|note)\b.*\b(no|number|date|value|amount|total)\b/.test(c);
+      const i = norm.findIndex((c, k) => !taken.has(k) && c !== "" && (typeof w === "string" ? c === w || (w.length >= 4 && c.startsWith(w) && (f === "no" || f === "date" || f === "total" || !namesDocument(c))) : w.test(c)));
       if (i >= 0) {
         out[f] = i;
         taken.add(i);

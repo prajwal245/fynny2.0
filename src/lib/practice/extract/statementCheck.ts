@@ -75,6 +75,15 @@ export const GAP_DAYS = 10;
  * Found in the statement's text whichever reader read the lines, so the check below compares the lines to what the bank PRINTED
  * instead of to an opening balance worked out from the lines themselves (which can never disagree with them).
  */
+/**
+ * Some banks print that the download is cut off ("The number of transactions in this statement exceeds 299 entries"). Every line it has can read
+ * and tie, and the file is still not the whole statement: the person must download the rest. Returns the limit the bank printed, or null.
+ */
+export function bankCutOffFromText(text: string | null | undefined): number | null {
+  const m = /(?:number\s+of\s+)?transactions?\s+in\s+this\s+statement\s+exceeds?\s+(\d[\d,]*)\s+entries/i.exec(String(text ?? "")) ?? /statement\s+(?:is\s+)?(?:limited|restricted)\s+to\s+(?:the\s+)?(?:first|last)\s+(\d[\d,]*)\s+(?:entries|transactions)/i.exec(String(text ?? ""));
+  return m ? Number(m[1]!.replace(/,/g, "")) : null;
+}
+
 export function printedOpeningFromText(text: string | null | undefined): number | null {
   if (!text) return null;
   const MONEY = /\(?-?[\d,]+\.\d{2}\)?(?:\s?(?:Cr|Dr))?/gi;

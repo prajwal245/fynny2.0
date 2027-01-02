@@ -18,7 +18,10 @@ export function rupees(n: number | null | undefined): string {
 /** "2024-10-26", "2024-10-26T10:00:00Z" or a Date → "26 Oct 2024". Anything that is not a date is returned as it came. */
 export function dateLabel(v: string | Date | null | undefined): string {
   if (v === null || v === undefined || v === "") return "—";
-  const s = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+  // A moment in time (with a zone) is shown as the day it was in India: 01:40 IST on the 30th is the 29th in UTC, and the person saw the 30th (D-088).
+  const moment = v instanceof Date || /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/.test(String(v));
+  const asDate = v instanceof Date ? v : moment ? new Date(String(v)) : null;
+  const s = asDate && !Number.isNaN(asDate.getTime()) ? asDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : v instanceof Date ? "" : String(v);
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   if (!m) return s;
   const mon = Number(m[2]);

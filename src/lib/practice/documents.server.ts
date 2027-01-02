@@ -9,7 +9,7 @@ import { compareOwner, gstinOwnership, judgeOwnership, statementAccount } from "
 import { periodOutsideBooks } from "./extract/registers";
 import { tallyCompanyName, titleCompany } from "./extract/xmlOwner";
 import { tieOut } from "./extract/bankSummary";
-import { checkStatement, printedOpeningFromText, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
+import { checkStatement, printedOpeningFromText, bankCutOffFromText, findOverlap, overlapSentence, type Overlap, type StatementCheck } from "./extract/statementCheck";
 import {
   PracticeError,
   dedupeKey,
@@ -674,6 +674,12 @@ async function processExtractionCore(
       usable.map((r) => ({ index: r.row_index, date: r.date!, amount: r.amount!, direction: r.direction!, balance: r.balance ?? null, flagged: r.parse_issues?.find((i) => /both filled|unsigned amount column/.test(i)) })),
       { printedOpening: printedOpeningFromText(outcome.sourceText) },
     );
+    // The bank itself says the download stops at N entries: reading and balances can tie and the statement is still cut off.
+    const cutOff = bankCutOffFromText(outcome.sourceText);
+    if (cutOff) {
+      check.status = check.status === "fail" ? "fail" : "warn";
+      check.headline = `The bank says this statement is cut off: it prints only ${cutOff.toLocaleString("en-IN")} entries of the period. ${check.lines.toLocaleString("en-IN")} lines were read${check.last ? `, up to ${check.last}` : ""}. Download the rest of the period from the bank and upload it as well.`;
+    }
     let overlap: Overlap | null = null;
     if (check.first && check.last) {
       const earlier = await fetchAll<{ txn_date: string; amount: number | string; direction: "in" | "out"; balance: number | string | null }>((a, b) =>

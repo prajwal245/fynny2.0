@@ -55,3 +55,22 @@ describe("purchase register headed the Tally way (D-082)", () => {
     expect(r.invoices.map((i) => [i.no, i.party])).toEqual([["SC/124", "Sagar Cartons"], ["SVP/102", "Sri Venkata Packaging"]]);
   });
 });
+
+describe("a statement the bank itself says is cut off (D-085)", () => {
+  it("reads the limit the bank printed", async () => {
+    const { bankCutOffFromText } = await import("@/lib/practice/extract/statementCheck");
+    expect(bankCutOffFromText("Account Statement from 1 Apr 2025 to 31 Mar 2026\nThe number of transactions in this statement exceeds 299 entries. Please use a shorter period.")).toBe(299);
+    expect(bankCutOffFromText("Closing balance 1,000.00")).toBeNull();
+    expect(bankCutOffFromText(null)).toBeNull();
+  });
+});
+
+describe("dates shown as the day in India (D-088)", () => {
+  it("01:40 IST on 30 Dec is 30 Dec, not the UTC day", async () => {
+    const { dateLabel } = await import("@/lib/format");
+    expect(dateLabel("2026-12-29T20:10:00Z")).toBe("30 Dec 2026");
+    expect(dateLabel("2026-12-30T10:00:00+05:30")).toBe("30 Dec 2026");
+    expect(dateLabel("2026-12-30")).toBe("30 Dec 2026");
+    expect(dateLabel(new Date("2026-12-29T20:10:00Z"))).toBe("30 Dec 2026");
+  });
+});

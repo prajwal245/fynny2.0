@@ -16,7 +16,7 @@ import {
   normaliseAmount,
   parseMoneyCell,
 } from "@/lib/bankAmount";
-import { parseDate, round2, type ExtractedRow } from "../core";
+import { detectSlashDateOrder, parseDateIn, round2, type ExtractedRow } from "../core";
 
 /* ── delimited text ─────────────────────────────────────── */
 
@@ -102,6 +102,8 @@ const DATE_WORDS = [
 const VALUE_DATE_WORDS = ["value date", "value dt"];
 const DESC_WORDS = [
   "narration",
+  "naration", // IOB prints its heading with one t
+  "narrations",
   "description",
   "particulars",
   "transaction remarks",
@@ -133,7 +135,8 @@ const PARTY_WORDS = [
   "vendor",
   "supplier",
 ];
-const BALANCE_WORDS = ["balance", "closing balance", "running balance"];
+// "BAL" is Axis's own heading; "available balance" and "balance (inr)" are common too.
+const BALANCE_WORDS = ["balance", "closing balance", "running balance", "bal", "closing bal", "running bal", "balance amount", "available balance"];
 const VCH_TYPE_WORDS = ["vch type", "voucher type", "vchtype", "voucher type name", "vch typ"];
 const CURRENCY_WORDS = ["currency", "ccy"];
 
@@ -323,6 +326,8 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       if (n > 0) out.push(row);
     });
   };
+  // A month-first file (4/25/2025) must not be read day first: 5/25/2025 is then no date and 4/1/2025 is read as 4 January.
+  const dateOrder = detectSlashDateOrder(rows.slice(map.headerRow + 1).map((rw) => cell(rw, map.date) || cell(rw, map.valueDate)), rows.slice(0, map.headerRow).map((rw) => rw.join(" ")));
   let skippingVoucher = false;
   for (let r = map.headerRow + 1; r < rows.length; r++) {
     const row = rows[r];
@@ -331,7 +336,7 @@ export function rowsFromTable(rows: string[][], side?: "bank" | "books"): Extrac
       .filter((s) => !s.endsWith(": "))
       .join(" | ");
     const dateCell = cell(row, map.date) || cell(row, map.valueDate);
-    const date = parseDate(dateCell);
+    const date = parseDateIn(dateCell, dateOrder);
     const vchTypeCell = cell(row, map.vchType);
     const vchNoCell = header.findIndex((h) => /^(vch|voucher) ?no\b|^(vch|voucher) ?number/.test(norm(String(h ?? ""))));
     const rawDescription = nameCol >= 0 ? cell(row, nameCol) : cell(row, map.description);

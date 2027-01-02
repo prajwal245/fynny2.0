@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiUsage } from "@/lib/admin/apiUsage.server";
+
+// The price of a model depends on the date; pin "now" so the figures do not change when a new rate takes effect.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-12T10:00:00Z")); });
+afterEach(() => vi.useRealTimers());
 
 type Q = { data: unknown[] | null; error: { message: string } | null };
 const chain = (result: (cols: string) => Q) => (cols: string) => {

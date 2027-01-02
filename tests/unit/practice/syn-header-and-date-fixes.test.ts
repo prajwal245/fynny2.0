@@ -82,7 +82,7 @@ describe("the AI doubting the party never holds back a fully read line (D-074)",
     const low = scoreRow(row, { index: 1, confidence: 0.4, reason: "specific transporter not named" });
     expect(low.route).toBe("transaction");
     expect(low.reason).toBeNull();
-    const doubt = scoreRow(row, { index: 1, confidence: 0.4, reason: "direction", direction_doubt: true });
+    const doubt = scoreRow({ ...row, balance: null, parse_issues: ["Direction from the Debit or Credit column, not confirmed by a running balance"] }, { index: 1, confidence: 0.4, reason: "direction", direction_doubt: true });
     expect(doubt.route).toBe("review");
     const total = scoreRow({ ...row, raw_text: "Total 5000.00 Cr 15000.00" }, { index: 1, confidence: 0.4, reason: "total line" });
     expect(total.route).toBe("review");

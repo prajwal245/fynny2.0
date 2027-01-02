@@ -74,3 +74,27 @@ describe("dates shown as the day in India (D-088)", () => {
     expect(dateLabel(new Date("2026-12-29T20:10:00Z"))).toBe("30 Dec 2026");
   });
 });
+
+describe("the AI doubting the party never holds back a fully read line (D-074)", () => {
+  it("keeps a read line as a transaction when the AI is unsure who the party is, but holds it when the AI doubts the direction", async () => {
+    const { scoreRow } = await import("@/lib/practice/extract/classify");
+    const row: any = { row_index: 1, raw_text: "01-04-25 NEFT/CR/123/MISC RECEIPT 5000.00 Cr 15000.00", date: "2025-04-01", amount: 5000, direction: "in", description: "NEFT/CR/123/MISC RECEIPT", counterparty: null, reference: "123", category: "receipt", currency: "INR", balance: 15000, parse_confidence: 0.97, parse_issues: [] };
+    const low = scoreRow(row, { index: 1, confidence: 0.4, reason: "specific transporter not named" });
+    expect(low.route).toBe("transaction");
+    expect(low.reason).toBeNull();
+    const doubt = scoreRow(row, { index: 1, confidence: 0.4, reason: "direction", direction_doubt: true });
+    expect(doubt.route).toBe("review");
+    const total = scoreRow({ ...row, raw_text: "Total 5000.00 Cr 15000.00" }, { index: 1, confidence: 0.4, reason: "total line" });
+    expect(total.route).toBe("review");
+  });
+});
+
+describe("a returned NEFT the running balance proves is a credit (D-075)", () => {
+  it("does not hold the line for an AI direction doubt when the balance confirms the direction", async () => {
+    const { scoreRow } = await import("@/lib/practice/extract/classify");
+    const row: any = { row_index: 1, raw_text: "11-06-25 NEFT RETURN-ACCOUNT DOES NOT EXIST 250000.00 Cr 900000.00", date: "2025-06-11", amount: 250000, direction: "in", description: "NEFT RETURN-ACCOUNT DOES NOT EXIST", counterparty: null, reference: null, category: "receipt", currency: "INR", balance: 900000, parse_confidence: 0.97, parse_issues: [] };
+    expect(scoreRow(row, { index: 1, confidence: 0.6, direction_doubt: true }).route).toBe("transaction");
+    const unproven = scoreRow({ ...row, balance: null, parse_confidence: 0.8, parse_issues: ["Direction from the Debit or Credit column, not confirmed by a running balance"] }, { index: 1, confidence: 0.6, direction_doubt: true });
+    expect(unproven.route).toBe("review");
+  });
+});

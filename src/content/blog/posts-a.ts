@@ -107,6 +107,8 @@ export const POSTS_A: StaticPost[] = [
         ]
       ),
       `<p>Start from the cash book: ₹1,50,000. Add the interest not yet booked (₹5,000) and subtract the bank charges not yet booked (₹500): the corrected cash-book balance is ₹1,54,500. To compare with the bank, add the cheque issued but not presented (₹20,000) and subtract the deposit not yet credited (₹8,000): ₹1,54,500 + ₹20,000 − ₹8,000 = ₹1,66,500. That equals the bank statement, so the account is reconciled. The two items that belong in the books (interest and charges) must then be entered as vouchers.</p>`,
+      `<h2>Download the format</h2>
+<p><a href="/templates/bank-reconciliation-statement-template.xlsx" download>Bank reconciliation statement template (Excel)</a>. It uses the two-sided layout: the bank balance is adjusted for deposits and cheques in transit, the book balance for what only the bank knows, and the sheet shows nil when both sides end at the same figure. Every total is a formula. The amounts in it are a made-up example, so replace them with the client's.</p>`,
       `<h2>Why the two balances differ</h2>
 <ul>
 <li><strong>Timing differences.</strong> Cheques issued but not presented; cheques or cash deposited but not yet credited. These fix themselves when the bank catches up.</li>
@@ -268,7 +270,8 @@ export const POSTS_A: StaticPost[] = [
 <li><strong>Page 2, profit and loss.</strong> This month, last month, and the difference.</li>
 <li><strong>Page 3, cash, receivables and payables.</strong> With ageing buckets such as 0-30, 31-60 and over 60 days.</li>
 <li><strong>Page 4, commentary.</strong> Three to five sentences the owner will actually read.</li>
-</ol>`,
+</ol>
+<p><a href="/templates/monthly-mis-template.xlsx" download>Download the monthly MIS template (Excel)</a>: profit and loss against last month, cash and bank with a check against the statement, receivables and payables ageing, and a commentary sheet. Every total is a formula; the figures in it are made up, so replace them with the client's.</p>`,
       `<h2>What makes an MIS trustworthy</h2>
 <ul>
 <li><strong>It is built from reconciled books.</strong> If the bank has not been reconciled, the cash figure is a guess.</li>

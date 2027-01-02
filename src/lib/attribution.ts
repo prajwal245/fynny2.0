@@ -12,7 +12,7 @@ import { isQaMode } from "./qa";
 const KEY = "fynhelp-first-touch";
 const DAYS = 90;
 
-export const CHANNELS = ["paid-search", "paid-social", "organic-search", "organic-social", "email", "referral", "direct", "other"] as const;
+export const CHANNELS = ["paid-search", "paid-social", "organic-search", "organic-social", "ai-search", "email", "referral", "direct", "other"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export interface FirstTouch {
@@ -27,6 +27,9 @@ export interface FirstTouch {
   at: string;
 }
 
+/** AI answer engines. ChatGPT adds utm_source=chatgpt.com to the links it shows. Checked before ordinary search because gemini.google.com is also a google host. */
+const AI_HOST = /(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com)$/i;
+const AI_SOURCE = /^(chatgpt|openai|perplexity|claude|gemini|copilot)(\.|$|[-_ ])/i;
 const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|ecosia|baidu|yandex|brave)\./i;
 const SOCIAL = /(^|\.)(facebook|instagram|linkedin|lnkd|t\.co|twitter|x\.com|youtube|youtu|whatsapp|wa\.me|reddit|quora|telegram|t\.me|threads)\b/i;
 const MAIL = /(^|\.)(mail\.google|outlook|mail\.yahoo)\./i;
@@ -38,6 +41,7 @@ export function classifyChannel(i: { source?: string; medium?: string; gclid?: s
   const medium = clean(i.medium) ?? "";
   const source = clean(i.source) ?? "";
   const paid = /(^|[-_ ])(cpc|ppc|paid|paidsocial|paid[-_]?social|display|ads?)([-_ ]|$)/.test(medium) || medium === "cpc";
+  if (!paid && AI_SOURCE.test(source)) return "ai-search";
   if (medium || source) {
     if (/email|newsletter|mail/.test(medium)) return "email";
     if (paid || medium === "paid_social" || medium === "paid-social") return SOCIAL.test(source + ".") || /meta|facebook|instagram|linkedin|youtube|twitter/.test(source) ? "paid-social" : "paid-search";
@@ -51,6 +55,7 @@ export function classifyChannel(i: { source?: string; medium?: string; gclid?: s
   if (i.fbclid) return "paid-social";
   const host = clean(i.referrerHost);
   if (!host || (i.ownHost && host.endsWith(i.ownHost.replace(/^www\./, "")))) return "direct";
+  if (AI_HOST.test(host)) return "ai-search";
   if (SEARCH.test(host)) return "organic-search";
   if (SOCIAL.test(host)) return "organic-social";
   if (MAIL.test(host)) return "email";

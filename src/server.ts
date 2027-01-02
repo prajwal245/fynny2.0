@@ -45,6 +45,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
 }
 
 import { normalizeUrl, robotsHeaderFor } from "./lib/searchPolicy";
+import { legacyResponse } from "./lib/redirects";
 
 /**
  * Only the services the site really uses may load scripts, frames or receive
@@ -103,6 +104,8 @@ export default {
     try {
       const redirect = normalizeUrl(request);
       if (redirect) return redirect;
+      const legacy = legacyResponse(request);
+      if (legacy) return legacy;
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return withSearchHeaders(request, await normalizeCatastrophicSsrResponse(response));

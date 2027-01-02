@@ -46,6 +46,8 @@ describe("launch articles", () => {
       for (const [, href] of p.content.matchAll(/href="([^"]+)"/g)) {
         if (href.startsWith("https://")) continue;
         if (href.startsWith("/blog/")) expect(all.has(href.replace("/blog/", "")), `${p.slug} -> ${href}`).toBe(true);
+        // A downloadable file the site serves from public/ (the Excel templates) counts as a page that exists.
+        else if (/^\/templates\/[a-z0-9-]+\.xlsx$/.test(href)) expect(existsSync(`public${href}`), `${p.slug} -> ${href}`).toBe(true);
         else expect(PAGES.includes(href), `${p.slug} -> ${href}`).toBe(true);
       }
     }

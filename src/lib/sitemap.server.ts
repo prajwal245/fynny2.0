@@ -6,26 +6,31 @@
 import { SITE_URL, absoluteUrl } from "./seo";
 import { publishedStatic } from "@/content/blog";
 
-export const INDEXABLE_PAGES: { path: string; changefreq: "weekly" | "monthly" | "yearly"; priority: string }[] = [
-  { path: "/", changefreq: "weekly", priority: "1.0" },
-  { path: "/launch", changefreq: "monthly", priority: "0.9" },
-  { path: "/pipeline", changefreq: "monthly", priority: "0.9" },
-  { path: "/agents/extract", changefreq: "monthly", priority: "0.8" },
-  { path: "/agents/recon", changefreq: "monthly", priority: "0.8" },
-  { path: "/agents/narrate", changefreq: "monthly", priority: "0.8" },
-  { path: "/agents/chaser", changefreq: "monthly", priority: "0.8" },
-  { path: "/pricing", changefreq: "monthly", priority: "0.9" },
-  { path: "/ca-firms", changefreq: "monthly", priority: "0.8" },
-  { path: "/for/accounting-firms", changefreq: "monthly", priority: "0.8" },
-  { path: "/security", changefreq: "monthly", priority: "0.6" },
-  { path: "/about", changefreq: "monthly", priority: "0.6" },
-  { path: "/contact", changefreq: "yearly", priority: "0.5" },
-  { path: "/blog", changefreq: "weekly", priority: "0.7" },
-  { path: "/press", changefreq: "weekly", priority: "0.7" },
-  { path: "/guide", changefreq: "monthly", priority: "0.6" },
-  { path: "/privacy", changefreq: "yearly", priority: "0.2" },
-  { path: "/terms", changefreq: "yearly", priority: "0.2" },
-  { path: "/refund-policy", changefreq: "yearly", priority: "0.2" },
+/**
+ * `lastmod` is the date the page's content last really changed (not the build date). Update it in the same commit as the change.
+ * Google ignores `priority` and `changefreq`, so they are not written. /use-cases is a permanent redirect to /pipeline, so it is not listed.
+ * `null` means the date comes from the newest published item (the blog and press index pages).
+ */
+export const INDEXABLE_PAGES: { path: string; lastmod: string | null }[] = [
+  { path: "/", lastmod: "2026-12-30" },
+  { path: "/launch", lastmod: "2026-12-20" },
+  { path: "/pipeline", lastmod: "2026-11-19" },
+  { path: "/agents/extract", lastmod: "2026-12-30" },
+  { path: "/agents/recon", lastmod: "2026-12-30" },
+  { path: "/agents/narrate", lastmod: "2026-12-30" },
+  { path: "/agents/chaser", lastmod: "2026-12-30" },
+  { path: "/pricing", lastmod: "2026-12-30" },
+  { path: "/ca-firms", lastmod: "2026-11-19" },
+  { path: "/for/accounting-firms", lastmod: "2026-12-30" },
+  { path: "/security", lastmod: "2026-12-30" },
+  { path: "/about", lastmod: "2026-11-20" },
+  { path: "/contact", lastmod: "2026-11-20" },
+  { path: "/blog", lastmod: null },
+  { path: "/press", lastmod: null },
+  { path: "/guide", lastmod: "2026-11-19" },
+  { path: "/privacy", lastmod: "2026-11-20" },
+  { path: "/terms", lastmod: "2026-11-19" },
+  { path: "/refund-policy", lastmod: "2026-11-19" },
 ];
 
 export type PublishedPost = { slug: string; updated_at: string | null; published_at: string | null };
@@ -84,12 +89,12 @@ export async function buildSitemap(): Promise<string> {
   const newestPost = day(posts[0]?.updated_at ?? posts[0]?.published_at);
   const rows = [
     ...INDEXABLE_PAGES.map((p) => {
-      const lastmod = p.path === "/blog" ? newestPost : p.path === "/press" ? pressDay : null;
-      return `  <url><loc>${esc(absoluteUrl(p.path))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`;
+      const lastmod = p.path === "/blog" ? newestPost : p.path === "/press" ? pressDay : p.lastmod;
+      return `  <url><loc>${esc(absoluteUrl(p.path))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`;
     }),
     ...posts.map((p) => {
       const lastmod = day(p.updated_at ?? p.published_at);
-      return `  <url><loc>${esc(`${SITE_URL}/blog/${p.slug}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>monthly</changefreq><priority>0.6</priority></url>`;
+      return `  <url><loc>${esc(`${SITE_URL}/blog/${p.slug}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`;
     }),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</urlset>\n`;

@@ -1,0 +1,32 @@
+name: SEO check
+
+# Runs `npm run seo:check` (scripts/seo/check.mjs) against a local copy of the site: titles, descriptions, canonicals, one h1, heading
+# order, JSON-LD, FAQ text, banned claims and old prices, sitemap URLs, and internal links that redirect or break.
+#
+# The site reads the blog from the production database. post-fixes, blog-structure and followup SQL were run on 30 Dec 2026 and the
+# check passes against the live site, so it is a blocking check now. If a blog post is edited and breaks a rule, this fails the next PR.
+
+on:
+  pull_request:
+    paths:
+      - "src/pages/**"
+      - "src/components/site/**"
+      - "src/content/**"
+      - "src/lib/seo.ts"
+      - "src/lib/siteFacts.ts"
+      - "src/lib/redirects.ts"
+      - "src/lib/sitemap.server.ts"
+      - "public/llms.txt"
+      - "scripts/seo/**"
+  workflow_dispatch:
+
+jobs:
+  seo-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-package-lock
+      - run: npm run seo:check

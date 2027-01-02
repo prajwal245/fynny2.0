@@ -12,7 +12,7 @@ const STYLES = `
 .fh-contact-grid { display:grid; grid-template-columns: 5fr 7fr; gap:22px; margin-top:48px; align-items:start; }
 @media (max-width:900px){ .fh-contact-grid{ grid-template-columns:1fr; } }
 .fh-ccard { background:${C.card}; border:1px solid ${C.line}; border-radius:20px; padding:24px; }
-.fh-ccard h3 { font-size:16px; letter-spacing:-0.02em; }
+.fh-ccard h2 { font-size:16px; letter-spacing:-0.02em; }
 .fh-ccard p { font-size:13.5px; line-height:1.65; color:${C.body}; margin:8px 0 0; }
 .fh-ccard a { color:${C.maroon}; font-weight:600; text-decoration:none; border-bottom:1px solid ${C.maroon}; }
 .fh-cstack { display:grid; gap:14px; }
@@ -77,7 +77,7 @@ export default function ContactPage() {
           <div className="fh-cstack">
             <Reveal>
               <div className="fh-ccard">
-                <h3>Support</h3>
+                <h2>Support</h2>
                 <p>
                   Product help, onboarding and anything account related.{" "}
                   <a href="mailto:support@fynhelp.com">support@fynhelp.com</a>
@@ -86,7 +86,7 @@ export default function ContactPage() {
             </Reveal>
             <Reveal delay={70}>
               <div className="fh-ccard">
-                <h3>Pricing and plans</h3>
+                <h2>Pricing and plans</h2>
                 <p>
                   Per-client billing, flat-firm quotes, and the 14-day free trial. <a href="mailto:pricing@fynhelp.com">pricing@fynhelp.com</a>
                 </p>
@@ -94,13 +94,13 @@ export default function ContactPage() {
             </Reveal>
             <Reveal delay={140}>
               <div className="fh-ccard">
-                <h3>Office</h3>
+                <h2>Office</h2>
                 <p>FynHelp is operated by {COMPANY.entity}. The team works remotely, with people in Bengaluru. Our hosting region and every provider that handles your data are listed on the security page.</p>
               </div>
             </Reveal>
             <Reveal delay={210}>
               <div className="fh-ccard">
-                <h3>Prefer a walkthrough?</h3>
+                <h2>Prefer a walkthrough?</h2>
                 <p>
                   Book a twenty-minute demo and we will run the pipeline on a sample book with you.{" "}
                   <DemoLink location="contact">Book a demo</DemoLink>
@@ -114,7 +114,7 @@ export default function ContactPage() {
               {sent ? (
                 <div className="fh-form-done">
                   <div className="tick">✓</div>
-                  <h3 style={{ fontSize: 20 }}>Your mail app should be open.</h3>
+                  <h2 style={{ fontSize: 20 }}>Your mail app should be open.</h2>
                   <p style={{ fontSize: 14, color: C.body, lineHeight: 1.65, marginTop: 10 }}>
                     The message is pre-filled and addressed to support@fynhelp.com — just press
                     send. We reply within one working day.

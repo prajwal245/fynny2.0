@@ -30,7 +30,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Accounting firms", to: "/for/accounting-firms" },
       { label: "CA firms", to: "/ca-firms" },
       { label: "Finance teams", to: "/enterprise" },
-      { label: "All use cases", to: "/use-cases" },
+      { label: "All use cases", to: "/pipeline" },
     ],
   },
   {
@@ -38,14 +38,17 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     links: [
       { label: "Blog", to: "/blog" },
       { label: "Product guide", to: "/guide" },
-      {
-        label: "Tally vs Zoho Books",
-        to: "/blog/tally-vs-zoho-books-for-ca-firms",
-      },
-      {
-        label: "ChatGPT vs FynHelp",
-        to: "/blog/chatgpt-for-accounting-vs-fynhelp-ca-firms-india",
-      },
+    ],
+  },
+  {
+    // Published pages only. Add "Suvit alternatives" here when that post is published (docs/seo/drafts).
+    heading: "Compare",
+    links: [
+      { label: "Bank reconciliation software", to: "/blog/best-bank-reconciliation-software-ca-firms-india" },
+      { label: "Tally vs Zoho Books", to: "/blog/tally-vs-zoho-books-for-ca-firms" },
+      { label: "ChatGPT vs FynHelp", to: "/blog/chatgpt-for-accounting-vs-fynhelp-ca-firms-india" },
+      { label: "FynHelp vs AI Accountant", to: "/blog/fynhelp-vs-ai-accountant" },
+      { label: "FynHelp vs Xenett", to: "/blog/fynhelp-vs-xenett" },
     ],
   },
   {

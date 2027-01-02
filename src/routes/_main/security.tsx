@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import PublicSecurityPage from "@/pages/SecurityPage";
-import { breadcrumbLd, seo, webPageLd } from "@/lib/seo";
+import { SAFETY_FAQS } from "@/content/faqs";
+import { breadcrumbLd, faqLd, seo, webPageLd } from "@/lib/seo";
 
 const description =
   "How FynHelp protects client data: firm-level isolation, private storage, short-lived signed links, read-only Gmail access and an audit trail on every action.";
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/_main/security")({
       jsonLd: [
         webPageLd({ name: "FynHelp security", description, path: "/security" }),
         breadcrumbLd([{ name: "Security", path: "/security" }]),
+        faqLd(SAFETY_FAQS),
       ],
     }),
 });

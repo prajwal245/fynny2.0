@@ -22,11 +22,12 @@ function readAs<T>(file: Blob, how: "text" | "buffer"): Promise<T> {
 export function readInvoicesFromSheets(sheets: { name: string; rows: string[][] }[]): ReadInvoices {
   const order = [...sheets].sort((a, b) => rank(a.name) - rank(b.name));
   const all: ReadInvoices = { invoices: [], period: null, ownGstin: null, notes: [] };
+  const unread: string[] = [];
   for (const sh of order) {
     // Once the invoice sheets have been read, a summary or read-me sheet adds nothing: reading it would add its lines as invoices.
     if (all.invoices.length && !/b2b|cdn/i.test(sh.name)) break;
     const r = readInvoiceRows(sh.rows, { sheet: sheets.length > 1 ? sh.name : undefined });
-    if (!r.invoices.length) continue;
+    if (!r.invoices.length) { unread.push(...r.notes); continue; }
     all.invoices.push(...r.invoices);
     all.period = all.period ?? r.period;
     all.ownGstin = all.ownGstin ?? r.ownGstin;
@@ -34,6 +35,8 @@ export function readInvoicesFromSheets(sheets: { name: string; rows: string[][] 
     // A plain register has one table. The portal workbook has B2B and credit notes: keep reading those two, not the summary or exempt sheets.
     if (!/b2b|cdn/i.test(sh.name)) break;
   }
+  // Nothing read: say why, instead of returning an empty answer with no note.
+  if (!all.invoices.length && unread.length) all.notes.push(...[...new Set(unread)]);
   return all;
 }
 

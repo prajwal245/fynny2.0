@@ -237,7 +237,8 @@ export function reconcileGstr2b(booksIn: GstInvoice[], portalIn: GstInvoice[], o
       portal: totals(portalIn),
       matchedTax: round2(matched.reduce((a, p) => a + tax(p.portal), 0)),
       itcAtRisk: round2(vendors.reduce((a, v) => a + v.itcAtRisk, 0)),
-      unbookedItc: round2(missingInBooks.filter((i) => i.itc !== "N").reduce((a, i) => a + tax(i), 0)),
+      // A reverse-charge document is not credit the supplier passes on: it is a liability to pay, so it is not "ITC not booked".
+      unbookedItc: round2(missingInBooks.filter((i) => i.itc !== "N" && !i.reverseCharge).reduce((a, i) => a + tax(i), 0)),
       mismatchTaxDiff: round2(mismatched.reduce((a, p) => a + (tax(p.books) - tax(p.portal)), 0)),
     },
     notes,

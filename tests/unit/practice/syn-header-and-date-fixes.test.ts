@@ -42,3 +42,16 @@ describe("month-first dates (D-077)", () => {
     expect(rows.every((r) => r.route === "transaction")).toBe(true);
   });
 });
+
+describe("purchase register headed the Tally way (D-082)", () => {
+  it('"Supplier Invoice No." is the invoice number, not the party', async () => {
+    const { readInvoiceRows } = await import("@/lib/practice/gst/invoices");
+    const rows = [
+      ["Date", "Supplier Invoice No.", "Particulars", "GSTIN/UIN", "Taxable Value", "IGST", "CGST", "SGST", "Gross Total"],
+      ["01-04-2025", "SC/124", "Sagar Cartons", "37AAKFS2345H1Z1", "377134.02", "0", "33942.06", "33942.06", "445018.14"],
+      ["06-04-2025", "SVP/102", "Sri Venkata Packaging", "37ABCPV5678D1Z9", "237699.14", "0", "0", "0", "237699.14"],
+    ];
+    const r = readInvoiceRows(rows);
+    expect(r.invoices.map((i) => [i.no, i.party])).toEqual([["SC/124", "Sagar Cartons"], ["SVP/102", "Sri Venkata Packaging"]]);
+  });
+});
